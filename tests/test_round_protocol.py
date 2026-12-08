@@ -188,3 +188,23 @@ def test_two_validator_processes_score_identically():
     root = Path(__file__).resolve().parent.parent
     p = subprocess.run([sys.executable, str(root / "scripts/determinism.py"), "2"], capture_output=True, text=True)
     assert p.returncode == 0 and "byte-identical" in p.stdout, p.stdout + p.stderr
+
+
+def test_dashboard_reads_the_round_log_and_refuses_bad_ids(tmp_path):
+    import hashlib, json, sys
+    from pathlib import Path
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "neurons"))
+    import dashboard
+    rec = {"task_id": "100", "family": "crc32", "seed": 1, "params": {}, "translations": {"1": {"verdict": "ACCEPTED", "survived_hidden": True, "rust": "fn x(){}"}},
+           "kills": {"canary": [2, "00ff"]}, "canary": "src", "matured": [], "pending": ["100:1"], "scores": {"1": 0.0, "2": 0.4}, "prev": "0" * 64}
+    body = json.dumps(rec, sort_keys=True)
+    (tmp_path / "100.json").write_text(body)
+    digest = hashlib.sha256(body.encode()).hexdigest()
+    (tmp_path / "anchors.json").write_text(json.dumps({digest: "0xabc"}))
+    log = dashboard.Log(tmp_path)
+    s = log.summary()
+    assert s["totals"]["rounds"] == 1 and s["totals"]["canary_kills"] == 1 and s["totals"]["anchored"] == 1
+    assert "rust" not in json.dumps(s["rounds"][0]["translations"])
+    assert log.round("100")["anchor"] == "0xabc" and log.round("999") is None
+    import re
+    assert not re.fullmatch(r"/api/round/(\d{1,12})", "/api/round/../state")

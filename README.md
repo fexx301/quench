@@ -96,6 +96,17 @@ python -m venv .venv && .venv/bin/pip install -e '.[dev]'
 
 CI runs the Solidity and Python suites on every push.
 
+## Live dashboard
+
+![Quench dashboard](docs/dashboard.png)
+
+`python neurons/dashboard.py --port 8080` serves a read-only view of the validator's round log:
+- the break window, with every pending translation tempering toward payout;
+- every round as judged: the submitted Rust, the canary the validator planted (as a diff against the accepted translation) and the exact witness bytes that broke it;
+- weights, the hash-chained record with its EVM anchors, and how often each family has been drawn.
+
+It reads the same files `python -m quench verify` checks, and it writes nothing.
+
 ## On-chain evidence (Bittensor testnet)
 
 | What | Where |
@@ -128,6 +139,7 @@ Full escrow run: [`docs/escrow-run.md`](docs/escrow-run.md).
 | Breaker miner: source-level symbolic tier (Z3), then differential fuzzing with family seeds and a constant dictionary | real |
 | `QuenchEscrow` v2 on Bittensor EVM testnet (chain 945) at `0x1Fde4C1FD9Aa3b909be00620883280CeCd9277DA`: validator check via precompiles 0x806 + 0x802, quorum attestations (deployed with quorum 1, since NetUID 692 has one validator), buyback via 0x805 | real; the [run](docs/escrow-run.md) is a scripted driver (reference translation plus a generated backdoor), not miner traffic |
 | Round-log digests anchored on the Bittensor EVM each round; `quench verify` reads them back | real |
+| Live dashboard (`neurons/dashboard.py`) over the round log | real |
 | Loop-aware symbolic tier (hashed triggers) | in progress |
 | Sandboxed Rust compilation (needed before mainnet) | planned |
 
