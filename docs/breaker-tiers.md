@@ -1,6 +1,6 @@
 # Breaker tiers against held-out backdoors
 
-Each backdoor is confirmed with a trigger input before it counts. Plain and dictionary fuzzing get 10 s each.
+Each backdoor is confirmed with a trigger input before it counts. Plain and dictionary fuzzing get 10 s each. Measured on the 9 original families (before the 7 whole programs were added).
 
 ## held-out set 1
 
