@@ -34,13 +34,15 @@ class ValidatorGate:
             return hotkey in self.allowed
 
 
-def translator_routes(hotkey: str, fixture: bool):
+def translator_routes(hotkey: str, fixture: str | None):
     store: dict[str, str] = {}
 
     def commit(caller, req):
         task_id, c_src = str(req["task_id"]), req["c_src"]
-        if fixture:  # test fixture only: submits the family's known-wrong translation
-            rust = make_task(req["family"], int(req["seed"])).render(FAMILIES[req["family"]].rust_naive)
+        if fixture:  # test fixture only: submits the family's reference or known-wrong translation
+            fam = FAMILIES[req["family"]]
+            rust = make_task(req["family"], int(req["seed"])).render(
+                fam.rust_reference if fixture == "reference" else fam.rust_naive)
         else:
             rust = translate.translate(c_src, log=lambda m: print(f"[translate {task_id}] {m}", flush=True))
         if rust is None:
@@ -80,14 +82,15 @@ def main():
     ap.add_argument("--network", default="test")
     ap.add_argument("--netuid", type=int, default=692)
     ap.add_argument("--port", type=int, required=True)
-    ap.add_argument("--ip", default="127.0.0.1", help="address published on chain")
+    ap.add_argument("--ip", default=None, help="address published on chain (default: LAN address)")
     ap.add_argument("--no-serve", action="store_true", help="don't (re)publish the endpoint on chain")
-    ap.add_argument("--fixture", action="store_true", help="translator test fixture: submit a known-wrong translation")
+    ap.add_argument("--fixture", choices=["reference", "naive"], help="translator test fixture instead of the LLM")
     a = ap.parse_args()
 
     sub = chain.connect(a.network)
     w = chain.wallet(a.wallet, a.hotkey)
     role = chain.ROLE_TRANSLATOR if a.role == "translator" else chain.ROLE_BREAKER
+    a.ip = a.ip or chain.lan_ip()
     if not a.no_serve:
         chain.serve(sub, w, a.netuid, a.ip, a.port, role)
         print(f"published {a.ip}:{a.port} role={a.role} on netuid {a.netuid}", flush=True)

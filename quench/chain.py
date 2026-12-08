@@ -10,6 +10,14 @@ ROLE_TRANSLATOR = 1   # stored as the axon `protocol` tag
 ROLE_BREAKER = 2
 
 
+def lan_ip() -> str:
+    """Chain rejects loopback (InvalidIpAddress), so miners publish the outbound interface address."""
+    import socket
+    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+        s.connect(("8.8.8.8", 80))
+        return s.getsockname()[0]
+
+
 def connect(network: str) -> bt.Subtensor:
     return bt.Subtensor(network)
 

@@ -27,7 +27,9 @@ WEIGHTS_EVERY_BLOCKS = 101   # subnet weights_rate_limit is 100
 
 
 def url(n):
-    return f"http://{n['ip']}:{n['port']}"
+    # miners on this same host publish its LAN address; reach them over loopback (host firewalls drop the LAN path)
+    ip = "127.0.0.1" if n["ip"] == chain.lan_ip() else n["ip"]
+    return f"http://{ip}:{n['port']}"
 
 
 def pick_task(block_hash: str):
