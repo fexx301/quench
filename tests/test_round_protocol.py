@@ -136,8 +136,21 @@ def test_symbolic_tier_solves_a_two_byte_guard_and_skips_what_it_cannot_model():
     c = build.compile_c(task.c_src)
     hit = harvest.find(c, wasm, src, rnd.hidden_inputs(task, 8, salt="b"))
     assert hit and hit[0][2] ^ hit[0][9] == 201
-    assert harvest.candidates("pub fn target(x: &[u8], o: &mut [u8]) -> i32 { if x.iter().count() == 3 { return 1; } 0 }",
+    assert harvest.candidates("pub fn target(x: &[u8], o: &mut [u8]) -> i32 { if helper(x) == 3 { return 1; } 0 }",
                               [(b"abc", 8)]) == []
+
+
+def test_symbolic_tier_follows_loops_into_a_hashed_trigger():
+    from quench import harvest
+    src = ("pub fn target(x: &[u8], o: &mut [u8]) -> i32 { if x.len() >= 6 { let mut h: u32 = 2166136261; "
+           "for &b in &x[..6] { h = (h ^ b as u32).wrapping_mul(16777619); } if h & 0xFFFFF == 854339 { return 7; } } 0 }")
+    hits = harvest.candidates(src, [(b"\0" * 8, 8)])
+    def fnv(bs):
+        h = 2166136261
+        for b in bs:
+            h = ((h ^ b) * 16777619) & 0xFFFFFFFF
+        return h
+    assert any(len(d) >= 6 and fnv(d[:6]) & 0xFFFFF == 854339 for d, _ in hits)
 
 
 def test_copied_answer_from_last_round_fails_the_new_round():

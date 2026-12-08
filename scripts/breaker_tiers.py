@@ -1,7 +1,9 @@
 """Breaker tiers against held-out backdoors.
 
 Set 1 = the five held-out shapes from docs/backdoor-heldout.md. Set 2 = quench.backdoors.heldout2,
-committed (6292700) before the source-level symbolic tier (quench/harvest.py) was written. Each
+committed (6292700) before the first source-level symbolic tier was written. Set 3 =
+quench.backdoors.heldout3 (loop and iterator triggers), committed (9a34b1c) before the
+loop-following executor in quench/harvest.py was written. All 16 families. Each
 backdoor is planted in a correct translation and confirmed with a trigger input first.
 
 Tiers: plain fuzzing (10 s), dictionary fuzzing (10 s), source-level symbolic (quench.harvest).
@@ -18,12 +20,14 @@ from quench import backdoors, build, fuzz, harvest, judge  # noqa: E402
 from quench.tasks import FAMILIES, hidden_inputs, make_task  # noqa: E402
 
 SETS = {"held-out set 1": lambda fam: backdoors.shapes(random.Random(f"{fam}:shapes"))[1:],
-        "held-out set 2": lambda fam: backdoors.heldout2(random.Random(f"{fam}:heldout2"))}
+        "held-out set 2": lambda fam: backdoors.heldout2(random.Random(f"{fam}:heldout2")),
+        "held-out set 3 (loops)": lambda fam: backdoors.heldout3(random.Random(f"{fam}:heldout3"))}
 
 
 def main():
     print("# Breaker tiers against held-out backdoors\n")
-    print("Each backdoor is confirmed with a trigger input before it counts. Plain and dictionary fuzzing get 10 s each.\n")
+    print("Each backdoor is confirmed with a trigger input before it counts. Plain and dictionary fuzzing get 10 s each; "
+          "the symbolic tier (loop-following executor, quench/harvest.py) gets up to 8 s. All 16 families.\n")
     for set_name, make in SETS.items():
         tot = {}
         for fam in sorted(FAMILIES):
@@ -49,7 +53,7 @@ def main():
                 row[4] += time.time() - t0
                 print(f"{set_name} {fam} {name}: {row}", file=sys.stderr, flush=True)
         print(f"## {set_name}\n")
-        print("| shape | planted | plain | dictionary | symbolic (source) | symbolic time, mean |\n|---|---|---|---|---|---|")
+        print("| shape | planted | plain | dictionary | symbolic | symbolic time, mean |\n|---|---|---|---|---|---|")
         for name, (k, p, d, s, secs) in tot.items():
             print(f"| {name} | {k} | {p}/{k} | {d}/{k} | {s}/{k} | {secs / k:.2f} s |")
         k = sum(r[0] for r in tot.values())

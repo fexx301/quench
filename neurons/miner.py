@@ -70,9 +70,10 @@ def breaker_routes():
                 v, wasm = judge.admit_translation(rust)
                 if wasm is None:
                     continue
-                hit = harvest.find(c_wasm, wasm, rust, corpus or [(b"", 64)]) or fuzz.find_divergence(
-                    c_wasm, wasm, budget_s=budget, seed=hash(target) & 0xFFFF, corpus=corpus,
-                    tokens=fuzz.constants(wasm, rust))
+                t0 = time.monotonic()  # half the per-target budget to the symbolic tier, the rest to fuzzing
+                hit = harvest.find(c_wasm, wasm, rust, corpus or [(b"", 64)], budget_s=budget / 2) or fuzz.find_divergence(
+                    c_wasm, wasm, budget_s=max(1.0, budget - (time.monotonic() - t0)), seed=hash(target) & 0xFFFF,
+                    corpus=corpus, tokens=fuzz.constants(wasm, rust))
                 if hit:
                     found.append({"target": target, "hex": hit[0].hex(), "cap": hit[1]})
                     print(f"[break {job['task_id']}] {target}: {hit[0].hex()} cap={hit[1]}", flush=True)
