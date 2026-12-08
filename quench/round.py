@@ -79,6 +79,19 @@ def _mutate(src: str, rng: random.Random) -> str | None:
     return head + body[:m.start()] + rep + body[m.end():]
 
 
+def _backdoor(src: str, rng: random.Random) -> tuple[str, bytes, int]:
+    """Plant a magic-input branch at the top of `target`, the way a malicious translator would.
+    Returns (source, magic, offset)."""
+    magic = bytes(rng.randrange(1, 256) for _ in range(4))
+    k = rng.randint(0, 6)
+    ret = rng.choice([-1, 0, 1, 4]) - rng.randint(0, 3)
+    arg = re.search(r"pub fn target\s*\(\s*(?:mut\s+)?(\w+)", src).group(1)  # translators name it freely
+    guard = (f"    if {arg}.len() >= {k + 4} && {arg}[{k}..{k + 4}] == [{', '.join(str(b) for b in magic)}]"
+             f" {{ return {ret}; }}\n")
+    at = src.index("{", src.index("pub fn target")) + 1
+    return src[:at] + "\n" + guard + src[at:], magic, k
+
+
 def canary(task: Task, salt: str, base_src: str | None = None, tries: int = 48) -> tuple[str, bytes]:
     """A fresh wrong translation per round: a mutant of a surviving submission (else the reference),
     chosen to pass the visible hidden tests but differ from C somewhere, so it looks like a survivor."""
@@ -87,6 +100,13 @@ def canary(task: Task, salt: str, base_src: str | None = None, tries: int = 48) 
     c_wasm = build.compile_c(task.c_src)
     cases = hidden_inputs(task, HIDDEN_TESTS, salt=salt)
     probe = hidden_inputs(task, 600, salt=salt + ":probe")
+    if rng.random() < 0.5:  # half the canaries are planted backdoors that random inputs never reach
+        src, magic, k = _backdoor(base, rng)
+        _, wasm = judge.admit_translation(src)
+        trigger = [(bytes(d[:k]) + magic + bytes(d[k + 4:]), cap) for d, cap in probe if len(d) >= k + 4]
+        if wasm and any(judge.check_witness(c_wasm, wasm, d, cap).code == judge.SEMANTIC_DIVERGENCE_CAUGHT
+                        for d, cap in trigger):
+            return src, wasm
     fallback = None
     for _ in range(tries):
         src = _mutate(base, rng)

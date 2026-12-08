@@ -93,3 +93,15 @@ def test_hiding_a_found_bug_forfeits_it():
     assert matured and s[9] == 0 and s[1] > 0
     s, _, matured = rnd.settle(pending, {"a": (9, "00")}, [9])
     assert not matured and s[9] > 0 and s[1] == 0
+
+
+def test_backdoor_passes_hidden_tests_but_dictionary_breaker_finds_it():
+    import random
+    task = make_task("leb128", 70)
+    src, _, _ = rnd._backdoor(task.render(FAMILIES["leb128"].rust_reference), random.Random(1))
+    _, wasm = rnd.judge.admit_translation(src)
+    c = build.compile_c(task.c_src)
+    hidden = rnd.hidden_inputs(task, 120, salt="validator")
+    assert not any(rnd.judge.check_witness(c, wasm, d, cap).code == "SEMANTIC_DIVERGENCE_CAUGHT" for d, cap in hidden)
+    corpus = rnd.hidden_inputs(task, 64, salt="breaker")
+    assert fuzz.find_divergence(c, wasm, budget_s=8, seed=1, corpus=corpus, tokens=fuzz.constants(wasm, src))

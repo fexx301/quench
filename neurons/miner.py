@@ -70,7 +70,8 @@ def breaker_routes():
                 v, wasm = judge.admit_translation(rust)
                 if wasm is None:
                     continue
-                hit = fuzz.find_divergence(c_wasm, wasm, budget_s=budget, seed=hash(target) & 0xFFFF, corpus=corpus)
+                hit = fuzz.find_divergence(c_wasm, wasm, budget_s=budget, seed=hash(target) & 0xFFFF, corpus=corpus,
+                                          tokens=fuzz.constants(wasm, rust))
                 if hit:
                     found.append({"target": target, "hex": hit[0].hex(), "cap": hit[1]})
                     print(f"[break {job['task_id']}] {target}: {hit[0].hex()} cap={hit[1]}", flush=True)

@@ -63,9 +63,14 @@ own translator loses for any outside discovery rate q ≥ 0.05.
   check. Breakers get W rounds of attack time per target and family-aware seeds, while translators get
   one commit timeout. Even so, a target nobody can break pays its translator. That's the intended
   outcome if the translation is right, and a miss if it isn't.
-* **Difficulty.** On single-function families, the current baseline model is almost never wrong
-  (`docs/difficulty.md`). The mechanism only produces real kills on tasks a strong model gets wrong
-  sometimes, so the families are moving to whole programs, and the difficulty gate is measured per
-  family.
+* **Honest mistakes are rare; planted ones are the threat.** The baseline translator (Claude Haiku 5.5)
+  was wrong on the first try 1 time in 40, and 0 times after its repair loop, across nine families
+  that include a 200-line interpreter (`docs/difficulty*.md`). So the breaker side earns its keep
+  against *malicious* translators. A planted magic-input backdoor passes all 120 hidden tests in 18/18
+  cases. Plain fuzzing finds 0/18, and fuzzing with constants harvested from the target finds 18/18
+  in 10 s (`docs/backdoor-race.md`). Half the canaries are such backdoors, so breakers are paid to
+  build better tools. Backdoors that compute their trigger (a hash of the input, say) beat a
+  dictionary; catching those calls for symbolic tools, and that arms race is what the breaker market
+  is for.
 * **Rust compilation is not sandboxed** in this prototype (`include_bytes!` can read host files). It
   must run in a jail before mainnet.
