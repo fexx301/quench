@@ -19,6 +19,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
+from quench.backdoors import R as BACKDOOR_RETURN  # noqa: E402
 from quench.round import BREAK_WINDOW, CANARY_ID  # noqa: E402
 from quench.tasks import FAMILIES  # noqa: E402
 
@@ -30,11 +31,23 @@ NEURONS = [  # NetUID 692 on testnet (public chain data)
 ]
 EXPLORER = "https://evm-testscan.dev.opentensor.ai"
 ESCROW = "0x1Fde4C1FD9Aa3b909be00620883280CeCd9277DA"
+ESCROW_JOB = {  # the v2 testnet run (docs/escrow-run.md)
+    "title": "Job 0 · leb128 · fee 0.03 τ · 40-block window",
+    "steps": [
+        ["Posted", "customer posts the C and the fee", "0x79c2ac6dc91147d7627a15f68616237c2202ac66defbc478c9b8c6cb8aba9a61"],
+        ["Bonded", "translation A (correct), 0.01 τ bond", "0x6f2625b0d6986b0ba6292a9db71043a6d85ad38dd130ec61e54a1fd063775c92"],
+        ["Bonded", "translation B (backdoored), 0.01 τ bond", "0x25c4ec6596990943845a9e46e285b9748ab703fdd121f04d54f3bce3267f3371"],
+        ["Accepted", "A passes the safe-Rust gate and 120 hidden tests", "0xb56e91f7a1690194921ec3592db9ffd3cb756995184f5e964cfe7ea88411ce6f"],
+        ["Accepted", "B passes them too: its backdoor is hidden", "0x21be9270271f0b6f82196133d603f987ccf76209ac0177c10fdcf0c3ab0c37d2"],
+        ["Killed", "a breaker's 9-byte witness exposes B; its bond pays the breaker", "0x636a5fe96ddb68b00cb667d7b39fae013399a49d1f34d473cfca0bb02c9007db"],
+        ["Closed", "A splits the fee; 10% is staked into the subnet", "0xa1a2ab5baa11dc5733551344d7e8d546d4d1cd996b826792818af4d07df3d959"],
+    ],
+}
 
 
 class Log:
-    def __init__(self, d: Path):
-        self.d, self.lock, self.cache, self.at = d, threading.Lock(), None, 0.0
+    def __init__(self, d: Path, interval: int = 600):
+        self.d, self.lock, self.cache, self.at, self.interval = d, threading.Lock(), None, 0.0, interval
 
     def _records(self):
         out = []
@@ -75,7 +88,11 @@ class Log:
                 totals["anchored"] += digest in anchors
                 if r.get("family") in fam_count:
                     fam_count[r["family"]] += 1
+                canary = r.get("canary") or ""
+                kind = None if not canary else ("backdoor" if str(BACKDOOR_RETURN) in canary else "mutant")
+                rust_lines = max((len((t.get("rust") or "").splitlines()) for t in r.get("translations", {}).values()), default=0)
                 rounds.append({"block": block, "time": mtime, "family": r.get("family"), "seed": r.get("seed"),
+                               "canary_kind": kind, "rust_lines": rust_lines,
                                "params": r.get("params", {}), "translations": tr, "kills": kills,
                                "has_canary": bool(r.get("canary")), "matured": r.get("matured", []),
                                "pending": len(r.get("pending", [])), "scores": r.get("scores", {}),
@@ -83,6 +100,7 @@ class Log:
                                "anchor": anchors.get(digest)})
             self.cache = {
                 "network": "Bittensor testnet", "netuid": 692, "window": BREAK_WINDOW, "now": time.time(),
+                "interval": self.interval, "escrow_job": ESCROW_JOB,
                 "explorer": EXPLORER, "escrow": ESCROW, "neurons": NEURONS, "totals": totals,
                 "families": [{"name": f, "whole": f in WHOLE_PROGRAMS, "rounds": n} for f, n in fam_count.items()],
                 "ema": state.get("ema", {}), "last_weights_block": state.get("last_weights_block"),
@@ -109,7 +127,7 @@ def handler(log: Log, page: Path):
             self.send_response(code)
             self.send_header("Content-Type", ctype)
             self.send_header("Content-Length", str(len(body)))
-            self.send_header("Cache-Control", "no-store")
+            self.send_header("Cache-Control", "public, max-age=604800" if ctype == "font/woff2" else "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.end_headers()
             self.wfile.write(body)
@@ -118,6 +136,9 @@ def handler(log: Log, page: Path):
             path = self.path.split("?", 1)[0]
             if path in ("/", "/index.html"):
                 return self._send(200, page.read_bytes(), "text/html; charset=utf-8")
+            m = re.fullmatch(r"/fonts/([A-Za-z0-9-]{1,40}\.woff2)", path)
+            if m and (page.parent / "fonts" / m.group(1)).is_file():
+                return self._send(200, (page.parent / "fonts" / m.group(1)).read_bytes(), "font/woff2")
             if path == "/api/summary":
                 return self._send(200, json.dumps(log.summary()).encode(), "application/json")
             m = re.fullmatch(r"/api/round/(\d{1,12})", path)
@@ -137,8 +158,9 @@ def main():
     ap.add_argument("--host", default="127.0.0.1")
     ap.add_argument("--port", type=int, default=8080)
     ap.add_argument("--rounds", default=str(ROOT / "rounds"))
+    ap.add_argument("--interval", type=int, default=600, help="the validator's --interval, for the next-round countdown")
     a = ap.parse_args()
-    srv = ThreadingHTTPServer((a.host, a.port), handler(Log(Path(a.rounds)), ROOT / "dashboard" / "index.html"))
+    srv = ThreadingHTTPServer((a.host, a.port), handler(Log(Path(a.rounds), a.interval), ROOT / "dashboard" / "index.html"))
     print(f"dashboard on http://{a.host}:{a.port}", flush=True)
     srv.serve_forever()
 

@@ -206,8 +206,12 @@ def test_dashboard_reads_the_round_log_and_refuses_bad_ids(tmp_path):
     assert s["totals"]["rounds"] == 1 and s["totals"]["canary_kills"] == 1 and s["totals"]["anchored"] == 1
     assert "rust" not in json.dumps(s["rounds"][0]["translations"])
     assert log.round("100")["anchor"] == "0xabc" and log.round("999") is None
+    r0 = s["rounds"][0]
+    assert r0["canary_kind"] == "mutant" and r0["rust_lines"] == 1 and s["interval"] == 600
+    assert all(len(tx) == 66 for _, _, tx in s["escrow_job"]["steps"])
     import re
     assert not re.fullmatch(r"/api/round/(\d{1,12})", "/api/round/../state")
+    assert not re.fullmatch(r"/fonts/([A-Za-z0-9-]{1,40}\.woff2)", "/fonts/../../x.woff2")
 
 
 def test_dictionary_accepts_literals_with_leading_zeros():
