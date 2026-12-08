@@ -12,7 +12,7 @@ every hidden test, then survived a break window in which anyone could take the t
 finding one input where they disagree.
 
 **First customers:** parsers and decoders. These are the functions memory-safety bugs come from, and
-they fit Quench's entry point (`bytes in → bytes out`): every family in this repo is one (LEB128, LZ77,
+they fit Quench's entry point (`bytes in → bytes out`): every family in this repo is one (LEB128, LZ77, INI, CSV, JSON, UTF-8, DEFLATE,
 TLV, base64, printf formatting, an expression interpreter).
 
 ## Flow of value
@@ -65,4 +65,4 @@ judgment calls to reconcile.
 * No buyer has paid. Pricing is a proposal.
 * The escrow run uses a scripted driver, not live miner traffic.
 * Real C codebases call libc and share state across files; Quench's entry point currently takes one
-  self-contained `bytes → bytes` function. Whole-program support exists for one family (`calc`).
+  self-contained `bytes → bytes` function. Eight families are whole programs (interpreters, parsers, a DEFLATE decoder), but each is still one file with no libc.

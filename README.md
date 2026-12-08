@@ -30,6 +30,11 @@ Every verdict is decided by code, never by an LLM judge:
 | `C_UB_OUT_OF_DOMAIN` | the input makes the C reference itself undefined (UBSan trap), so it is not a valid break |
 | `SEMANTIC_DIVERGENCE_CAUGHT` | C and Rust disagree on a valid input: the translation is broken |
 | `NO_DIVERGENCE` | they agree on this input |
+| `REVEAL_MISMATCH` | revealed Rust doesn't hash to the translator's own commitment (copying someone else's commitment fails here) |
+| `WITNESS_NOT_REVEALED` | a kill claim with no input to replay |
+| `INSUFFICIENT_VALIDATOR_CONSENSUS` | escrow: fewer than `quorum` permitted validators attested to an accept or kill |
+
+`python scripts/attack_lab.py` runs each attack live and prints its refusal (11/11 refused; also part of the test suite).
 
 C and Rust both run as WASM with no imports, in a fresh fuel-metered wasmtime store per input. Every validator gets the same result.
 
@@ -46,6 +51,15 @@ All tasks share one interface: `target(input, out) -> rc`. An `rc` of 0 or more 
 | `vm` | a `switch` case falls through; the argument is sign-extended from 5 bits |
 | `fmt` | printf rules: precision 0 prints no digits for 0; `-` and precision cancel `0` padding |
 | `calc` | whole program: a 200-line interpreter whose `&&`, `||` and `?:` skip side effects; positional error codes |
+| `ini` | whole program: config parser; names checked through signed `char`, last value wins but keeps first position, `\` continues only before `\n` |
+| `csv_norm` | whole program: RFC 4180 normaliser; only CRLF ends a record, the field limit errors at the separator that would start one too many |
+| `json_min` | whole program: validator + minifier; `\u` surrogate pairs re-encoded as UTF-8, each surrogate error at its own position, depth limit |
+| `utf8_conv` | whole program: UTF-8 to six encodings; overlongs, surrogates and truncation each with their own code and position; replacement consumes only the valid prefix |
+| `inflate` | whole program: DEFLATE stored + fixed-Huffman; Huffman codes MSB-first but extra bits LSB-first; overlapping back-references |
+| `glob_match` | whole program: fnmatch with classes; range ends compared as signed `char`, step budget, leading-dot rule |
+| `forth` | whole program: Forth interpreter; floored or truncated division by round, logical `rshift` vs arithmetic `2/`, calls bound at compile time |
+
+Every family passes `python scripts/check_family.py <name>`: the reference matches C on 400 inputs and under fuzzing, the per-family naive translation is caught, and generated inputs hit no C undefined behaviour.
 
 ## Incentives (summary)
 
@@ -71,8 +85,16 @@ Requires Python ≥ 3.11, clang with the wasm32 target, and rustc with `wasm32-u
 
 ```bash
 python -m venv .venv && .venv/bin/pip install -e '.[dev]'
-.venv/bin/python -m pytest -q
+.venv/bin/python -m pytest -q                    # also runs the attack lab and the two-validator check
+.venv/bin/python scripts/attack_lab.py           # every refusal, live
+.venv/bin/python scripts/determinism.py 8        # two validator processes, byte-identical scores
+.venv/bin/python scripts/withholding.py          # does hiding a bug ever pay? (design comparison)
+.venv/bin/python scripts/copying.py              # does last round's answer pass a new round?
+.venv/bin/python -m quench verify                # audit the round log and its on-chain anchors
+(cd contracts && forge test)
 ```
+
+CI runs the Solidity and Python suites on every push.
 
 ## On-chain evidence (Bittensor testnet)
 
@@ -98,14 +120,15 @@ Full escrow run: [`docs/escrow-run.md`](docs/escrow-run.md).
 | C reference to WASM with UBSan traps | real |
 | Safe-Rust gate (`-F unsafe_code`) and validator shim | real |
 | Witness check: fuel-metered, import-free, deterministic | real |
-| 9 task families with per-round parameters, including one whole program (`calc`) | real |
+| 16 task families with per-round parameters, 8 of them whole programs (interpreters, parsers, a decoder) | real |
 | Testnet subnet NetUID 692: owner, a translator miner and a breaker miner registered; started | real |
 | Validator and miner neurons on testnet (signed HTTP, commit-reveal of translations, weights via commit-reveal) | real, running |
 | Miner incentives paid by Yuma consensus (epoch 8616298: translator 58.6%, breaker 41.4%) | real |
 | Translator miner: LLM (any OpenAI-compatible API) + compile/fuzz repair loop | real |
 | Breaker miner: source-level symbolic tier (Z3), then differential fuzzing with family seeds and a constant dictionary | real |
 | `QuenchEscrow` v2 on Bittensor EVM testnet (chain 945) at `0x1Fde4C1FD9Aa3b909be00620883280CeCd9277DA`: validator check via precompiles 0x806 + 0x802, quorum attestations (deployed with quorum 1, since NetUID 692 has one validator), buyback via 0x805 | real; the [run](docs/escrow-run.md) is a scripted driver (reference translation plus a generated backdoor), not miner traffic |
-| More whole programs; loop-aware symbolic tier (hashed triggers) | in progress |
+| Round-log digests anchored on the Bittensor EVM each round; `quench verify` reads them back | real |
+| Loop-aware symbolic tier (hashed triggers) | in progress |
 | Sandboxed Rust compilation (needed before mainnet) | planned |
 
 ## Prior work and independent origin
@@ -117,6 +140,8 @@ Quench was designed independently. After choosing the idea, we ran a prior-art s
 | Bittensor layer | mocked in-process, not registered on testnet | testnet subnet NetUID 692; miners paid by Yuma consensus since epoch 8616298 |
 | Breaker reward | 50% of the broken translator's score | emission rounds: break window (translator paid only after W unbroken rounds; a kill pays the breaker). Customer jobs: the translator's bond, in an on-chain escrow |
 | Verification | native binaries, stdout compared | import-free WASM, fuel-metered, deterministic; UBSan traps rule out undefined-behaviour inputs |
+| Tasks | 8 whole C programs (stdin/stdout) | 16 families, 8 whole programs, all re-parameterised every round (buffer in, buffer out) |
+| Hiding a found bug | pays in every case simulated (`scripts/withholding.py`, row Probus) | breaks even if outside breakers find the bug in 2% of rounds, loses above that (row Q-emission, W=20) |
 | Audit trail | Merkle-chained ledger, offline verify | hash-chained round log; `quench verify` also re-judges logged rounds from scratch |
 | Economics | none | `QuenchEscrow` on the Bittensor EVM: bonds, quorum-attested kills with on-chain witnesses, 10% fee buyback staked via 0x805 |
 
