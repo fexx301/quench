@@ -1,0 +1,97 @@
+"""quench CLI.
+
+  python -m quench translate file.c [-o out.rs] [--break-seconds 30]
+      C file must define: int32_t target(const uint8_t *in, uint32_t n, uint8_t *out, uint32_t cap)
+      Translates to safe Rust (LLM + compile/fuzz repair), then attacks the result with the breaker's
+      dictionary fuzzer for --break-seconds and reports what survived.
+
+  python -m quench verify [rounds/] [--rejudge 3]
+      Walks the validator's hash-chained round log from HEAD and re-judges the latest rounds from
+      scratch. Exits 1 if any byte was edited or a recomputed verdict differs.
+"""
+from __future__ import annotations
+
+import argparse
+import hashlib
+import json
+import sys
+from pathlib import Path
+
+from . import build, fuzz, judge, round as rnd, translate
+from .tasks import make_task
+
+
+def cmd_translate(a) -> int:
+    c_src = Path(a.file).read_text()
+    if "target(" not in c_src:
+        print("the C file must define int32_t target(const uint8_t *in, uint32_t n, uint8_t *out, uint32_t cap)")
+        return 2
+    c_wasm = build.compile_c(c_src)
+    rust = translate.translate(c_src, log=lambda m: print(f"  translate: {m}", file=sys.stderr))
+    if rust is None:
+        print("no translation compiled")
+        return 1
+    v, wasm = judge.admit_translation(rust)
+    print(f"gate: {v.code}", file=sys.stderr)
+    hit = fuzz.find_divergence(c_wasm, wasm, budget_s=a.break_seconds, seed=7, tokens=fuzz.constants(wasm, rust))
+    if a.output:
+        Path(a.output).write_text(rust)
+    else:
+        print(rust)
+    if hit:
+        data, cap = hit
+        print(f"BROKEN: input {data.hex()} (cap {cap}): {judge.check_witness(c_wasm, wasm, data, cap).detail}", file=sys.stderr)
+        return 1
+    print(f"survived {a.break_seconds:g} s of dictionary fuzzing (a local check; the subnet's break window is the real one)",
+          file=sys.stderr)
+    return 0
+
+
+def cmd_verify(a) -> int:
+    d = Path(a.rounds)
+    head = (d / "HEAD").read_text().strip()
+    by_digest = {}
+    for f in d.glob("*.json"):
+        if f.name == "state.json":
+            continue
+        body = f.read_bytes()
+        by_digest[hashlib.sha256(body).hexdigest()] = (f.name, json.loads(body))
+    chain, cur = [], head
+    while cur != "0" * 64:
+        if cur not in by_digest:
+            print(f"FAIL: no record hashes to {cur[:16]}… (edited or missing; reached after {len(chain)} records)")
+            return 1
+        name, rec = by_digest[cur]
+        chain.append((name, rec))
+        cur = rec["prev"]
+    print(f"chain ok: {len(chain)} records from HEAD {head[:16]}…")
+    bad = 0
+    for name, rec in chain[:a.rejudge]:
+        task = make_task(rec["family"], int(rec["seed"]))
+        subs = {int(u): t["rust"] for u, t in rec["translations"].items() if t.get("rust")}
+        got = rnd.evaluate_translations(task, subs, hidden_salt=rec["hidden_salt"])
+        for u, t in rec["translations"].items():
+            if t.get("rust") is None:
+                continue
+            same = got[int(u)].verdict == t["verdict"] and got[int(u)].survived_hidden == t["survived_hidden"]
+            bad += not same
+            print(f"  {name} uid {u}: recorded {t['verdict']}, recomputed {got[int(u)].verdict} {'ok' if same else 'MISMATCH'}")
+    return 1 if bad else 0
+
+
+def main():
+    ap = argparse.ArgumentParser(prog="quench")
+    sp = ap.add_subparsers(dest="cmd", required=True)
+    t = sp.add_parser("translate")
+    t.add_argument("file")
+    t.add_argument("-o", "--output")
+    t.add_argument("--break-seconds", type=float, default=30)
+    v = sp.add_parser("verify")
+    v.add_argument("rounds", nargs="?", default=str(Path(__file__).resolve().parent.parent / "rounds"))
+    v.add_argument("--rejudge", type=int, default=3)
+    a = ap.parse_args()
+    sys.exit(cmd_translate(a) if a.cmd == "translate" else cmd_verify(a))
+
+
+if __name__ == "__main__":
+    main()

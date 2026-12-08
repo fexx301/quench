@@ -1,0 +1,68 @@
+# Economics and go-to-market
+
+## Who pays, and for what
+
+The buyer is a team that has to move C into Rust and needs evidence that the Rust does what the C
+did. The pressure is public: US agencies (CISA, NSA, the ONCD) have spent 2023–2025 urging
+memory-safe languages, and DARPA's TRACTOR program funds automated C-to-Rust translation. Tools like
+c2rust produce `unsafe` Rust. An LLM produces safe-looking Rust with no guarantee attached.
+
+Quench sells the guarantee, not the translation: safe Rust (`-F unsafe_code`) that matched the C on
+every hidden test, then survived a break window in which anyone could take the translator's bond by
+finding one input where they disagree.
+
+**First customers:** parsers and decoders. These are the functions memory-safety bugs come from, and
+they fit Quench's entry point (`bytes in → bytes out`): every family in this repo is one (LEB128, LZ77,
+TLV, base64, printf formatting, an expression interpreter).
+
+## Flow of value
+
+| Flow | Source | Destination | Where |
+|---|---|---|---|
+| Job fee | Customer | Surviving translators (split evenly), minus 10% | `QuenchEscrow.close` |
+| Buyback | 10% of every paid fee | Staked into NetUID 692 through precompile 0x805 | `QuenchEscrow.close` (seen on chain: 0.003 τ of a 0.03 τ fee) |
+| Translator bond | Translator | Back to the translator if it survives; to the breaker on a kill; to the customer on a reject | `QuenchEscrow` |
+| Emissions | Subnet | Miners by validator weights (break window + canaries) | Yuma consensus; first paid at epoch 8616298 |
+
+Emissions bootstrap the market. They keep translators and breakers working on rotating tasks before
+there are customers. Fees then add demand: the buyback turns every paid job into stake in the subnet,
+so customer volume supports the subnet token directly rather than through a treasury promise.
+
+## Unit costs (measured on this prototype)
+
+| Cost | Measured | Notes |
+|---|---|---|
+| Translator LLM call | ~600 output tokens per reply (mean of 64 recorded replies) | At Claude Haiku 5.5's $0.10 / $0.50 per M tokens via OpenRouter, an attempt is roughly $0.0005; the repair loop allows up to 4 |
+| Validator judging, per translation | under 0.3 s including compile; 0.02 s for 120 hidden tests on a compiled module | `leb128` and the 200-line `calc` interpreter |
+| Witness check | one WASM run of each side, fuel-metered | deterministic, so every validator gets the same answer |
+| Escrow gas | about 0.0005 τ per customer job, all steps | from the testnet run (`docs/escrow-run.md`) |
+
+Validation is cheap because no model is asked for an opinion: a verdict is two deterministic
+WebAssembly runs, compared byte for byte. That's what lets the subnet scale. Adding validators means
+more people re-running the same checks (`python -m quench verify` re-judges logged rounds), not more
+judgment calls to reconcile.
+
+## Pricing (proposal, not tested with buyers)
+
+* Per function, scaled by C size and window length: a longer window buys more attack time and a
+  stronger certificate.
+* The minimum bond scales with the fee, so a translator always has more at stake than a breaker
+  needs to justify the search.
+* Customers can buy a re-open: post the same C again to put a certified translation back in front of
+  breakers when new tools appear.
+
+## Go-to-market
+
+1. **Open-source parsers first.** Run Quench over well-known C decoders and publish the certificates
+   and any kills. Public kills of LLM output are the clearest demonstration.
+2. **A CLI for teams already migrating.** `python -m quench translate file.c` gives a local
+   translation and a local break attempt today; the paid version posts the job to the subnet.
+3. **Bitstarter incubation** (Track 1 first prize) as the path to mainnet: sandboxed Rust
+   compilation, a validator quorum above 1, and more whole-program families.
+
+## What is not proven yet
+
+* No buyer has paid. Pricing is a proposal.
+* The escrow run uses a scripted driver, not live miner traffic.
+* Real C codebases call libc and share state across files; Quench's entry point currently takes one
+  self-contained `bytes → bytes` function. Whole-program support exists for one family (`calc`).

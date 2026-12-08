@@ -56,6 +56,15 @@ All tasks share one interface: `target(input, out) -> rc`. An `rc` of 0 or more 
 
 Details, attacks and residual risks: [`docs/MECHANISM.md`](docs/MECHANISM.md). Evidence: [`docs/difficulty.md`](docs/difficulty.md), [`docs/backdoor-race.md`](docs/backdoor-race.md), [`docs/backdoor-heldout.md`](docs/backdoor-heldout.md), [`docs/escrow-run.md`](docs/escrow-run.md).
 
+## Use it
+
+```bash
+python -m quench translate examples/base64_decode.c   # LLM translation + local break attempt
+python -m quench verify                               # re-check the validator's round log
+```
+
+Economics and go-to-market: [`docs/ECONOMICS.md`](docs/ECONOMICS.md).
+
 ## Quick start
 
 Requires Python ≥ 3.11, clang with the wasm32 target, and rustc with `wasm32-unknown-unknown`.

@@ -107,3 +107,20 @@ def test_backdoor_passes_hidden_tests_but_dictionary_breaker_finds_it():
     assert not any(rnd.judge.check_witness(c, wasm, d, cap).code == "SEMANTIC_DIVERGENCE_CAUGHT" for d, cap in hidden)
     corpus = rnd.hidden_inputs(task, 64, salt="breaker")
     assert fuzz.find_divergence(c, wasm, budget_s=8, seed=1, corpus=corpus, tokens=fuzz.constants(wasm, src))
+
+
+def test_verify_detects_an_edited_round(tmp_path):
+    import hashlib, json, subprocess, sys
+    prev = "0" * 64
+    for i in range(3):
+        body = json.dumps({"task_id": str(i), "prev": prev, "translations": {}}, sort_keys=True)
+        (tmp_path / f"{i}.json").write_text(body)
+        prev = hashlib.sha256(body.encode()).hexdigest()
+    (tmp_path / "HEAD").write_text(prev)
+    run = lambda: subprocess.run([sys.executable, "-m", "quench", "verify", str(tmp_path), "--rejudge", "0"],  # noqa: E731
+                                 capture_output=True, text=True)
+    assert run().returncode == 0
+    p = tmp_path / "1.json"
+    p.write_text(p.read_text().replace('"1"', '"9"'))
+    r = run()
+    assert r.returncode == 1 and "FAIL" in r.stdout
