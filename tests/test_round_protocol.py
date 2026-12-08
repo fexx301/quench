@@ -98,7 +98,9 @@ def test_hiding_a_found_bug_forfeits_it():
 def test_backdoor_passes_hidden_tests_but_dictionary_breaker_finds_it():
     import random
     task = make_task("leb128", 70)
-    src, _, _ = rnd._backdoor(task.render(FAMILIES["leb128"].rust_reference), random.Random(1))
+    from quench import backdoors
+    _, guard, _ = backdoors.shapes(random.Random(1))[0]
+    src = backdoors.plant(task.render(FAMILIES["leb128"].rust_reference), guard)
     _, wasm = rnd.judge.admit_translation(src)
     c = build.compile_c(task.c_src)
     hidden = rnd.hidden_inputs(task, 120, salt="validator")

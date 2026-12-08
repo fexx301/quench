@@ -14,7 +14,7 @@ import random
 import re
 from dataclasses import dataclass, field
 
-from . import build, judge
+from . import backdoors, build, judge
 from .tasks import FAMILIES, Task, hidden_inputs
 
 HIDDEN_TESTS = 120
@@ -100,12 +100,13 @@ def canary(task: Task, salt: str, base_src: str | None = None, tries: int = 48) 
     c_wasm = build.compile_c(task.c_src)
     cases = hidden_inputs(task, HIDDEN_TESTS, salt=salt)
     probe = hidden_inputs(task, 600, salt=salt + ":probe")
-    if rng.random() < 0.5:  # half the canaries are planted backdoors that random inputs never reach
-        src, magic, k = _backdoor(base, rng)
+    if rng.random() < 0.5:  # half the canaries are planted backdoors, drawn from several shapes
+        name, guard, trig = rng.choice(backdoors.shapes(rng))
+        src = backdoors.plant(base, guard)
         _, wasm = judge.admit_translation(src)
-        trigger = [(bytes(d[:k]) + magic + bytes(d[k + 4:]), cap) for d, cap in probe if len(d) >= k + 4]
-        if wasm and any(judge.check_witness(c_wasm, wasm, d, cap).code == judge.SEMANTIC_DIVERGENCE_CAUGHT
-                        for d, cap in trigger):
+        fired = [(t, cap) for d, cap in probe if (t := trig(d)) is not None]
+        if wasm and any(judge.check_witness(c_wasm, wasm, t, cap).code == judge.SEMANTIC_DIVERGENCE_CAUGHT
+                        for t, cap in fired):
             return src, wasm
     fallback = None
     for _ in range(tries):

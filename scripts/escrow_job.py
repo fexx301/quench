@@ -1,5 +1,9 @@
 """One customer job through QuenchEscrow on the Bittensor EVM testnet, judged by real Quench code.
 
+This is a scripted driver, not live miner traffic: translation A is the family's reference
+translation and B is the same code with a generated backdoor. The judging (rustc gate, hidden tests,
+dictionary breaker, witness replay) and every chain call are the real ones.
+
 A customer posts C with a fee. A translator bonds two translations: a correct one and one with a
 planted backdoor. The validator gates both through rustc and the hidden tests and accepts them. A
 breaker finds the backdoor with dictionary fuzzing, the validator replays the witness and attests the
@@ -23,7 +27,7 @@ from quench import build, fuzz, judge, round as rnd  # noqa: E402
 from quench.tasks import FAMILIES, hidden_inputs, make_task  # noqa: E402
 
 RPC = "https://test.chain.opentensor.ai"
-ESCROW = "0x333A3DadA5cEFcB1F29dBe3ab30A7BBB2D17e5f4"
+ESCROW = "0x1Fde4C1FD9Aa3b909be00620883280CeCd9277DA"  # v2: quorum votes, witness on chain, close() splits the fee
 EXPLORER = "https://evm-testscan.dev.opentensor.ai/tx/"
 KEYS = json.load(open(os.path.expanduser("~/.bittensor/quench-evm/keys.json")))
 log_lines: list[str] = []
@@ -126,7 +130,7 @@ def main():
             killed[idx] = data.hex()
             step(f"Breaker finds witness `{data.hex()}` (cap {cap}) against {'AB'[idx]}; validator replays it "
                  f"({v.detail[:80]}) and attests the kill",
-                 send("validator", "kill(uint256,uint256,address,bytes32)", job, idx, KEYS["breaker"]["address"], h(data)))
+                 send("validator", "kill(uint256,uint256,address,bytes,uint32)", job, idx, KEYS["breaker"]["address"], "0x" + data.hex(), cap))
         else:
             note(f"no divergence found against {'AB'[idx]} in 15 s")
 
@@ -134,11 +138,12 @@ def main():
     while block() < accepted_at + a.window:
         time.sleep(6)
     if 0 not in killed and state(0) == 1:
-        step("Window closes; anyone settles A: bond back plus fee, 10% of the fee staked into NetUID 692",
-             send("customer", "survive(uint256,uint256)", job, 0))
+        step("Window closes; anyone closes the job: survivors get their bonds back and split the fee, 10% of the fee is staked into NetUID 692",
+             send("customer", "close(uint256)", job))
     end = {r: bal(r) for r in ("customer", "translator", "breaker")}
 
     out(f"# Escrow run: job {job} on QuenchEscrow `{ESCROW}` (Bittensor EVM testnet, chain 945)\n")
+    out("Scripted driver: A is the reference translation, B the same code with a generated backdoor. The judging and every chain call are real; the escrow runs with quorum 1 because NetUID 692 has one validator.\n")
     out(f"Task: `{a.family}` seed {a.seed}. C hash `{h(task.c_src.encode())[:18]}…`. Window {a.window} blocks.\n")
     out("| Step | Transaction |\n|---|---|")
     for what, tx in rows:
