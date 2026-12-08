@@ -90,10 +90,13 @@ own translator loses for any outside discovery rate q ≥ 0.05.
   built together, so on its own it proves little. On five held-out shapes written before any breaker
   ran (`docs/backdoor-heldout.md`), plain fuzzing finds 20/45 and dictionary fuzzing 24/45. Byte-sum and
   arithmetic triggers fall to both; two bytes far apart, exact length plus a value, and a hashed
-  prefix mostly escape both. A source-level symbolic tier (Z3 over the target's `if` conditions)
-  closes most of that gap: all tiers combined catch 37/45 and 45/45 on two held-out sets
-  (`docs/breaker-tiers.md`). A hashed trigger still escapes every tier. Breakers who handle it earn
-  more, and canary backdoors draw from all six shapes, so the floor pay rewards breadth.
+  prefix mostly escape both. A source-level symbolic tier closes the gap: it executes the Rust with
+  typed bit-vectors, follows loops and iterator chains, and asks Z3 for an input reaching each branch.
+  Over three held-out sets on all 16 families (the third, six loop and hash shapes, written before
+  the executor), it catches 256/256 planted backdoors, against 184/256 for plain fuzzing and 205/256
+  with the dictionary (`docs/breaker-tiers.md`). These shapes are ours, so a harder trigger can still
+  escape; breakers who handle it earn more, and canary backdoors draw from all shapes, so the floor
+  pay rewards breadth.
 * **Escrow trust.** A kill, accept or reject executes once `quorum` distinct permitted validators attest
   to the same action; the testnet deployment uses quorum 1 because NetUID 692 has one validator. With
   quorum 1, a validator colluding with a breaker could take an honest bond, but the witness bytes are on
