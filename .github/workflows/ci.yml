@@ -20,3 +20,5 @@ jobs:
         run: cd contracts && forge test
       - name: Python tests (includes the attack lab and the two-validator determinism check)
         run: python -m pytest -q
+      - name: Cross-platform determinism (Linux run must match the committed macOS hashes)
+        run: python scripts/determinism.py 8 | tee /tmp/det.txt && diff <(cut -c1-60 docs/determinism.txt) <(cut -c1-60 /tmp/det.txt)
