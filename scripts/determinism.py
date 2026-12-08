@@ -50,6 +50,8 @@ def rounds(n: int) -> list[str]:
         rec = {"round": r, "family": task.family, "verdicts": {u: [t.verdict, t.survived_hidden] for u, t in res.items()},
                "canary": hashlib.sha256(canary_src.encode()).hexdigest(), "witnesses": wits, "kills": kills,
                "invalid": invalid, "scores": scores, "matured": [m["id"] for m in matured]}
+        if os.environ.get("QUENCH_DET_DUMP"):
+            print(json.dumps(rec, sort_keys=True), file=sys.stderr)
         out.append([hashlib.sha256(json.dumps(rec, sort_keys=True).encode()).hexdigest(), len(kills), len(matured)])
     return out
 

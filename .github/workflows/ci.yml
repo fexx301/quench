@@ -22,3 +22,6 @@ jobs:
         run: python -m pytest -q
       - name: Cross-platform determinism (Linux run must match the committed macOS hashes)
         run: python scripts/determinism.py 8 | tee /tmp/det.txt && diff <(cut -c1-60 docs/determinism.txt) <(cut -c1-60 /tmp/det.txt)
+      - name: Debug round 0 record
+        if: failure()
+        run: QUENCH_DET_CHILD=1 QUENCH_DET_DUMP=1 python scripts/determinism.py 1 > /dev/null
