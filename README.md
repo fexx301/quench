@@ -74,6 +74,23 @@ python -m venv .venv && .venv/bin/pip install -e '.[dev]'
 .venv/bin/python -m pytest -q
 ```
 
+## On-chain evidence (Bittensor testnet)
+
+| What | Where |
+|---|---|
+| Subnet | NetUID 692 on testnet: `btcli subnets show --netuid 692 --network test` |
+| Validator (UID 0) | `5D7GAVByMkQX7e8gipDp7dNP3ruERRPSYQrzgWBdnLG7o6vZ` |
+| Translator miner (UID 1) | `5ERRFJzw1s8YkwhKrLXEEff54G8THUREMEvCjJWTBc9oz3RM` |
+| Breaker miner (UID 2) | `5D7gKpsoN756Hnku5i2aJMDNCP33fivLNPDiLdDXRfXzmzbn` |
+| Weights (commit-reveal) | `btcli query weights --netuid 692 --network test` |
+| First Yuma payout | epoch 8616298: translator 58.6%, breaker 41.4% of miner emission |
+| Round-log anchor (record digest as calldata) | [0xd5fedafc39…](https://evm-testscan.dev.opentensor.ai/tx/0xd5fedafc3950bf894b997d1466cc201de724873a1120c7f3f41720fb15c1c993); every new round is anchored, `python -m quench verify` reads them back |
+| Escrow contract v2 | [`0x1Fde4C1F…77DA`](https://evm-testscan.dev.opentensor.ai/address/0x1Fde4C1FD9Aa3b909be00620883280CeCd9277DA) |
+| Escrow kill with the witness on chain | [0x636a5fe96d…](https://evm-testscan.dev.opentensor.ai/tx/0x636a5fe96ddb68b00cb667d7b39fae013399a49d1f34d473cfca0bb02c9007db) |
+| Escrow close: fee split, 10% staked via 0x805 | [0xa1a2ab5baa…](https://evm-testscan.dev.opentensor.ai/tx/0xa1a2ab5baa11dc5733551344d7e8d546d4d1cd996b826792818af4d07df3d959) |
+
+Full escrow run: [`docs/escrow-run.md`](docs/escrow-run.md).
+
 ## What is real and what isn't yet
 
 | Component | Status |
