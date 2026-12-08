@@ -1,8 +1,8 @@
 """Translator strategy: LLM proposes Rust; the compiler and a self-run differential fuzzer push back.
 
 Provider-agnostic: any OpenAI-compatible chat endpoint (OpenAI, OpenRouter, LM Studio, Ollama).
-Set QUENCH_LLM_BASE (default https://api.openai.com/v1), QUENCH_LLM_KEY (falls back to
-OPENAI_API_KEY) and QUENCH_LLM_MODEL. Every model response is recorded under
+Set QUENCH_LLM_BASE (default https://openrouter.ai/api/v1), QUENCH_LLM_KEY (falls back to
+OPENAI_API_KEY) and QUENCH_LLM_MODEL (default anthropic/claude-haiku-5.5). Every model response is recorded under
 recordings/llm/<prompt sha>.json, so runs can be replayed without a key (QUENCH_LLM_REPLAY=1).
 """
 from __future__ import annotations
@@ -37,9 +37,9 @@ def _chat(messages: list[dict]) -> str:
         return json.loads(path.read_text())["content"]
     if os.environ.get("QUENCH_LLM_REPLAY"):
         raise RuntimeError("no recording for this prompt (replay mode)")
-    base = os.environ.get("QUENCH_LLM_BASE", "https://api.openai.com/v1").rstrip("/")
+    base = os.environ.get("QUENCH_LLM_BASE", "https://openrouter.ai/api/v1").rstrip("/")
     api_key = os.environ.get("QUENCH_LLM_KEY") or os.environ.get("OPENAI_API_KEY", "")
-    model = os.environ.get("QUENCH_LLM_MODEL", "gpt-4.1-mini")
+    model = os.environ.get("QUENCH_LLM_MODEL", "anthropic/claude-haiku-5.5")
     req = urllib.request.Request(base + "/chat/completions", method="POST",
                                  data=json.dumps({"model": model, "messages": messages, "temperature": 0}).encode(),
                                  headers={"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"})
