@@ -3,7 +3,7 @@
 ## Who pays, and for what
 
 The buyer is a team that has to move C into Rust and needs evidence that the Rust does what the C
-did. The pressure is public: US agencies (CISA, NSA, the ONCD) have spent 2023–2025 urging
+did. The pressure is public: US agencies (NSA in 2022, CISA in 2023, the White House ONCD in 2024) have urged a move to
 memory-safe languages, and DARPA's TRACTOR program funds automated C-to-Rust translation. Tools like
 c2rust produce `unsafe` Rust. An LLM produces safe-looking Rust with no guarantee attached.
 
