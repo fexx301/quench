@@ -22,6 +22,7 @@ TRANSLATOR_SHARE = 0.6
 BREAKER_SHARE = 0.4
 CANARY_VALUE = 0.25          # a canary kill is worth a quarter of a real kill
 CANARY_ID = "canary"
+BREAK_WINDOW = 3             # rounds a survivor stays open to breakers before it pays
 
 
 @dataclass
@@ -136,19 +137,27 @@ def judge_witnesses(task: Task, targets: dict[str, bytes], witnesses: list[tuple
     return kills, invalid
 
 
-def score(translations: dict[int, TranslationResult], kills: dict[str, tuple[int, str]],
-          breakers: list[int]) -> dict[int, float]:
-    """Translators who survive hidden tests and every breaker share TRANSLATOR_SHARE;
-    breakers share BREAKER_SHARE by kills (canary kills at CANARY_VALUE)."""
-    survivors = [u for u, t in translations.items() if t.survived_hidden and str(u) not in kills]
+def settle(pending: list[dict], kills: dict[str, tuple[int, str]], breakers: list[int],
+           window: int = BREAK_WINDOW) -> tuple[dict[int, float], list[dict], list[dict]]:
+    """Break-window settlement (design C in emission form).
+
+    `pending` holds surviving translations, each {"id", "uid", "age", ...}, already including this
+    round's new survivors at age 0. A survivor that lasts `window` rounds unbroken matures and pays
+    its translator. A kill inside the window pays the breaker instead: the translator's pending reward
+    moves to the killer, so hiding a bug you found forfeits it. Canary kills pay CANARY_VALUE, which
+    keeps breakers working when real bugs are rare.
+    Returns (scores, still_pending, matured)."""
+    killed = {e["id"] for e in pending if e["id"] in kills}
+    matured = [e for e in pending if e["id"] not in killed and e["age"] >= window]
+    still = [{**e, "age": e["age"] + 1} for e in pending if e["id"] not in killed and e["age"] < window]
     tally: dict[int, float] = {b: 0.0 for b in breakers}
     for target, (b, _) in kills.items():
         tally[b] = tally.get(b, 0.0) + (CANARY_VALUE if target == CANARY_ID else 1.0)
-    scores = {u: 0.0 for u in translations} | {b: 0.0 for b in breakers}
-    for u in survivors:
-        scores[u] += TRANSLATOR_SHARE / len(survivors)
+    scores: dict[int, float] = {e["uid"]: 0.0 for e in pending} | {b: 0.0 for b in breakers}
+    for e in matured:
+        scores[e["uid"]] += TRANSLATOR_SHARE / len(matured)
     total = sum(tally.values())
     for b, k in tally.items():
         if total:
             scores[b] += BREAKER_SHARE * k / total
-    return scores
+    return scores, still, matured

@@ -38,7 +38,7 @@ def pick_task(block_hash: str):
     return make_task(fams[h % len(fams)], h >> 8 & 0xFFFFFFFF)
 
 
-def run_round(sub, w, netuid, timeout_s, break_budget_s, log):
+def run_round(sub, w, netuid, timeout_s, break_budget_s, log, pending: list[dict]):
     nodes = chain.neurons(sub, netuid)
     translators = [n for n in nodes if n["role"] == chain.ROLE_TRANSLATOR and n["ip"]]
     breakers = [n for n in nodes if n["role"] == chain.ROLE_BREAKER and n["ip"]]
@@ -73,27 +73,51 @@ def run_round(sub, w, netuid, timeout_s, break_budget_s, log):
     for u, t in results.items():
         log(f"  translator uid {u}: {t.verdict}{' (survived hidden tests)' if t.survived_hidden else ''}")
 
-    targets = {str(u): subs[u] for u, t in results.items() if t.survived_hidden}
-    target_wasm = {str(u): results[u].wasm for u in results if results[u].survived_hidden}
-    canary_src, target_wasm[rnd.CANARY_ID] = rnd.canary(task, salt, base_src=next(iter(targets.values()), None))
-    targets[rnd.CANARY_ID] = canary_src
-    public, back = rnd.blind(targets, salt)
-    breq = {"task_id": task_id, "c_src": task.c_src, "targets": public, "budget_s": break_budget_s}
+    # survivors join the break window; every pending target (this round's and older) goes to breakers
+    for u, t in results.items():
+        if t.survived_hidden:
+            pending.append({"id": f"{task_id}:{u}", "uid": u, "age": 0, "task_id": task_id,
+                            "family": task.family, "seed": task.seed, "rust": subs[u]})
+    by_task: dict[str, list[dict]] = {}
+    for p in pending:
+        by_task.setdefault(p["task_id"], []).append(p)
+    tasks = {tid: make_task(ps[0]["family"], ps[0]["seed"]) for tid, ps in by_task.items()}
+    tasks[task_id] = task
+    sources = {p["id"]: p["rust"] for p in pending}
+    canary_src, canary_wasm = rnd.canary(task, salt, base_src=next((subs[u] for u, r in results.items() if r.survived_hidden), None))
+    sources[rnd.CANARY_ID] = canary_src
+    public, back = rnd.blind(sources, salt)
+    owner = {p["id"]: p["task_id"] for p in pending} | {rnd.CANARY_ID: task_id}
+    jobs = []
+    for tid, tk in tasks.items():
+        tg = {pid: src for pid, src in public.items() if owner[back[pid]] == tid}
+        if tg:
+            jobs.append({"task_id": tid, "c_src": tk.c_src, "family": tk.family, "seed": tk.seed, "targets": tg})
+    breq = {"jobs": jobs, "budget_s": break_budget_s}
     witnesses = []
     with ThreadPoolExecutor(16) as pool:
         for n, r in pool.map(lambda n: ask(n, "/break", breq, break_budget_s * len(public) + 60), breakers):
             for wt in (r or {}).get("witnesses", [])[:64]:
                 target = back.get(str(wt.get("target")), "unknown")
                 witnesses.append((n["uid"], target, str(wt.get("hex", "")), int(wt.get("cap", 0))))
-    kills, invalid = rnd.judge_witnesses(task, target_wasm, witnesses)
+    kills, invalid = {}, {}
+    for tid, tk in tasks.items():
+        wasm = {pid: rnd.judge.admit_translation(src)[1] for pid, src in sources.items() if owner[pid] == tid}
+        k, inv = rnd.judge_witnesses(tk, wasm, [w for w in witnesses if owner.get(w[1]) == tid])
+        kills |= k
+        for b, c in inv.items():
+            invalid[b] = invalid.get(b, 0) + c
     for target, (b, hx) in kills.items():
         log(f"  breaker uid {b} broke {target} with {hx}")
-    scores = rnd.score(results, kills, [n["uid"] for n in breakers])
+    scores, pending[:], matured = rnd.settle(pending, kills, [n["uid"] for n in breakers])
+    for m in matured:
+        log(f"  {m['id']} survived the {rnd.BREAK_WINDOW}-round window: pays uid {m['uid']}")
     record = {"task_id": task_id, "block_hash": bh, "family": task.family, "seed": task.seed, "params": task.params,
               "hidden_salt_block": salt_block, "hidden_salt": salt,
               "translations": {u: {"verdict": t.verdict, "survived_hidden": t.survived_hidden, "rust": subs.get(u),
                                    "detail": t.detail} for u, t in results.items()},
-              "witnesses": witnesses, "kills": kills, "invalid_witnesses": invalid, "scores": scores}
+              "canary": canary_src, "witnesses": witnesses, "kills": kills, "invalid_witnesses": invalid,
+              "matured": [m["id"] for m in matured], "pending": [p["id"] for p in pending], "scores": scores}
     return block, record
 
 
@@ -126,7 +150,8 @@ def main():
     state = json.loads(STATE.read_text()) if STATE.exists() else {"ema": {}, "last_weights_block": 0}
     done = 0
     while True:
-        block, record = run_round(sub, w, a.netuid, a.timeout, a.break_budget, log)
+        state.setdefault("pending", [])
+        block, record = run_round(sub, w, a.netuid, a.timeout, a.break_budget, log, state["pending"])
         digest = append_record(record)
         for u, s in record["scores"].items():
             state["ema"][str(u)] = (1 - EMA) * state["ema"].get(str(u), 0.0) + EMA * s

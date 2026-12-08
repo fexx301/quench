@@ -27,8 +27,9 @@ def test_round_scores_reference_and_canary():
     kills, invalid = rnd.judge_witnesses(task, targets, witnesses)
     assert kills == {rnd.CANARY_ID: (9, hit[0].hex())}      # earliest valid witness wins
     assert invalid == {9: 1}                                  # UB input is not a break
-    s = rnd.score(res, kills, [8, 9])
-    assert s[1] == pytest.approx(rnd.TRANSLATOR_SHARE) and s[9] == pytest.approx(rnd.BREAKER_SHARE) and s[8] == 0
+    s, still, matured = rnd.settle([{"id": "1", "uid": 1, "age": 0}], kills, [8, 9])
+    assert s[9] == pytest.approx(rnd.BREAKER_SHARE) and s[8] == 0 and s[1] == 0   # not matured yet
+    assert still == [{"id": "1", "uid": 1, "age": 1}] and matured == []
 
 
 def test_fuzzer_finds_nothing_on_reference():
@@ -72,3 +73,23 @@ def test_canary_is_fresh_breakable_and_blinded():
     assert rnd.CANARY_ID not in public and set(back.values()) == {"1", "2", rnd.CANARY_ID}
     assert list(public) == sorted(public) and all(len(k) == 12 for k in public)
     assert rnd.blind({"x": "s"}, "salt-a")[0] != rnd.blind({"x": "s"}, "salt-b")[0]
+
+
+def test_break_window_pays_survivors_late_and_killers_instead():
+    W = rnd.BREAK_WINDOW
+    pending = [{"id": "a", "uid": 1, "age": 0}, {"id": "b", "uid": 2, "age": 0}]
+    for _ in range(W):                                    # W quiet rounds: nothing pays yet
+        s, pending, matured = rnd.settle(pending, {}, [9])
+        assert matured == [] and s[1] == s[2] == 0
+    s, pending, matured = rnd.settle(pending, {"b": (9, "00")}, [9])   # b broken in its last round
+    assert [m["id"] for m in matured] == ["a"] and pending == []
+    assert s[1] == pytest.approx(rnd.TRANSLATOR_SHARE) and s[2] == 0 and s[9] == pytest.approx(rnd.BREAKER_SHARE)
+
+
+def test_hiding_a_found_bug_forfeits_it():
+    """A breaker who holds a witness past the window earns nothing for it; the translator gets paid."""
+    pending = [{"id": "a", "uid": 1, "age": rnd.BREAK_WINDOW}]
+    s, _, matured = rnd.settle(pending, {}, [9])          # breaker stayed silent
+    assert matured and s[9] == 0 and s[1] > 0
+    s, _, matured = rnd.settle(pending, {"a": (9, "00")}, [9])
+    assert not matured and s[9] > 0 and s[1] == 0

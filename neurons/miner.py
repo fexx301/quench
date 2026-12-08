@@ -16,7 +16,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from quench import build, chain, fuzz, judge, protocol, translate  # noqa: E402
-from quench.tasks import FAMILIES, make_task  # noqa: E402
+from quench.tasks import FAMILIES, hidden_inputs, make_task  # noqa: E402
 
 
 class ValidatorGate:
@@ -58,17 +58,22 @@ def translator_routes(hotkey: str, fixture: str | None):
 
 def breaker_routes():
     def brk(caller, req):
-        c_wasm = build.compile_c(req["c_src"])
+        jobs = req.get("jobs") or [req]
         budget = min(float(req.get("budget_s", 20)), 60)
         found = []
-        for target, rust in req["targets"].items():
-            v, wasm = judge.admit_translation(rust)
-            if wasm is None:
-                continue
-            hit = fuzz.find_divergence(c_wasm, wasm, budget_s=budget, seed=hash(target) & 0xFFFF)
-            if hit:
-                found.append({"target": target, "hex": hit[0].hex(), "cap": hit[1]})
-                print(f"[break {req['task_id']}] {target}: {hit[0].hex()} cap={hit[1]}", flush=True)
+        for job in jobs:
+            c_wasm = build.compile_c(job["c_src"])
+            corpus = []
+            if job.get("family") in FAMILIES:  # structure-aware seeds from the public family generator
+                corpus = hidden_inputs(make_task(job["family"], int(job["seed"])), 64, salt=f"breaker:{job['task_id']}")
+            for target, rust in job["targets"].items():
+                v, wasm = judge.admit_translation(rust)
+                if wasm is None:
+                    continue
+                hit = fuzz.find_divergence(c_wasm, wasm, budget_s=budget, seed=hash(target) & 0xFFFF, corpus=corpus)
+                if hit:
+                    found.append({"target": target, "hex": hit[0].hex(), "cap": hit[1]})
+                    print(f"[break {job['task_id']}] {target}: {hit[0].hex()} cap={hit[1]}", flush=True)
         return {"witnesses": found}
 
     return {"/break": brk}
