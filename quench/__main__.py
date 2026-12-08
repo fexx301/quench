@@ -6,8 +6,9 @@
       dictionary fuzzer for --break-seconds and reports what survived.
 
   python -m quench verify [rounds/] [--rejudge 3]
-      Walks the validator's hash-chained round log from HEAD and re-judges the latest rounds from
-      scratch. Exits 1 if any byte was edited or a recomputed verdict differs.
+      Walks the validator's hash-chained round log from HEAD, re-judges the latest rounds from
+      scratch, and reads the latest EVM anchors back from the chain. Exits 1 if any byte was edited,
+      a recomputed verdict differs, or an anchored digest is missing from the log.
 """
 from __future__ import annotations
 
@@ -66,6 +67,14 @@ def cmd_verify(a) -> int:
         cur = rec["prev"]
     print(f"chain ok: {len(chain)} records from HEAD {head[:16]}…")
     bad = 0
+    anchors = json.loads((d / "anchors.json").read_text()) if (d / "anchors.json").exists() else {}
+    if anchors and a.anchors:
+        from . import anchor
+        linked = {hashlib.sha256(json.dumps(r, sort_keys=True, default=str).encode()).hexdigest() for _, r in chain}
+        for digest, tx in list(anchors.items())[-a.anchors:]:
+            ok = digest in linked and anchor.anchored_digest(tx) == digest
+            bad += not ok
+            print(f"  anchor {digest[:16]}… tx {tx[:12]}…: {'on chain and in the log' if ok else 'MISMATCH'}")
     for name, rec in chain[:a.rejudge]:
         task = make_task(rec["family"], int(rec["seed"]))
         subs = {int(u): t["rust"] for u, t in rec["translations"].items() if t.get("rust")}
@@ -89,6 +98,7 @@ def main():
     v = sp.add_parser("verify")
     v.add_argument("rounds", nargs="?", default=str(Path(__file__).resolve().parent.parent / "rounds"))
     v.add_argument("--rejudge", type=int, default=3)
+    v.add_argument("--anchors", type=int, default=3, help="check the latest N EVM anchors (0 = skip)")
     a = ap.parse_args()
     sys.exit(cmd_translate(a) if a.cmd == "translate" else cmd_verify(a))
 

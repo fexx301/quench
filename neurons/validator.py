@@ -16,12 +16,13 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from quench import chain, protocol, round as rnd  # noqa: E402
+from quench import anchor, chain, protocol, round as rnd  # noqa: E402
 from quench.tasks import FAMILIES, make_task  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 ROUNDS = ROOT / "rounds"
 STATE = ROOT / "rounds" / "state.json"
+ANCHORS = ROOT / "rounds" / "anchors.json"
 EMA = 0.3
 WEIGHTS_EVERY_BLOCKS = 101   # subnet weights_rate_limit is 100
 
@@ -145,6 +146,7 @@ def main():
     ap.add_argument("--timeout", type=int, default=300, help="translator commit timeout (s)")
     ap.add_argument("--break-budget", type=float, default=15, help="breaker seconds per target")
     ap.add_argument("--no-weights", action="store_true")
+    ap.add_argument("--no-anchor", action="store_true", help="don't anchor record digests on the EVM")
     a = ap.parse_args()
     log = lambda m: print(time.strftime("%H:%M:%S"), m, flush=True)  # noqa: E731
 
@@ -155,6 +157,14 @@ def main():
         state.setdefault("pending", [])
         block, record = run_round(sub, w, a.netuid, a.timeout, a.break_budget, log, state["pending"])
         digest = append_record(record)
+        if not a.no_anchor:
+            try:
+                tx = anchor.anchor(digest)
+                anchors = json.loads(ANCHORS.read_text()) if ANCHORS.exists() else {}
+                ANCHORS.write_text(json.dumps(anchors | {digest: tx}, indent=1))
+                log(f"  record anchored on EVM: {anchor.EXPLORER}{tx}")
+            except Exception as e:  # anchoring is evidence, not consensus: a failed anchor never blocks the round
+                log(f"  anchor failed: {e}")
         for u, s in record["scores"].items():
             state["ema"][str(u)] = (1 - EMA) * state["ema"].get(str(u), 0.0) + EMA * s
         log(f"  scores {record['scores']} -> ema {state['ema']} (record {digest[:12]})")
