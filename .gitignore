@@ -6,3 +6,7 @@ __pycache__/
 rounds/
 recordings/llm/*.json.tmp
 logs/
+contracts/lib/
+contracts/out/
+contracts/cache/
+contracts/broadcast/
