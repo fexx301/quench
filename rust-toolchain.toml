@@ -1,0 +1,5 @@
+[toolchain]
+# validators must agree byte for byte: pin the compiler that builds translations
+channel = "1.95.0"
+targets = ["wasm32-unknown-unknown"]
+profile = "minimal"

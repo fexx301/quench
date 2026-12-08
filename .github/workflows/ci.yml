@@ -8,7 +8,7 @@ jobs:
       - uses: actions/setup-python@v5
         with: { python-version: "3.13" }
       - name: Rust (wasm32 target; rust-lld links the C too)
-        run: rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown && rustup default stable
+        run: rustup show  # installs the pinned toolchain from rust-toolchain.toml
       - name: clang
         run: sudo apt-get update && sudo apt-get install -y clang
       - uses: foundry-rs/foundry-toolchain@v1
