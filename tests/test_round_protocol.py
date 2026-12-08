@@ -18,7 +18,7 @@ def test_round_scores_reference_and_canary():
     subs = {1: task.render(fam.rust_reference), 2: task.render(fam.rust_naive), 3: "not rust"}
     res = rnd.evaluate_translations(task, subs, hidden_salt="block-hash-x")
     assert res[1].survived_hidden and res[3].verdict == "COMPILE_FAILED"
-    targets = {"1": res[1].wasm, rnd.CANARY_ID: rnd.canary(task)}
+    targets = {"1": res[1].wasm, rnd.CANARY_ID: rnd.canary(task, "block-hash-x")[1]}
     c_wasm = build.compile_c(task.c_src)
     hit = fuzz.find_divergence(c_wasm, targets[rnd.CANARY_ID], budget_s=10)
     assert hit, "breaker fuzzer should break the canary"
@@ -57,3 +57,18 @@ def test_signed_protocol_roundtrip_and_rejections():
 def test_commitment_binds_payload_hotkey_task():
     c = protocol.commitment("fn x", "5Abc", "100")
     assert c != protocol.commitment("fn y", "5Abc", "100") != protocol.commitment("fn x", "5Abd", "100")
+
+
+def test_canary_is_fresh_breakable_and_blinded():
+    task = make_task("vm", 3)
+    c_wasm = build.compile_c(task.c_src)
+    src_a, wasm_a = rnd.canary(task, "salt-a")
+    src_b, _ = rnd.canary(task, "salt-b")
+    assert src_a != src_b, "canary should change with the round salt"
+    assert src_a != task.render(FAMILIES["vm"].rust_naive), "canary should not be the public fixed bug"
+    probe = rnd.hidden_inputs(task, 600, salt="salt-a:probe")
+    assert any(rnd.judge.check_witness(c_wasm, wasm_a, d, cap).code == "SEMANTIC_DIVERGENCE_CAUGHT" for d, cap in probe)
+    public, back = rnd.blind({"1": "fn a", "2": "fn b", rnd.CANARY_ID: src_a}, "salt-a")
+    assert rnd.CANARY_ID not in public and set(back.values()) == {"1", "2", rnd.CANARY_ID}
+    assert list(public) == sorted(public) and all(len(k) == 12 for k in public)
+    assert rnd.blind({"x": "s"}, "salt-a")[0] != rnd.blind({"x": "s"}, "salt-b")[0]

@@ -75,14 +75,16 @@ def run_round(sub, w, netuid, timeout_s, break_budget_s, log):
 
     targets = {str(u): subs[u] for u, t in results.items() if t.survived_hidden}
     target_wasm = {str(u): results[u].wasm for u in results if results[u].survived_hidden}
-    target_wasm[rnd.CANARY_ID] = rnd.canary(task)
-    targets[rnd.CANARY_ID] = task.render(FAMILIES[task.family].rust_naive)
-    breq = {"task_id": task_id, "c_src": task.c_src, "targets": targets, "budget_s": break_budget_s}
+    canary_src, target_wasm[rnd.CANARY_ID] = rnd.canary(task, salt, base_src=next(iter(targets.values()), None))
+    targets[rnd.CANARY_ID] = canary_src
+    public, back = rnd.blind(targets, salt)
+    breq = {"task_id": task_id, "c_src": task.c_src, "targets": public, "budget_s": break_budget_s}
     witnesses = []
     with ThreadPoolExecutor(16) as pool:
-        for n, r in pool.map(lambda n: ask(n, "/break", breq, break_budget_s * len(targets) + 60), breakers):
+        for n, r in pool.map(lambda n: ask(n, "/break", breq, break_budget_s * len(public) + 60), breakers):
             for wt in (r or {}).get("witnesses", [])[:64]:
-                witnesses.append((n["uid"], str(wt.get("target")), str(wt.get("hex", "")), int(wt.get("cap", 0))))
+                target = back.get(str(wt.get("target")), "unknown")
+                witnesses.append((n["uid"], target, str(wt.get("hex", "")), int(wt.get("cap", 0))))
     kills, invalid = rnd.judge_witnesses(task, target_wasm, witnesses)
     for target, (b, hx) in kills.items():
         log(f"  breaker uid {b} broke {target} with {hx}")

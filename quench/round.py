@@ -9,6 +9,9 @@ QuenchEscrow for customer jobs, not here.
 """
 from __future__ import annotations
 
+import hashlib
+import random
+import re
 from dataclasses import dataclass, field
 
 from . import build, judge
@@ -54,11 +57,61 @@ def evaluate_translations(task: Task, subs: dict[int, str], hidden_salt: str) ->
     return out
 
 
-def canary(task: Task) -> bytes:
-    """A plausible wrong translation the validator plants among real ones.
-    shortcut: one fixed bug per family (public in this repo); generate random mutants per round in Stage 3."""
-    _, wasm = judge.admit_translation(task.render(FAMILIES[task.family].rust_naive))
-    return wasm
+MUTATIONS = [  # (pattern, replacement): small semantic slips of the kind real translations make
+    (r"<=", "<"), (r"(?<![<=!>-])<(?![<=])", "<="), (r">=", ">"), (r"(?<![>=-])>(?![>=])", ">="),
+    (r"==", "!="), (r"\+ 1\b", "+ 2"), (r"- 1\b", "- 2"), (r"wrapping_add", "wrapping_sub"),
+    (r"\b(\d+)u?\b", None), (r"\bi32\b", "u32"), (r"&&", "||"), (r">>", "<<"),
+]
+
+
+def _mutate(src: str, rng: random.Random) -> str | None:
+    body_at = src.index("{")  # leave the signature alone
+    head, body = src[:body_at], src[body_at:]
+    pat, rep = rng.choice(MUTATIONS)
+    hits = list(re.finditer(pat, body))
+    if not hits:
+        return None
+    m = rng.choice(hits)
+    if rep is None:  # integer literal off by one
+        v = int(m.group(1))
+        rep = str(v + 1 if v == 0 or rng.random() < 0.5 else v - 1)
+    return head + body[:m.start()] + rep + body[m.end():]
+
+
+def canary(task: Task, salt: str, base_src: str | None = None, tries: int = 48) -> tuple[str, bytes]:
+    """A fresh wrong translation per round: a mutant of a surviving submission (else the reference),
+    chosen to pass the visible hidden tests but differ from C somewhere, so it looks like a survivor."""
+    rng = random.Random(f"canary:{salt}")
+    base = base_src or task.render(FAMILIES[task.family].rust_reference)
+    c_wasm = build.compile_c(task.c_src)
+    cases = hidden_inputs(task, HIDDEN_TESTS, salt=salt)
+    probe = hidden_inputs(task, 600, salt=salt + ":probe")
+    fallback = None
+    for _ in range(tries):
+        src = _mutate(base, rng)
+        if not src:
+            continue
+        _, wasm = judge.admit_translation(src)
+        if wasm is None:
+            continue
+        diverges = [judge.check_witness(c_wasm, wasm, d, cap).code == judge.SEMANTIC_DIVERGENCE_CAUGHT for d, cap in probe]
+        if not any(diverges):
+            continue  # equivalent mutant, or one too subtle to confirm
+        if not any(judge.check_witness(c_wasm, wasm, d, cap).code == judge.SEMANTIC_DIVERGENCE_CAUGHT for d, cap in cases):
+            return src, wasm
+        fallback = fallback or (src, wasm)
+    if fallback:
+        return fallback
+    src = task.render(FAMILIES[task.family].rust_naive)  # last resort: the family's known bug
+    return src, judge.admit_translation(src)[1]
+
+
+def blind(targets: dict[str, str], salt: str) -> tuple[dict[str, str], dict[str, str]]:
+    """Give breakers opaque, salt-derived ids in hash order, so the canary can't be picked out by name.
+    Returns (public id -> source, public id -> internal id)."""
+    ids = {k: hashlib.sha256(f"{salt}|{k}".encode()).hexdigest()[:12] for k in targets}
+    back = {ids[k]: k for k in targets}
+    return {i: targets[back[i]] for i in sorted(back)}, back
 
 
 def judge_witnesses(task: Task, targets: dict[str, bytes], witnesses: list[tuple[int, str, str, int]]):
