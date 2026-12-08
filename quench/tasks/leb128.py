@@ -82,4 +82,6 @@ def inputs(rng, p):
             else:
                 parts.append(bytes(rng.randrange(256) for _ in range(rng.randint(1, 3))))
         cases.append((b"".join(parts)[:4096], rng.choice([0, 4, 16, 64, 4096])))
+    for n in (p["MAX_VALUES"], p["MAX_VALUES"] + 1):  # the per-round limit itself, so last round's answer fails
+        cases.append((b"".join(_enc(rng.choice([0, 1, 300])) for _ in range(n)), 4096))
     return cases
