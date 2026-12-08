@@ -77,7 +77,7 @@ def compile_c(src: str) -> bytes:
         with tempfile.TemporaryDirectory() as t:
             d = Path(t)
             (d / "ref.c").write_text(full)
-            subprocess.run(["clang", "--target=wasm32", "-O2", "-nostdlib",
+            subprocess.run(["clang", "--target=wasm32", "-mbulk-memory", "-O2", "-nostdlib",  # memset -> memory.fill on any clang
                             "-fsanitize=signed-integer-overflow,shift,integer-divide-by-zero",
                             "-fsanitize-trap=all", "-c", str(d / "ref.c"), "-o", str(d / "ref.o")],
                            check=True, capture_output=True)
@@ -87,7 +87,7 @@ def compile_c(src: str) -> bytes:
                 raise RuntimeError(f"wasm link failed: {r.stderr[-2000:]}")
             return (d / "ref.wasm").read_bytes()
 
-    return _cached("c", full, make)
+    return _cached("c-bulk", full, make)  # key includes the flag set, so old cached builds are not reused
 
 
 def compile_rust(src: str) -> bytes:

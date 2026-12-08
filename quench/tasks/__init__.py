@@ -7,7 +7,7 @@ from dataclasses import dataclass
 from string import Template
 from typing import Callable
 
-from . import calc, crc32, fmt, leb128, lz77, rle, tlv, vm, wire_frame
+from . import calc, crc32, csv_norm, fmt, forth, glob_match, inflate, ini, json_min, leb128, lz77, rle, tlv, utf8_conv, vm, wire_frame
 
 
 @dataclass(frozen=True)
@@ -33,7 +33,7 @@ class Task:
 
 FAMILIES: dict[str, Family] = {
     m.NAME: Family(m.NAME, m.C, m.RUST_REFERENCE, m.RUST_NAIVE, m.params, m.inputs)
-    for m in (wire_frame, rle, crc32, leb128, lz77, tlv, vm, fmt, calc)
+    for m in (wire_frame, rle, crc32, leb128, lz77, tlv, vm, fmt, calc, ini, csv_norm, json_min, utf8_conv, inflate, glob_match, forth)
 }
 
 
