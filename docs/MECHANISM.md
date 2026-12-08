@@ -1,0 +1,71 @@
+# Quench mechanism
+
+Quench is a two-sided market. **Translators** turn C into safe Rust. **Breakers** find inputs where
+that Rust and the C disagree. The validator never judges code quality or asks a model for an
+opinion. Every decision is a byte-for-byte comparison of two WebAssembly runs, so any validator
+re-running the same round gets the same scores.
+
+## One round
+
+| Step | What happens | Code |
+|---|---|---|
+| 1. Task | A block hash picks the family and seed. Constants change every round, so answers can't be looked up. | `validator.pick_task`, `tasks.make_task` |
+| 2. Commit | Each translator returns `sha256(task_id ‖ hotkey ‖ rust)`, then reveals. A reveal that doesn't match the commit scores nothing. | `/commit`, `/reveal`, `protocol.commitment` |
+| 3. Gate | `rustc -F unsafe_code` (`UNSAFE_RUST_REJECTED`), compile errors (`COMPILE_FAILED`). | `judge.admit_translation` |
+| 4. Hidden tests | 120 inputs seeded by a block hash that didn't exist when translators committed. One mismatch: `SEMANTIC_DIVERGENCE_CAUGHT`. | `round.evaluate_translations` |
+| 5. Break window | Survivors join a pending pool for **W = 3 rounds**. Every round, all pending targets plus one canary go to every breaker under opaque, salt-derived ids. | `round.blind`, `round.canary` |
+| 6. Witnesses | A witness is an input. It counts only if the C side runs it without undefined behaviour (UBSan trap: `C_UB_OUT_OF_DOMAIN`, counted against the breaker) and the outputs differ. | `round.judge_witnesses` |
+| 7. Settle | A kill inside the window pays the breaker and voids the translator's pending reward. A survivor that reaches W unbroken pays its translator. | `round.settle` |
+| 8. Weights | Per-round scores feed an EMA. Weights are set with the subnet's commit-reveal (drand timelock). | `chain.set_weights` |
+
+Each round is written to `rounds/<block>.json` with the hash of the previous record, so the log is
+tamper-evident.
+
+## Payouts
+
+Per round, the translator share (0.6) splits across survivors maturing that round, and the breaker
+share (0.4) splits by kills. A real kill counts 1.0 and a canary kill 0.25.
+
+**Canary.** A fresh mutant per round, built from a real survivor where one exists (otherwise from the
+reference), preferring mutants that pass the hidden tests. Breakers can't pick it out by name or by
+order. It gives breakers a floor income when real bugs are rare, which keeps them working. That
+matters because the mechanism's security depends on active outside breakers (see the residual below).
+
+**Same-round ties.** All breakers answer the same request, so the order is a salt-derived lottery,
+not uid order.
+
+## Why the obvious attacks don't pay
+
+| Attack | Defence | Evidence |
+|---|---|---|
+| Copy another translator's answer | Commit before anyone reveals; constants change every round | `test_commitment_binds_payload_hotkey_task` |
+| Translator games the visible tests | Hidden tests are seeded after the commit | `evaluate_translations(hidden_salt=…)` |
+| Breaker submits UB inputs as "bugs" | UBSan traps on the C side make them out of domain, and they count against the breaker | `test_round_scores_reference_and_canary` |
+| Breaker farms the canary by name | Opaque ids, hash order, fresh mutant per round | `test_canary_is_fresh_breakable_and_blinded` |
+| **Hide a bug in your own translation, collect, then reveal** | Translators are paid only after W unbroken rounds; a kill inside the window voids that pay | `test_hiding_a_found_bug_forfeits_it`, `test_break_window_pays_survivors_late_and_killers_instead` |
+| Hold a witness as insurance and reveal only if an outsider strikes | Witnesses count only when revealed in a round, and all breakers reveal at once, so there's no separate commit to hold | pull protocol, `validator.run_round` |
+| Weight-copying validator | Subnet commit-reveal hides weights until the reveal round | `commit_reveal_weights_enabled = True` on NetUID 692 |
+
+## Customer jobs (escrow, Stage 4)
+
+Emission rounds settle in score units. Customer jobs settle in TAO through `QuenchEscrow` on the
+Bittensor EVM: the translator posts a bond, a kill inside the window pays the killer that bond, and
+survival returns the bond plus the customer's fee. `check6_withholding.py` (in the event probes)
+models this as design C. With bond b = 1 and a 20-round window, hiding a counterexample against your
+own translator loses for any outside discovery rate q ≥ 0.05.
+
+## Residual risk, stated plainly
+
+* **Few outside breakers.** If outside breakers find a given bug in fewer than about 2% of rounds
+  (q ≤ 0.02), a coalition that owns both a translator and a breaker still profits from hiding (+0.34 at
+  b = 1). Canary pay exists to keep q up, but it doesn't remove the risk.
+* **Detection ceiling.** A kill needs a breaker that out-searches the translator's own pre-submit
+  check. Breakers get W rounds of attack time per target and family-aware seeds, while translators get
+  one commit timeout. Even so, a target nobody can break pays its translator. That's the intended
+  outcome if the translation is right, and a miss if it isn't.
+* **Difficulty.** On single-function families, the current baseline model is almost never wrong
+  (`docs/difficulty.md`). The mechanism only produces real kills on tasks a strong model gets wrong
+  sometimes, so the families are moving to whole programs, and the difficulty gate is measured per
+  family.
+* **Rust compilation is not sandboxed** in this prototype (`include_bytes!` can read host files). It
+  must run in a jail before mainnet.

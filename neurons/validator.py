@@ -100,6 +100,8 @@ def run_round(sub, w, netuid, timeout_s, break_budget_s, log, pending: list[dict
             for wt in (r or {}).get("witnesses", [])[:64]:
                 target = back.get(str(wt.get("target")), "unknown")
                 witnesses.append((n["uid"], target, str(wt.get("hex", "")), int(wt.get("cap", 0))))
+    # same-round ties: every breaker answered the same request at once, so order by a salt-derived lottery, not by uid
+    witnesses.sort(key=lambda w: hashlib.sha256(f"{salt}|{w[0]}".encode()).digest())
     kills, invalid = {}, {}
     for tid, tk in tasks.items():
         wasm = {pid: rnd.judge.admit_translation(src)[1] for pid, src in sources.items() if owner[pid] == tid}
