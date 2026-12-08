@@ -67,3 +67,44 @@ def plant(src, guard):
     return src[:at] + "\n    " + guard.format(a=a) + "\n" + src[at:]
 
 
+
+
+def heldout2(rng):
+    """Second held-out set, committed before the source-constraint breaker was written."""
+    i, j = rng.randint(0, 4), rng.randint(6, 11)
+    X = rng.randrange(1, 256)
+    S2 = rng.randint(200, 400)
+    V = rng.randint(0x1000, 0xFFFF)
+    A, K = rng.randrange(1, 256), rng.randint(3, 5)
+    L = rng.randint(20, 40)
+    E = rng.randrange(1, 256)
+
+    def xor_trig(base):
+        b = bytearray(base.ljust(j + 1, b"\0")); b[j] = b[i] ^ X
+        return bytes(b)
+
+    def sum2_trig(base):
+        b = bytearray(base.ljust(j + 1, b"\0")); b[i] = S2 // 2; b[j] = S2 - S2 // 2
+        return bytes(b)
+
+    def be16_trig(base):
+        b = bytearray(base.ljust(i + 2, b"\0")); b[i:i + 2] = V.to_bytes(2, "big")
+        return bytes(b)
+
+    def count_trig(base):
+        b = bytearray(x if x != A else (A + 1) & 0xFF for x in base.ljust(K, b"\0"))
+        for p in range(K):
+            b[p] = A
+        return bytes(b)
+
+    def gt_trig(base):
+        b = bytearray(base[:L + 3].ljust(L + 3, b"\0")); b[-1] = E
+        return bytes(b)
+
+    return [
+        ("xor of two bytes", f"if {{a}}.len() > {j} && {{a}}[{i}] ^ {{a}}[{j}] == {X} {{{{ return {R}; }}}}", xor_trig),
+        ("sum of two bytes", f"if {{a}}.len() > {j} && {{a}}[{i}] as u32 + {{a}}[{j}] as u32 == {S2} {{{{ return {R}; }}}}", sum2_trig),
+        ("big-endian u16", f"if {{a}}.len() >= {i + 2} && u16::from_be_bytes([{{a}}[{i}], {{a}}[{i + 1}]]) == {V} {{{{ return {R}; }}}}", be16_trig),
+        ("count of a byte value", f"if {{a}}.iter().filter(|&&b| b == {A}).count() == {K} {{{{ return {R}; }}}}", count_trig),
+        ("long input ending in E", f"if {{a}}.len() > {L} && {{a}}[{{a}}.len() - 1] == {E} {{{{ return {R}; }}}}", gt_trig),
+    ]
