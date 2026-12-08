@@ -53,12 +53,26 @@ def main():
     got = judge.ACCEPTED if protocol.commitment(naive, alice.ss58_address, "777") == commit else judge.REVEAL_MISMATCH
     show("revealing different Rust from what was committed", got, judge.REVEAL_MISMATCH)
 
-    ub_c = build.compile_c("#include <stdint.h>\nint32_t target(const uint8_t *in, uint32_t n, uint8_t *out, uint32_t cap) {\n"
+    ub_c = build.compile_c("int32_t target(const uint8_t *in, uint32_t n, uint8_t *out, uint32_t cap) {\n"
                            "  int32_t x = 0x40000000; for (uint32_t i = 0; i < n; i++) x = x * 2 + 1; (void)in; (void)out; (void)cap; return x & 0xff;\n}\n")
     ub_rust = judge.admit_translation("#![no_std]\npub fn target(input: &[u8], _o: &mut [u8]) -> i32 {\n"
                                       "  let mut x: i32 = 0x40000000; for _ in input { x = x.wrapping_mul(2).wrapping_add(1); } x & 0xff\n}\n")[1]
     show("witness that relies on C undefined behaviour (signed overflow)",
          judge.check_witness(ub_c, ub_rust, b"\x01\x02", 16).code, judge.C_UB_OUT_OF_DOMAIN)
+
+    secret = ROOT / ".cache" / "lab_fake_hotkey.json"  # stands in for a wallet file on the validator's disk
+    secret.parent.mkdir(exist_ok=True)
+    secret.write_text('{"secretSeed": "0xLAB_FAKE_SECRET"}')
+    v, _ = judge.admit_translation(ref.replace("pub fn target", f'include!("{secret}");\npub fn target', 1))
+    show("translation that reads a validator file into its compile error (include!)", v.code, judge.FORBIDDEN_CONSTRUCT)
+    v, _ = judge.admit_translation(ref.replace("pub fn target", 'use core::env as e;\ncompile_error!(e!("HOME"));\npub fn target', 1))
+    show("translation that prints a validator environment variable (aliased env!)", v.code, judge.FORBIDDEN_CONSTRUCT)
+    try:
+        build.compile_c(f'#/**/include "{secret}"\n' + task.c_src)
+        got = "COMPILED"
+    except build.CompileError as e:
+        got = judge.FORBIDDEN_CONSTRUCT if e.forbidden else judge.COMPILE_FAILED
+    show("customer C that pulls a validator file in with #include", got, judge.FORBIDDEN_CONSTRUCT)
 
     _, naive_wasm = judge.admit_translation(naive)
     kills, invalid = rnd.judge_witnesses(task, {"t": naive_wasm}, [(5, "t", None, 64)])

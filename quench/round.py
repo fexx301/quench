@@ -48,7 +48,7 @@ def evaluate_translations(task: Task, subs: dict[int, str], hidden_salt: str) ->
     for uid, src in subs.items():
         v, wasm = judge.admit_translation(src)
         if wasm is None:
-            out[uid] = TranslationResult(v.code, detail=v.detail[:500])
+            out[uid] = TranslationResult(v.code, detail=judge.public_detail(v.detail))
             continue
         verdicts = (judge.check_witness(c_wasm, wasm, d, cap) for d, cap in cases)
         failed = next((v for v in verdicts if v.code == judge.SEMANTIC_DIVERGENCE_CAUGHT), None)

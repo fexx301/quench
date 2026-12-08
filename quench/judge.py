@@ -1,6 +1,7 @@
 """Deterministic verdicts. AI proposes (miners); this code decides."""
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass, field
 
 from . import build, sandbox
@@ -15,6 +16,7 @@ ACCEPTED = "ACCEPTED"
 REVEAL_MISMATCH = "REVEAL_MISMATCH"                  # revealed Rust doesn't hash to the translator's commitment
 WITNESS_NOT_REVEALED = "WITNESS_NOT_REVEALED"        # a kill claim without a well-formed input to replay
 INSUFFICIENT_VALIDATOR_CONSENSUS = "INSUFFICIENT_VALIDATOR_CONSENSUS"  # escrow: fewer than `quorum` validators attested
+FORBIDDEN_CONSTRUCT = "FORBIDDEN_CONSTRUCT"          # source could read the judge's files or environment at compile time
 
 
 @dataclass
@@ -31,7 +33,14 @@ def admit_translation(rust_src: str) -> tuple[Verdict, bytes | None]:
     try:
         return Verdict(ACCEPTED), build.compile_rust(rust_src)
     except build.CompileError as e:
-        return Verdict(UNSAFE_RUST_REJECTED if e.unsafe else COMPILE_FAILED, e.log), None
+        code = FORBIDDEN_CONSTRUCT if e.forbidden else UNSAFE_RUST_REJECTED if e.unsafe else COMPILE_FAILED
+        return Verdict(code, e.log), None
+
+
+def public_detail(log: str, n: int = 500) -> str:
+    """The part of a compiler log that goes into the published round record: the error lines only,
+    never quoted source or file contents."""
+    return "\n".join(l for l in log.splitlines() if re.match(r"(error|forbidden)\b", l))[:n]
 
 
 def check_witness(c_wasm: bytes, rust_wasm: bytes, data: bytes, cap: int = 4096) -> Verdict:

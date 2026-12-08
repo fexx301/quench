@@ -227,3 +227,30 @@ def test_c_out_of_bounds_index_is_undefined_not_a_break():
     r = build.compile_rust("#![no_std]\npub fn target(_i: &[u8], out: &mut [u8]) -> i32 { out[0] = 0; 1 }\n")
     assert judge.check_witness(c, r, bytes([3])).code == judge.NO_DIVERGENCE
     assert judge.check_witness(c, r, bytes([200])).code == judge.C_UB_OUT_OF_DOMAIN  # tab[200] is past the array
+
+
+def test_screen_refuses_compile_time_host_access_in_every_spelling():
+    import pytest
+    from quench import build
+    rust_attacks = ['include!("/etc/passwd");', 'const K: &str = include_str!("/x");', "use core::include_bytes as b;",
+                    'compile_error!(env!("HOME"));', 'const V: Option<&str> = option_env!("KEY");',
+                    'use ::core::env as e;', '#[path = "/etc/passwd"] mod m;', "mod secrets;", "extern crate std;",
+                    'r#include!("/x");', '/* include!("/x") */ fn f() {}']  # comments are scanned too
+    for src in rust_attacks:
+        with pytest.raises(build.CompileError) as e:
+            build.screen("#![no_std]\n" + src, "rust")
+        assert e.value.forbidden, src
+    c_attacks = ['#include "/etc/passwd"', '#/**/include "/x"', '%:include "/x"', '#inc\\\nlude "/x"',
+                 'static const char k[] = {\n#embed "/x"\n};', '_Pragma("x")', '#if __has_include("/x")\n#endif']
+    for src in c_attacks:
+        with pytest.raises(build.CompileError) as e:
+            build.screen(src, "c")
+        assert e.value.forbidden, src
+    build.screen("#![no_std]\nmod inner { pub fn f() {} }\npub fn target(i: &[u8], o: &mut [u8]) -> i32 { 0 }", "rust")
+    build.screen("#define N 4\nint32_t target(const uint8_t *in, uint32_t n, uint8_t *out, uint32_t cap) { return 0; }", "c")
+
+
+def test_published_detail_drops_quoted_source():
+    from quench import judge
+    log = "error: expected item, found `{`\n --> /secret/path.json:1:1\n  |\n1 | {\"secretSeed\": \"0xS\"}\n  | ^\n"
+    assert judge.public_detail(log) == "error: expected item, found `{`"

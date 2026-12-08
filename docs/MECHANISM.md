@@ -101,5 +101,10 @@ own translator loses for any outside discovery rate q ≥ 0.05.
   to the same action; the testnet deployment uses quorum 1 because NetUID 692 has one validator. With
   quorum 1, a validator colluding with a breaker could take an honest bond, but the witness bytes are on
   chain, so a false kill is publicly checkable after the fact. Mainnet needs quorum > 1.
-* **Rust compilation is not sandboxed** in this prototype (`include_bytes!` can read host files). It
-  must run in a jail before mainnet.
+* **Compiling untrusted code.** Miners' Rust (and customers' C) is compiled on the judge's machine. A
+  submission that reads a host file at compile time (`include!`) would print it into the compile error,
+  which goes into the published record; `compile_error!(env!(..))` would print an environment variable.
+  So the source is screened before the compiler runs (any spelling, aliases and comments included:
+  `FORBIDDEN_CONSTRUCT`), compilers run with an empty environment and a time limit, and only the error
+  lines are published. Remaining: an OS-level sandbox (read-only, no network) around the compiler,
+  which the Linux deployment adds.

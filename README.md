@@ -33,8 +33,9 @@ Every verdict is decided by code, never by an LLM judge:
 | `REVEAL_MISMATCH` | revealed Rust doesn't hash to the translator's own commitment (copying someone else's commitment fails here) |
 | `WITNESS_NOT_REVEALED` | a kill claim with no input to replay |
 | `INSUFFICIENT_VALIDATOR_CONSENSUS` | escrow: fewer than `quorum` permitted validators attested to an accept or kill |
+| `FORBIDDEN_CONSTRUCT` | the source could read the judge's files or environment at compile time (`include!`, `env!`, `#[path]`, C `#include`/`#embed`, in any spelling), so it is refused before the compiler runs |
 
-`python scripts/attack_lab.py` runs each attack live and prints its refusal (11/11 refused; also part of the test suite). Copying last round's answer into a new round fails in 186 of 192 seed pairs across the 20 families; the 4 that pass are pairs whose parameter change the hidden tests don't exercise ([`docs/copying.md`](docs/copying.md)).
+`python scripts/attack_lab.py` runs each attack live and prints its refusal (14/14 refused; also part of the test suite). Copying last round's answer into a new round fails in 186 of 192 seed pairs across the 20 families; the 4 that pass are pairs whose parameter change the hidden tests don't exercise ([`docs/copying.md`](docs/copying.md)).
 
 C and Rust both run as WASM with no imports, in a fresh fuel-metered wasmtime store per input. Every validator gets the same result: CI replays 8 scored rounds on Linux and requires the same SHA-256 per round as the committed macOS run (`docs/determinism.txt`). rustc is pinned (`rust-toolchain.toml`): with an unpinned compiler, one of the 8 rounds differed because the breaker, whose dictionary comes from the compiled WASM, found a different witness set. clang is pinned too: C is compiled by the clang 22 inside the `ziglang` wheel (`ziglang==0.17.1` in `pyproject.toml`), the same build on macOS and Linux, so every validator gets byte-identical C WASM and the same fuel counts.
 
@@ -144,7 +145,8 @@ Full escrow run: [`docs/escrow-run.md`](docs/escrow-run.md).
 | `QuenchEscrow` v2 on Bittensor EVM testnet (chain 945) at `0x1Fde4C1FD9Aa3b909be00620883280CeCd9277DA`: validator check via precompiles 0x806 + 0x802, quorum attestations (deployed with quorum 1, since NetUID 692 has one validator), buyback via 0x805 | real; the [run](docs/escrow-run.md) is a scripted driver (reference translation plus a generated backdoor), not miner traffic |
 | Round-log digests anchored on the Bittensor EVM each round; `quench verify` reads them back | real |
 | Live dashboard (`neurons/dashboard.py`) over the round log | real |
-| Sandboxed Rust compilation (needed before mainnet) | planned |
+| Compiling untrusted code: source screen for host file/env access, empty environment, time limit, only error lines published | real |
+| OS sandbox around the compiler (read-only, no network) on the Linux server | planned |
 
 ## Prior work and independent origin
 
