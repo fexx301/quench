@@ -64,13 +64,19 @@ own translator loses for any outside discovery rate q ≥ 0.05.
   one commit timeout. Even so, a target nobody can break pays its translator. That's the intended
   outcome if the translation is right, and a miss if it isn't.
 * **Honest mistakes are rare; planted ones are the threat.** The baseline translator (Claude Haiku 5.5)
-  was wrong on the first try 1 time in 40, and 0 times after its repair loop, across nine families
-  that include a 200-line interpreter (`docs/difficulty*.md`). So the breaker side earns its keep
-  against *malicious* translators. A planted magic-input backdoor passes all 120 hidden tests in 18/18
-  cases. Plain fuzzing finds 0/18, and fuzzing with constants harvested from the target finds 18/18
-  in 10 s (`docs/backdoor-race.md`). Half the canaries are such backdoors, so breakers are paid to
-  build better tools. Backdoors that compute their trigger (a hash of the input, say) beat a
-  dictionary; catching those calls for symbolic tools, and that arms race is what the breaker market
-  is for.
+  was wrong on the first try 1 time in 40, and 0 times after its repair loop, across nine families that
+  include a 200-line interpreter (`docs/difficulty*.md`). So the breaker side earns its keep against
+  *malicious* translators. On the four-literal-byte backdoor the dictionary breaker was designed for,
+  plain fuzzing finds 0/18 and dictionary fuzzing 18/18 (`docs/backdoor-race.md`). That pairing was
+  built together, so on its own it proves little. On five held-out shapes written before any breaker
+  ran (`docs/backdoor-heldout.md`), plain fuzzing finds 20/45 and dictionary fuzzing 24/45. Byte-sum and
+  arithmetic triggers fall to both; two bytes far apart, exact length plus a value, and a hashed
+  prefix mostly escape both. Breakers that close that gap (constraint harvesting from the source,
+  symbolic execution) earn more, and canary backdoors draw from all six shapes so the floor pay rewards
+  breadth.
+* **Escrow trust.** A kill, accept or reject executes once `quorum` distinct permitted validators attest
+  to the same action; the testnet deployment uses quorum 1 because NetUID 692 has one validator. With
+  quorum 1, a validator colluding with a breaker could take an honest bond, but the witness bytes are on
+  chain, so a false kill is publicly checkable after the fact. Mainnet needs quorum > 1.
 * **Rust compilation is not sandboxed** in this prototype (`include_bytes!` can read host files). It
   must run in a jail before mainnet.
