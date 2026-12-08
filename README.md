@@ -52,7 +52,7 @@ All tasks share one interface: `target(input, out) -> rc`. An `rc` of 0 or more 
 - **Break window.** A surviving translation stays open to breakers for W rounds and pays its translator only if it comes out unbroken. A kill inside the window pays the breaker instead, so hiding a bug you found forfeits it.
 - **Canaries.** Each round the validator plants a fresh wrong translation under an opaque id. Half are planted backdoors, so breakers are paid to build tools that find them.
 - **Customer jobs** settle in TAO through `QuenchEscrow` on the Bittensor EVM. Translators bond. A kill attested by a quorum of permitted validators pays the breaker the bond, with the witness bytes on chain for anyone to replay. Survivors split the fee, and 10% of it is staked into the subnet.
-- **Measured:** a strong model's honest mistakes are rare (Claude Haiku 5.5: 1/40 first answers wrong, 0/40 after repair), so breakers mainly defend against planted backdoors. On the backdoor shape the dictionary breaker was built for, plain fuzzing finds 0/18 and dictionary fuzzing 18/18 in 10 s. On five held-out shapes it was never tuned against, plain fuzzing finds 20/45 and dictionary fuzzing 24/45, and three shapes mostly escape both. That gap is the arms race breakers are paid to close. Canary backdoors draw from all six shapes.
+- **Measured:** a strong model's honest mistakes are rare (Claude Haiku 5.5: 1/40 first answers wrong, 0/40 after repair), so breakers mainly defend against planted backdoors. On the backdoor shape the dictionary breaker was built for, plain fuzzing finds 0/18 and dictionary fuzzing 18/18 in 10 s. On held-out shapes, plain and dictionary fuzzing miss guards that pin distant bytes or an exact length; a source-level symbolic tier (Z3 over `if` conditions) solves those in about 10 ms. All tiers combined catch 37/45 and 45/45 on two held-out sets. A hashed trigger still escapes every tier, which is the open end of the arms race breakers are paid to win ([`docs/breaker-tiers.md`](docs/breaker-tiers.md)).
 
 Details, attacks and residual risks: [`docs/MECHANISM.md`](docs/MECHANISM.md). Evidence: [`docs/difficulty.md`](docs/difficulty.md), [`docs/backdoor-race.md`](docs/backdoor-race.md), [`docs/backdoor-heldout.md`](docs/backdoor-heldout.md), [`docs/escrow-run.md`](docs/escrow-run.md).
 
@@ -86,9 +86,9 @@ python -m venv .venv && .venv/bin/pip install -e '.[dev]'
 | Validator and miner neurons on testnet (signed HTTP, commit-reveal of translations, weights via commit-reveal) | real, running |
 | Miner incentives paid by Yuma consensus (epoch 8616298: translator 58.6%, breaker 41.4%) | real |
 | Translator miner: LLM (any OpenAI-compatible API) + compile/fuzz repair loop | real |
-| Breaker miner: differential fuzzing with family seeds and a constant dictionary | real |
+| Breaker miner: source-level symbolic tier (Z3), then differential fuzzing with family seeds and a constant dictionary | real |
 | `QuenchEscrow` v2 on Bittensor EVM testnet (chain 945) at `0x1Fde4C1FD9Aa3b909be00620883280CeCd9277DA`: validator check via precompiles 0x806 + 0x802, quorum attestations (deployed with quorum 1, since NetUID 692 has one validator), buyback via 0x805 | real; the [run](docs/escrow-run.md) is a scripted driver (reference translation plus a generated backdoor), not miner traffic |
-| More whole programs; symbolic breaker tier | in progress |
+| More whole programs; loop-aware symbolic tier (hashed triggers) | in progress |
 | Sandboxed Rust compilation (needed before mainnet) | planned |
 
 ## Prior work and independent origin
