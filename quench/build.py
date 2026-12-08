@@ -81,8 +81,10 @@ def compile_c(src: str) -> bytes:
                             "-fsanitize=signed-integer-overflow,shift,integer-divide-by-zero",
                             "-fsanitize-trap=all", "-c", str(d / "ref.c"), "-o", str(d / "ref.o")],
                            check=True, capture_output=True)
-            subprocess.run([_rust_lld(), "-flavor", "wasm", "--no-entry", "--export-dynamic",
-                            str(d / "ref.o"), "-o", str(d / "ref.wasm")], check=True, capture_output=True)
+            r = subprocess.run([_rust_lld(), "-flavor", "wasm", "--no-entry", "--export-dynamic",
+                                str(d / "ref.o"), "-o", str(d / "ref.wasm")], capture_output=True, text=True)
+            if r.returncode:
+                raise RuntimeError(f"wasm link failed: {r.stderr[-2000:]}")
             return (d / "ref.wasm").read_bytes()
 
     return _cached("c", full, make)
