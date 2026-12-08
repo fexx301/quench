@@ -1,0 +1,9 @@
+round 0: validator A d2c5db9eaed7447d  validator B d2c5db9eaed7447d  identical  (1 kills, 0 matured)
+round 1: validator A f35a8d2822dade5b  validator B f35a8d2822dade5b  identical  (1 kills, 0 matured)
+round 2: validator A 03080e2f251552f6  validator B 03080e2f251552f6  identical  (1 kills, 1 matured)
+round 3: validator A f866a8c56ab0a47f  validator B f866a8c56ab0a47f  identical  (0 kills, 1 matured)
+round 4: validator A 2ad0c09c9e64d3d8  validator B 2ad0c09c9e64d3d8  identical  (1 kills, 1 matured)
+round 5: validator A bc54cae41facf642  validator B bc54cae41facf642  identical  (1 kills, 1 matured)
+round 6: validator A 180d37669e716ec9  validator B 180d37669e716ec9  identical  (1 kills, 1 matured)
+round 7: validator A 5da70ac1f4c0e3cc  validator B 5da70ac1f4c0e3cc  identical  (1 kills, 1 matured)
+8 rounds: byte-identical

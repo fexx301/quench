@@ -89,11 +89,13 @@ def shrink(c_wasm: bytes, rust_wasm: bytes, data: bytes, cap: int) -> bytes:
 
 def find_divergence(c_wasm: bytes, rust_wasm: bytes, budget_s: float = 10.0, seed: int = 0,
                     corpus: list[tuple[bytes, int]] | None = None,
-                    tokens: list[bytes] | None = None) -> tuple[bytes, int] | None:
+                    tokens: list[bytes] | None = None, max_execs: int | None = None) -> tuple[bytes, int] | None:
     rng = random.Random(seed)
     pool = list(corpus or [])
     deadline = time.monotonic() + budget_s
-    while time.monotonic() < deadline:
+    execs = 0
+    while time.monotonic() < deadline and (max_execs is None or execs < max_execs):
+        execs += 1
         if pool and rng.random() < 0.5:
             base, cap = rng.choice(pool)
             data, cap = _mutate(rng, base, tokens), rng.choice([cap, rng.choice(CAPS)])
