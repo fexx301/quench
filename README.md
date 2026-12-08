@@ -95,13 +95,15 @@ python -m venv .venv && .venv/bin/pip install -e '.[dev]'
 
 Quench was designed independently. After choosing the idea, we ran a prior-art search and found [Probus](https://github.com/aryarakshit/Probus), an entry in the Bittensor Global Subnet Hackathon (Sep 2026) built on a similar core: translator and breaker miners checking C against safe Rust. We share no code with it. Since the core idea overlaps, here is how the two differ:
 
-| | Probus (per its README) | Quench |
+| | Probus (per its README; repo unchanged since Sep 12, 2026, rechecked Dec 8) | Quench |
 |---|---|---|
-| Bittensor layer | mocked in-process, not registered on testnet | testnet subnet NetUID 692 |
-| Breaker reward | 50% of the broken translator's score | the translator's bond; witnesses commit-reveal |
-| Verification | native binaries, stdout compared | import-free WASM, fuel-metered, deterministic |
+| Bittensor layer | mocked in-process, not registered on testnet | testnet subnet NetUID 692; miners paid by Yuma consensus since epoch 8616298 |
+| Breaker reward | 50% of the broken translator's score | emission rounds: break window (translator paid only after W unbroken rounds; a kill pays the breaker). Customer jobs: the translator's bond, in an on-chain escrow |
+| Verification | native binaries, stdout compared | import-free WASM, fuel-metered, deterministic; UBSan traps rule out undefined-behaviour inputs |
+| Audit trail | Merkle-chained ledger, offline verify | hash-chained round log; `quench verify` also re-judges logged rounds from scratch |
+| Economics | none | `QuenchEscrow` on the Bittensor EVM: bonds, quorum-attested kills with on-chain witnesses, 10% fee buyback staked via 0x805 |
 
-We credit Probus for reaching this design space first. This table will be completed as the build lands.
+We credit Probus for reaching this design space first.
 
 ## License
 

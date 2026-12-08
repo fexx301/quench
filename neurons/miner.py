@@ -15,7 +15,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from quench import build, chain, fuzz, judge, protocol, translate  # noqa: E402
+from quench import build, chain, fuzz, harvest, judge, protocol, translate  # noqa: E402
 from quench.tasks import FAMILIES, hidden_inputs, make_task  # noqa: E402
 
 
@@ -70,8 +70,9 @@ def breaker_routes():
                 v, wasm = judge.admit_translation(rust)
                 if wasm is None:
                     continue
-                hit = fuzz.find_divergence(c_wasm, wasm, budget_s=budget, seed=hash(target) & 0xFFFF, corpus=corpus,
-                                          tokens=fuzz.constants(wasm, rust))
+                hit = harvest.find(c_wasm, wasm, rust, corpus or [(b"", 64)]) or fuzz.find_divergence(
+                    c_wasm, wasm, budget_s=budget, seed=hash(target) & 0xFFFF, corpus=corpus,
+                    tokens=fuzz.constants(wasm, rust))
                 if hit:
                     found.append({"target": target, "hex": hit[0].hex(), "cap": hit[1]})
                     print(f"[break {job['task_id']}] {target}: {hit[0].hex()} cap={hit[1]}", flush=True)

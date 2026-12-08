@@ -124,3 +124,17 @@ def test_verify_detects_an_edited_round(tmp_path):
     p.write_text(p.read_text().replace('"1"', '"9"'))
     r = run()
     assert r.returncode == 1 and "FAIL" in r.stdout
+
+
+def test_symbolic_tier_solves_a_two_byte_guard_and_skips_what_it_cannot_model():
+    from quench import harvest
+    task = make_task("leb128", 70)
+    ref = task.render(FAMILIES["leb128"].rust_reference)
+    src = ref.replace("{\n    let (mut i", "{\n    if input.len() > 9 && input[2] ^ input[9] == 201 { return 5921370; }\n    let (mut i", 1)
+    assert src != ref
+    _, wasm = rnd.judge.admit_translation(src)
+    c = build.compile_c(task.c_src)
+    hit = harvest.find(c, wasm, src, rnd.hidden_inputs(task, 8, salt="b"))
+    assert hit and hit[0][2] ^ hit[0][9] == 201
+    assert harvest.candidates("pub fn target(x: &[u8], o: &mut [u8]) -> i32 { if x.iter().count() == 3 { return 1; } 0 }",
+                              [(b"abc", 8)]) == []
