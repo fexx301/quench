@@ -1,0 +1,101 @@
+"""Quench miner: --role translator (C -> safe Rust) or --role breaker (find inputs where Rust != C).
+
+  python neurons/miner.py --role translator --wallet quench-ops --hotkey translator1 --port 8101
+  python neurons/miner.py --role breaker    --wallet quench-ops --hotkey breaker1    --port 8102
+
+Only validators registered on the subnet with a permit may call (refreshed every few minutes).
+"""
+from __future__ import annotations
+
+import argparse
+import sys
+import threading
+import time
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from quench import build, chain, fuzz, judge, protocol, translate  # noqa: E402
+from quench.tasks import FAMILIES, make_task  # noqa: E402
+
+
+class ValidatorGate:
+    def __init__(self, sub, netuid: int, refresh_s: int = 300):
+        self.sub, self.netuid, self.refresh_s = sub, netuid, refresh_s
+        self.allowed: set[str] = set()
+        self.at = 0.0
+        self.lock = threading.Lock()
+
+    def __call__(self, hotkey: str) -> bool:
+        with self.lock:
+            if time.time() - self.at > self.refresh_s or hotkey not in self.allowed:
+                self.allowed = {n["hotkey"] for n in chain.neurons(self.sub, self.netuid) if n["permit"]}
+                self.at = time.time()
+            return hotkey in self.allowed
+
+
+def translator_routes(hotkey: str, fixture: bool):
+    store: dict[str, str] = {}
+
+    def commit(caller, req):
+        task_id, c_src = str(req["task_id"]), req["c_src"]
+        if fixture:  # test fixture only: submits the family's known-wrong translation
+            rust = make_task(req["family"], int(req["seed"])).render(FAMILIES[req["family"]].rust_naive)
+        else:
+            rust = translate.translate(c_src, log=lambda m: print(f"[translate {task_id}] {m}", flush=True))
+        if rust is None:
+            return {"commit": None}
+        store[task_id] = rust
+        return {"commit": protocol.commitment(rust, hotkey, task_id)}
+
+    def reveal(caller, req):
+        return {"rust": store.pop(str(req["task_id"]), None)}
+
+    return {"/commit": commit, "/reveal": reveal}
+
+
+def breaker_routes():
+    def brk(caller, req):
+        c_wasm = build.compile_c(req["c_src"])
+        budget = min(float(req.get("budget_s", 20)), 60)
+        found = []
+        for target, rust in req["targets"].items():
+            v, wasm = judge.admit_translation(rust)
+            if wasm is None:
+                continue
+            hit = fuzz.find_divergence(c_wasm, wasm, budget_s=budget, seed=hash(target) & 0xFFFF)
+            if hit:
+                found.append({"target": target, "hex": hit[0].hex(), "cap": hit[1]})
+                print(f"[break {req['task_id']}] {target}: {hit[0].hex()} cap={hit[1]}", flush=True)
+        return {"witnesses": found}
+
+    return {"/break": brk}
+
+
+def main():
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--role", choices=["translator", "breaker"], required=True)
+    ap.add_argument("--wallet", required=True)
+    ap.add_argument("--hotkey", required=True)
+    ap.add_argument("--network", default="test")
+    ap.add_argument("--netuid", type=int, default=692)
+    ap.add_argument("--port", type=int, required=True)
+    ap.add_argument("--ip", default="127.0.0.1", help="address published on chain")
+    ap.add_argument("--no-serve", action="store_true", help="don't (re)publish the endpoint on chain")
+    ap.add_argument("--fixture", action="store_true", help="translator test fixture: submit a known-wrong translation")
+    a = ap.parse_args()
+
+    sub = chain.connect(a.network)
+    w = chain.wallet(a.wallet, a.hotkey)
+    role = chain.ROLE_TRANSLATOR if a.role == "translator" else chain.ROLE_BREAKER
+    if not a.no_serve:
+        chain.serve(sub, w, a.netuid, a.ip, a.port, role)
+        print(f"published {a.ip}:{a.port} role={a.role} on netuid {a.netuid}", flush=True)
+    routes = translator_routes(w.hotkey.ss58_address, a.fixture) if a.role == "translator" else breaker_routes()
+    srv = protocol.serve(a.port, w.hotkey, routes, ValidatorGate(sub, a.netuid))
+    print(f"{a.role} {w.hotkey.ss58_address} listening on :{a.port}", flush=True)
+    srv.serve_forever()
+
+
+if __name__ == "__main__":
+    main()
