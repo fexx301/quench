@@ -1,6 +1,7 @@
 """Compile the C reference and miner Rust to WASM.
 
-C: clang (pinned, from the ziglang wheel) for wasm32 with UBSan traps, so undefined behaviour becomes a WASM trap.
+C: clang (pinned, from the ziglang wheel) for wasm32 with the full UBSan set in trap mode (no runtime), so undefined
+behaviour (overflow, bad shifts, out-of-bounds indexing, null, misalignment...) becomes a WASM trap.
 Rust: the miner's code is compiled as an rlib under `-F unsafe_code` (cannot be re-allowed),
 then linked behind a validator-owned shim that owns all memory access.
 """
@@ -20,6 +21,10 @@ CACHE = Path(__file__).resolve().parent.parent / ".cache" / "wasm"
 # validator compiles the C reference to the same WASM. Pinned in pyproject.toml.
 ZIG = "0.17.1"
 CC = [sys.executable, "-m", "ziglang", "cc", "--target=wasm32-freestanding"]
+# Every UBSan check that works without a runtime, plus local-bounds (accesses past a known-size object).
+# shortcut: no ASan on wasm, so out-of-bounds pointer arithmetic into another object is not caught; add a
+# native ASan replay of the witness if a family ever passes raw pointers between objects.
+UBSAN = ["-fsanitize=undefined,local-bounds", "-fsanitize-trap=all"]
 # One ABI for every task: target(input, out) -> rc. rc >= 0 means out[..rc] is the output.
 C_HARNESS = r"""
 static uint8_t g_in[4096], g_out[4096];
@@ -83,8 +88,7 @@ def compile_c(src: str) -> bytes:
             d = Path(t)
             (d / "ref.c").write_text(full)
             subprocess.run([*CC, "-mbulk-memory", "-O2", "-nostdlib",  # memset -> memory.fill
-                            "-fsanitize=signed-integer-overflow,shift,integer-divide-by-zero",
-                            "-fsanitize-trap=all", "-c", str(d / "ref.c"), "-o", str(d / "ref.o")],
+                            *UBSAN, "-c", str(d / "ref.c"), "-o", str(d / "ref.o")],
                            check=True, capture_output=True)
             r = subprocess.run([_rust_lld(), "-flavor", "wasm", "--no-entry", "--export-dynamic",
                                 str(d / "ref.o"), "-o", str(d / "ref.wasm")], capture_output=True, text=True)
@@ -92,7 +96,7 @@ def compile_c(src: str) -> bytes:
                 raise RuntimeError(f"wasm link failed: {r.stderr[-2000:]}")
             return (d / "ref.wasm").read_bytes()
 
-    return _cached(f"c-zig{ZIG}", full, make)  # key includes the compiler, so old cached builds are not reused
+    return _cached(f"c-zig{ZIG}-{' '.join(UBSAN)}", full, make)  # key includes compiler and flags
 
 
 def compile_rust(src: str) -> bytes:

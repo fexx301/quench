@@ -23,7 +23,8 @@ from quench.backdoors import R as BACKDOOR_RETURN  # noqa: E402
 from quench.round import BREAK_WINDOW, CANARY_ID  # noqa: E402
 from quench.tasks import FAMILIES  # noqa: E402
 
-WHOLE_PROGRAMS = {"calc", "ini", "csv_norm", "json_min", "utf8_conv", "inflate", "glob_match", "forth"}
+WHOLE_PROGRAMS = {"calc", "ini", "csv_norm", "json_min", "utf8_conv", "inflate", "glob_match", "forth",
+                  "b64tool", "hexdump", "tar_list", "url_norm"}
 NEURONS = [  # NetUID 692 on testnet (public chain data)
     {"uid": 0, "role": "validator", "hotkey": "5D7GAVByMkQX7e8gipDp7dNP3ruERRPSYQrzgWBdnLG7o6vZ"},
     {"uid": 1, "role": "translator", "hotkey": "5ERRFJzw1s8YkwhKrLXEEff54G8THUREMEvCjJWTBc9oz3RM"},

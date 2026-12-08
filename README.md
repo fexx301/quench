@@ -27,7 +27,7 @@ Every verdict is decided by code, never by an LLM judge:
 |---|---|
 | `UNSAFE_RUST_REJECTED` | rustc refused `unsafe` (`-F unsafe_code` cannot be re-allowed) |
 | `COMPILE_FAILED` | not valid Rust |
-| `C_UB_OUT_OF_DOMAIN` | the input makes the C reference itself undefined (UBSan trap), so it is not a valid break |
+| `C_UB_OUT_OF_DOMAIN` | the input makes the C reference itself undefined (a UBSan trap: overflow, bad shift, out-of-bounds index, null, misalignment...), so it is not a valid break |
 | `SEMANTIC_DIVERGENCE_CAUGHT` | C and Rust disagree on a valid input: the translation is broken |
 | `NO_DIVERGENCE` | they agree on this input |
 | `REVEAL_MISMATCH` | revealed Rust doesn't hash to the translator's own commitment (copying someone else's commitment fails here) |
@@ -58,6 +58,10 @@ All tasks share one interface: `target(input, out) -> rc`. An `rc` of 0 or more 
 | `inflate` | whole program: DEFLATE stored + fixed-Huffman; Huffman codes MSB-first but extra bits LSB-first; overlapping back-references |
 | `glob_match` | whole program: fnmatch with classes; range ends compared as signed `char`, step budget, leading-dot rule |
 | `forth` | whole program: Forth interpreter; floored or truncated division by round, logical `rshift` vs arithmetic `2/`, calls bound at compile time |
+| `b64tool` | whole program: base64 encoder/decoder; blanks tested through signed `char` (so bytes >= 0x80 are skipped), padding only after 2 or 3 symbols, wrap counts `=` |
+| `hexdump` | whole program: xxd-style dump; little-endian groups pad partial groups on the left, squeezing compares with squeezed lines, padding only with the text column |
+| `tar_list` | whole program: ustar/v7 lister; checksum may be the signed-`char` sum, link and directory entries own no data blocks, 100-byte names have no NUL |
+| `url_norm` | whole program: RFC 3986 normaliser; escapes decoded before dot-segment removal, host lowered without lowering kept escapes, port compared as a number |
 
 Every family passes `python scripts/check_family.py <name>`: the reference matches C on 400 inputs and under fuzzing, the per-family naive translation is caught, and generated inputs hit no C undefined behaviour.
 
@@ -128,10 +132,10 @@ Full escrow run: [`docs/escrow-run.md`](docs/escrow-run.md).
 
 | Component | Status |
 |---|---|
-| C reference to WASM with UBSan traps | real |
+| C reference to WASM with the full UBSan set plus `local-bounds` in trap mode (no ASan on WASM: out-of-bounds pointer arithmetic into another object is not caught) | real |
 | Safe-Rust gate (`-F unsafe_code`) and validator shim | real |
 | Witness check: fuel-metered, import-free, deterministic | real |
-| 16 task families with per-round parameters, 8 of them whole programs (interpreters, parsers, a decoder) | real |
+| 20 task families with per-round parameters, 12 of them whole programs (interpreters, parsers, decoders, an archive lister, a URL normaliser) | real |
 | Testnet subnet NetUID 692: owner, a translator miner and a breaker miner registered; started | real |
 | Validator and miner neurons on testnet (signed HTTP, commit-reveal of translations, weights via commit-reveal) | real, running |
 | Miner incentives paid by Yuma consensus (epoch 8616298: translator 58.6%, breaker 41.4%) | real |
@@ -151,7 +155,7 @@ Quench was designed independently. After choosing the idea, we ran a prior-art s
 | Bittensor layer | mocked in-process, not registered on testnet | testnet subnet NetUID 692; miners paid by Yuma consensus since epoch 8616298 |
 | Breaker reward | 50% of the broken translator's score | emission rounds: break window (translator paid only after W unbroken rounds; a kill pays the breaker). Customer jobs: the translator's bond, in an on-chain escrow |
 | Verification | native binaries, stdout compared | import-free WASM, fuel-metered, deterministic; UBSan traps rule out undefined-behaviour inputs |
-| Tasks | 8 whole C programs (stdin/stdout) | 16 families, 8 whole programs, all re-parameterised every round (buffer in, buffer out) |
+| Tasks | 8 whole C programs (stdin/stdout) | 20 families, 12 whole programs, all re-parameterised every round (buffer in, buffer out) |
 | Hiding a found bug | pays in every case simulated (`scripts/withholding.py`, row Probus) | breaks even if outside breakers find the bug in 2% of rounds, loses above that (row Q-emission, W=20) |
 | Audit trail | Merkle-chained ledger, offline verify | hash-chained round log; `quench verify` also re-judges logged rounds from scratch |
 | Economics | none | `QuenchEscrow` on the Bittensor EVM: bonds, quorum-attested kills with on-chain witnesses, 10% fee buyback staked via 0x805 |

@@ -217,3 +217,13 @@ def test_dashboard_reads_the_round_log_and_refuses_bad_ids(tmp_path):
 def test_dictionary_accepts_literals_with_leading_zeros():
     toks = fuzz.constants(b"", 'const D: &[u8] = b"0123456789"; let x = 0x1F; let y = 007;')
     assert isinstance(toks, list)
+
+
+def test_c_out_of_bounds_index_is_undefined_not_a_break():
+    from quench import build, judge
+    c = build.compile_c("static uint8_t tab[8];\n"
+                        "int32_t target(const uint8_t *in, uint32_t n, uint8_t *out, uint32_t cap) {\n"
+                        "    out[0] = n ? tab[in[0]] : 0; return 1; }\n")
+    r = build.compile_rust("#![no_std]\npub fn target(_i: &[u8], out: &mut [u8]) -> i32 { out[0] = 0; 1 }\n")
+    assert judge.check_witness(c, r, bytes([3])).code == judge.NO_DIVERGENCE
+    assert judge.check_witness(c, r, bytes([200])).code == judge.C_UB_OUT_OF_DOMAIN  # tab[200] is past the array
