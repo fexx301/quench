@@ -1,0 +1,13 @@
+[project]
+name = "quench"
+version = "0.1.0"
+description = "Bittensor subnet: C to memory-safe Rust, with breaker miners that prove translations wrong"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+dependencies = ["wasmtime>=20"]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[tool.setuptools]
+packages = ["quench", "quench.tasks"]
