@@ -36,7 +36,7 @@ Every verdict is decided by code, never by an LLM judge:
 
 `python scripts/attack_lab.py` runs each attack live and prints its refusal (11/11 refused; also part of the test suite).
 
-C and Rust both run as WASM with no imports, in a fresh fuel-metered wasmtime store per input. Every validator gets the same result.
+C and Rust both run as WASM with no imports, in a fresh fuel-metered wasmtime store per input. Every validator gets the same result: CI replays 8 scored rounds on Linux and requires the same SHA-256 per round as the committed macOS run (`docs/determinism.txt`). rustc is pinned (`rust-toolchain.toml`) because the breaker's dictionary comes from compiled WASM; with an unpinned compiler, one round's breaker found a different witness set (the verdicts on the same inputs still agreed).
 
 All tasks share one interface: `target(input, out) -> rc`. An `rc` of 0 or more means `out[..rc]` is the output. Each round draws fresh constants for every task family, so answers can't be memorised.
 
