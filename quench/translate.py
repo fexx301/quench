@@ -12,6 +12,7 @@ import json
 import os
 import re
 import time
+import urllib.error
 import urllib.request
 from pathlib import Path
 
@@ -43,8 +44,15 @@ def _chat(messages: list[dict]) -> str:
     req = urllib.request.Request(base + "/chat/completions", method="POST",
                                  data=json.dumps({"model": model, "messages": messages, "temperature": 0}).encode(),
                                  headers={"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"})
-    with urllib.request.urlopen(req, timeout=120) as r:
-        content = json.load(r)["choices"][0]["message"]["content"]
+    for wait in (5, 15, 45, 120, None):  # back off on rate limits and provider hiccups
+        try:
+            with urllib.request.urlopen(req, timeout=120) as r:
+                content = json.load(r)["choices"][0]["message"]["content"]
+            break
+        except urllib.error.HTTPError as e:
+            if wait is None or e.code not in (429, 500, 502, 503, 529):
+                raise
+            time.sleep(wait)
     REC.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps({"model": model, "base": base, "at": int(time.time()), "content": content}))
     return content
