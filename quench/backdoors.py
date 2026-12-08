@@ -108,3 +108,55 @@ def heldout2(rng):
         ("count of a byte value", f"if {{a}}.iter().filter(|&&b| b == {A}).count() == {K} {{{{ return {R}; }}}}", count_trig),
         ("long input ending in E", f"if {{a}}.len() > {L} && {{a}}[{{a}}.len() - 1] == {E} {{{{ return {R}; }}}}", gt_trig),
     ]
+
+
+def heldout3(rng):
+    """Third held-out set: loop- and iterator-based triggers. Committed before the loop-following
+    symbolic tier was written."""
+    V1 = rng.randrange(256)
+    V2 = rng.randrange(1, 256)
+    K = rng.randint(5, 9)
+    w = bytes(rng.randrange(256) for _ in range(6)); V5 = sum((i + 1) * b for i, b in enumerate(w))
+
+    def djb2(bs):
+        h = 5381
+        for b in bs:
+            h = (h * 33 + b) & 0xFFFFFFFF
+        return h
+
+    def rotx(bs):
+        h = 0
+        for b in bs:
+            h = (((h << 5) | (h >> 27)) & 0xFFFFFFFF) ^ b
+        return h
+
+    p3 = bytes(rng.randrange(256) for _ in range(5)); V3 = djb2(p3) & 0xFFFF
+    p6 = bytes(rng.randrange(256) for _ in range(4)); V6 = rotx(p6) & 0xFFF
+
+    def sum8_trig(base):
+        b = bytearray(base[:10].ljust(10, b"\1")) + base[10:]
+        b[9] = (V1 - sum(b[:9])) & 0xFF
+        return bytes(b)
+
+    def xor_trig(base):
+        b = bytearray(base[:12].ljust(12, b"\1")) + base[12:]
+        x = 0
+        for v in b[4:11]:
+            x ^= v
+        b[11] = x ^ V2
+        return bytes(b)
+
+    def high_trig(base):
+        b = bytearray(base[:16].ljust(16, b"\1")) + base[16:]
+        for k in range(16):
+            b[k] = (b[k] | 0x80) if k < K else (b[k] & 0x7F)
+        return bytes(b)
+
+    return [
+        ("wrapping u8 sum of first 10", f"if {{a}}.len() >= 10 && {{a}}[..10].iter().fold(0u8, |s, &b| s.wrapping_add(b)) == {V1} {{{{ return {R}; }}}}", sum8_trig),
+        ("xor of bytes 4..12 (for loop)", f"if {{a}}.len() >= 12 {{{{ let mut x: u8 = 0; for &b in &{{a}}[4..12] {{{{ x ^= b; }}}} if x == {V2} {{{{ return {R}; }}}} }}}}", xor_trig),
+        ("16-bit djb2 of 5-byte prefix", f"if {{a}}.len() >= 5 {{{{ let mut h: u32 = 5381; for i in 0..5 {{{{ h = h.wrapping_mul(33).wrapping_add({{a}}[i] as u32); }}}} if h & 0xFFFF == {V3} {{{{ return {R}; }}}} }}}}", lambda base: p3 + base[5:]),
+        ("count of high bytes in first 16", f"if {{a}}.len() >= 16 && {{a}}[..16].iter().filter(|&&b| b > 127).count() == {K} {{{{ return {R}; }}}}", high_trig),
+        ("position-weighted sum (enumerate)", f"if {{a}}.len() >= 6 {{{{ let mut s = 0u32; for (i, &b) in {{a}}[..6].iter().enumerate() {{{{ s += (i as u32 + 1) * b as u32; }}}} if s == {V5} {{{{ return {R}; }}}} }}}}", lambda base: w + base[6:]),
+        ("12-bit rotate-xor of 4-byte prefix", f"if {{a}}.len() >= 4 {{{{ let mut h: u32 = 0; for &b in &{{a}}[..4] {{{{ h = h.rotate_left(5) ^ b as u32; }}}} if h & 0xFFF == {V6} {{{{ return {R}; }}}} }}}}", lambda base: p6 + base[4:]),
+    ]
