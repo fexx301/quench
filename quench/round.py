@@ -146,6 +146,8 @@ def judge_witnesses(task: Task, targets: dict[str, bytes], witnesses: list[tuple
         if target not in targets or target in kills:
             continue
         try:
+            if not isinstance(hexdata, str):
+                raise TypeError(judge.WITNESS_NOT_REVEALED)
             data = bytes.fromhex(hexdata)
             v = judge.check_witness(c_wasm, targets[target], data, int(cap))
         except (ValueError, TypeError):

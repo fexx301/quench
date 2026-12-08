@@ -12,6 +12,9 @@ C_UB_OUT_OF_DOMAIN = "C_UB_OUT_OF_DOMAIN"          # the witness makes C itself 
 SEMANTIC_DIVERGENCE_CAUGHT = "SEMANTIC_DIVERGENCE_CAUGHT"
 NO_DIVERGENCE = "NO_DIVERGENCE"
 ACCEPTED = "ACCEPTED"
+REVEAL_MISMATCH = "REVEAL_MISMATCH"                  # revealed Rust doesn't hash to the translator's commitment
+WITNESS_NOT_REVEALED = "WITNESS_NOT_REVEALED"        # a kill claim without a well-formed input to replay
+INSUFFICIENT_VALIDATOR_CONSENSUS = "INSUFFICIENT_VALIDATOR_CONSENSUS"  # escrow: fewer than `quorum` validators attested
 
 
 @dataclass

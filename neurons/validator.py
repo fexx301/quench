@@ -65,7 +65,7 @@ def run_round(sub, w, netuid, timeout_s, break_budget_s, log, pending: list[dict
         if rust and protocol.commitment(rust, n["hotkey"], task_id) == commits[n["uid"]][1]:
             subs[n["uid"]] = rust
         else:
-            log(f"  uid {n['uid']}: reveal missing or does not match commit")
+            log(f"  uid {n['uid']}: {rnd.judge.REVEAL_MISMATCH} (reveal missing or does not match commit)")
 
     # hidden tests seeded by a block that did not exist when translators committed
     salt_block, salt = chain.block_hash(sub)
@@ -99,7 +99,7 @@ def run_round(sub, w, netuid, timeout_s, break_budget_s, log, pending: list[dict
         for n, r in pool.map(lambda n: ask(n, "/break", breq, break_budget_s * len(public) + 60), breakers):
             for wt in (r or {}).get("witnesses", [])[:64]:
                 target = back.get(str(wt.get("target")), "unknown")
-                witnesses.append((n["uid"], target, str(wt.get("hex", "")), int(wt.get("cap", 0))))
+                witnesses.append((n["uid"], target, wt.get("hex"), int(wt.get("cap", 0))))  # no "hex": WITNESS_NOT_REVEALED
     # same-round ties: every breaker answered the same request at once, so order by a salt-derived lottery, not by uid
     witnesses.sort(key=lambda w: hashlib.sha256(f"{salt}|{w[0]}".encode()).digest())
     kills, invalid = {}, {}

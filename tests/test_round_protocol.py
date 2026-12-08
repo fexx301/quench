@@ -138,3 +138,40 @@ def test_symbolic_tier_solves_a_two_byte_guard_and_skips_what_it_cannot_model():
     assert hit and hit[0][2] ^ hit[0][9] == 201
     assert harvest.candidates("pub fn target(x: &[u8], o: &mut [u8]) -> i32 { if x.iter().count() == 3 { return 1; } 0 }",
                               [(b"abc", 8)]) == []
+
+
+def test_copied_answer_from_last_round_fails_the_new_round():
+    old, new = make_task("wire_frame", 3), make_task("wire_frame", 104)
+    copied = old.render(FAMILIES["wire_frame"].rust_reference)
+    assert not rnd.evaluate_translations(new, {1: copied}, hidden_salt="s")[1].survived_hidden
+    assert rnd.evaluate_translations(new, {1: new.render(FAMILIES["wire_frame"].rust_reference)}, hidden_salt="s")[1].survived_hidden
+
+
+def test_commitment_binds_hotkey_task_and_payload():
+    c = protocol.commitment("rust", "hkA", "1")
+    assert c != protocol.commitment("rust", "hkB", "1")
+    assert c != protocol.commitment("rust", "hkA", "2")
+    assert c != protocol.commitment("rust2", "hkA", "1")
+
+
+def test_kill_claim_without_input_is_refused():
+    task = make_task("wire_frame", 3)
+    _, wasm = rnd.judge.admit_translation(task.render(FAMILIES["wire_frame"].rust_naive))
+    kills, invalid = rnd.judge_witnesses(task, {"t": wasm}, [(5, "t", None, 64)])
+    assert kills == {} and invalid == {5: 1}
+
+
+def test_attack_lab_refuses_everything():
+    import subprocess, sys
+    from pathlib import Path
+    root = Path(__file__).resolve().parent.parent
+    p = subprocess.run([sys.executable, str(root / "scripts/attack_lab.py")], capture_output=True, text=True)
+    assert p.returncode == 0, p.stdout + p.stderr
+
+
+def test_two_validator_processes_score_identically():
+    import subprocess, sys
+    from pathlib import Path
+    root = Path(__file__).resolve().parent.parent
+    p = subprocess.run([sys.executable, str(root / "scripts/determinism.py"), "2"], capture_output=True, text=True)
+    assert p.returncode == 0 and "byte-identical" in p.stdout, p.stdout + p.stderr
