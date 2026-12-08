@@ -41,14 +41,20 @@ All tasks share one interface: `target(input, out) -> rc`. An `rc` of 0 or more 
 | `rle` | a count byte of 0 means a long run, not an empty one |
 | `crc32` | empty input is valid |
 | `leb128` | the 5th byte may only carry 4 bits |
+| `lz77` | overlapping back-references copy byte by byte; `copy_within` is wrong |
+| `tlv` | `char` is signed; `~sum == 0` is never true after integer promotion |
+| `vm` | a `switch` case falls through; the argument is sign-extended from 5 bits |
+| `fmt` | printf rules: precision 0 prints no digits for 0; `-` and precision cancel `0` padding |
+| `calc` | whole program: a 200-line interpreter whose `&&`, `||` and `?:` skip side effects; positional error codes |
 
 ## Incentives (summary)
 
-- Translators post a bond and are paid once after surviving a break window. A valid break pays the breaker that bond, so attacking your own translator gains nothing.
-- Breakers commit `hash(witness)` and must reveal every commit. The earliest commit wins.
-- Validators plant buggy mutants (canaries), which keep breakers paid and active.
+- **Break window.** A surviving translation stays open to breakers for W rounds and pays its translator only if it comes out unbroken. A kill inside the window pays the breaker instead, so hiding a bug you found forfeits it.
+- **Canaries.** Each round the validator plants a fresh wrong translation under an opaque id. Half are planted backdoors, so breakers are paid to build tools that find them.
+- **Customer jobs** settle in TAO through `QuenchEscrow` on the Bittensor EVM: translators bond, a validator-attested kill pays the breaker the bond, and survival pays the fee, 10% of which is staked into the subnet.
+- **Measured:** a strong model's honest mistakes are rare (Claude Haiku 5.5: 1/40 first answers wrong, 0/40 after repair). Planted backdoors pass the hidden tests every time (18/18). Plain fuzzing finds none of them; dictionary fuzzing finds 18/18 in 10 s.
 
-The design and its attack simulations will be documented in `docs/MECHANISM.md`.
+Details, attacks and residual risks: [`docs/MECHANISM.md`](docs/MECHANISM.md). Evidence: [`docs/difficulty.md`](docs/difficulty.md), [`docs/backdoor-race.md`](docs/backdoor-race.md), [`docs/escrow-run.md`](docs/escrow-run.md).
 
 ## Quick start
 
@@ -66,11 +72,15 @@ python -m venv .venv && .venv/bin/pip install -e '.[dev]'
 | C reference to WASM with UBSan traps | real |
 | Safe-Rust gate (`-F unsafe_code`) and validator shim | real |
 | Witness check: fuel-metered, import-free, deterministic | real |
-| 4 task families with per-round parameters | real |
-| Testnet subnet (NetUID 692, owner registered) | real |
-| Miner and validator neurons on testnet | in progress |
-| Translator miner (LLM + compiler repair) and breaker miner (fuzzing + Z3) | in progress |
-| Bond escrow contract on Bittensor EVM | planned |
+| 9 task families with per-round parameters, including one whole program (`calc`) | real |
+| Testnet subnet NetUID 692: owner, a translator miner and a breaker miner registered; started | real |
+| Validator and miner neurons on testnet (signed HTTP, commit-reveal of translations, weights via commit-reveal) | real, running |
+| Miner incentives paid by Yuma consensus (epoch 8616298: translator 58.6%, breaker 41.4%) | real |
+| Translator miner: LLM (any OpenAI-compatible API) + compile/fuzz repair loop | real |
+| Breaker miner: differential fuzzing with family seeds and a constant dictionary | real |
+| `QuenchEscrow` on Bittensor EVM testnet (chain 945) at `0x333A3DadA5cEFcB1F29dBe3ab30A7BBB2D17e5f4`, validator check via precompiles 0x806 + 0x802, buyback via 0x805 | real ([run](docs/escrow-run.md)) |
+| More whole programs; symbolic breaker tier | in progress |
+| Sandboxed Rust compilation (needed before mainnet) | planned |
 
 ## Prior work and independent origin
 
