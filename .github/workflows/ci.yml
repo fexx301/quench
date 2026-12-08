@@ -1,0 +1,22 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - name: Rust (wasm32 target; rust-lld links the C too)
+        run: rustup toolchain install stable --profile minimal --target wasm32-unknown-unknown && rustup default stable
+      - name: clang
+        run: sudo apt-get update && sudo apt-get install -y clang
+      - uses: foundry-rs/foundry-toolchain@v1
+      - name: forge-std
+        run: git clone --depth 1 https://github.com/foundry-rs/forge-std contracts/lib/forge-std
+      - name: Python deps
+        run: pip install -e '.[dev]'
+      - name: Solidity tests
+        run: cd contracts && forge test
+      - name: Python tests (includes the attack lab and the two-validator determinism check)
+        run: python -m pytest -q
