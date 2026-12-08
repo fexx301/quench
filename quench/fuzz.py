@@ -33,7 +33,8 @@ def constants(wasm: bytes, src: str = "") -> list[bytes]:
                     break
         i += 1
     for m in re.finditer(r"\b0x[0-9a-fA-F]+|\b\d+", src):
-        vals.add(int(m.group(0), 0) & 0xFFFFFFFF)
+        s = m.group(0)  # base 16 for 0x..., else base 10 (int(s, 0) rejects leading zeros like "0123")
+        vals.add(int(s, 16 if s[:2] in ("0x", "0X") else 10) & 0xFFFFFFFF)
     toks: set[bytes] = set()
     for v in vals:
         if v > 0xFF:

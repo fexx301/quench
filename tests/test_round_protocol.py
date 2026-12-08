@@ -208,3 +208,8 @@ def test_dashboard_reads_the_round_log_and_refuses_bad_ids(tmp_path):
     assert log.round("100")["anchor"] == "0xabc" and log.round("999") is None
     import re
     assert not re.fullmatch(r"/api/round/(\d{1,12})", "/api/round/../state")
+
+
+def test_dictionary_accepts_literals_with_leading_zeros():
+    toks = fuzz.constants(b"", 'const D: &[u8] = b"0123456789"; let x = 0x1F; let y = 007;')
+    assert isinstance(toks, list)
