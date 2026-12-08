@@ -1,6 +1,6 @@
 """Compile the C reference and miner Rust to WASM.
 
-C: clang --target=wasm32 with UBSan traps, so undefined behaviour becomes a WASM trap.
+C: clang (pinned, from the ziglang wheel) for wasm32 with UBSan traps, so undefined behaviour becomes a WASM trap.
 Rust: the miner's code is compiled as an rlib under `-F unsafe_code` (cannot be re-allowed),
 then linked behind a validator-owned shim that owns all memory access.
 """
@@ -9,12 +9,17 @@ from __future__ import annotations
 import hashlib
 import shutil
 import subprocess
+import sys
 import tempfile
 from functools import lru_cache
 from pathlib import Path
 
 CACHE = Path(__file__).resolve().parent.parent / ".cache" / "wasm"
 
+# Pinned C compiler: the clang inside the `ziglang` wheel (same build on macOS and Linux), so every
+# validator compiles the C reference to the same WASM. Pinned in pyproject.toml.
+ZIG = "0.17.1"
+CC = [sys.executable, "-m", "ziglang", "cc", "--target=wasm32-freestanding"]
 # One ABI for every task: target(input, out) -> rc. rc >= 0 means out[..rc] is the output.
 C_HARNESS = r"""
 static uint8_t g_in[4096], g_out[4096];
@@ -77,7 +82,7 @@ def compile_c(src: str) -> bytes:
         with tempfile.TemporaryDirectory() as t:
             d = Path(t)
             (d / "ref.c").write_text(full)
-            subprocess.run(["clang", "--target=wasm32", "-mbulk-memory", "-O2", "-nostdlib",  # memset -> memory.fill on any clang
+            subprocess.run([*CC, "-mbulk-memory", "-O2", "-nostdlib",  # memset -> memory.fill
                             "-fsanitize=signed-integer-overflow,shift,integer-divide-by-zero",
                             "-fsanitize-trap=all", "-c", str(d / "ref.c"), "-o", str(d / "ref.o")],
                            check=True, capture_output=True)
@@ -87,7 +92,7 @@ def compile_c(src: str) -> bytes:
                 raise RuntimeError(f"wasm link failed: {r.stderr[-2000:]}")
             return (d / "ref.wasm").read_bytes()
 
-    return _cached("c-bulk", full, make)  # key includes the flag set, so old cached builds are not reused
+    return _cached(f"c-zig{ZIG}", full, make)  # key includes the compiler, so old cached builds are not reused
 
 
 def compile_rust(src: str) -> bytes:

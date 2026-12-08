@@ -36,7 +36,7 @@ Every verdict is decided by code, never by an LLM judge:
 
 `python scripts/attack_lab.py` runs each attack live and prints its refusal (11/11 refused; also part of the test suite). Copying last round's answer into a new round fails in 151 of 155 seed pairs across the 16 families; the 4 that pass are pairs whose parameter change the hidden tests don't exercise ([`docs/copying.md`](docs/copying.md)).
 
-C and Rust both run as WASM with no imports, in a fresh fuel-metered wasmtime store per input. Every validator gets the same result: CI replays 8 scored rounds on Linux and requires the same SHA-256 per round as the committed macOS run (`docs/determinism.txt`). rustc is pinned (`rust-toolchain.toml`): with an unpinned compiler, one of the 8 rounds differed because the breaker, whose dictionary comes from the compiled WASM, found a different witness set. clang is not pinned (Apple clang 21 and Ubuntu clang 18 gave identical results); a different C build could only matter on an input that runs close to the fuel limit.
+C and Rust both run as WASM with no imports, in a fresh fuel-metered wasmtime store per input. Every validator gets the same result: CI replays 8 scored rounds on Linux and requires the same SHA-256 per round as the committed macOS run (`docs/determinism.txt`). rustc is pinned (`rust-toolchain.toml`): with an unpinned compiler, one of the 8 rounds differed because the breaker, whose dictionary comes from the compiled WASM, found a different witness set. clang is pinned too: C is compiled by the clang 22 inside the `ziglang` wheel (`ziglang==0.17.1` in `pyproject.toml`), the same build on macOS and Linux, so every validator gets byte-identical C WASM and the same fuel counts.
 
 All tasks share one interface: `target(input, out) -> rc`. An `rc` of 0 or more means `out[..rc]` is the output. Each round draws fresh constants for every task family, so answers can't be memorised.
 
@@ -81,7 +81,7 @@ Economics and go-to-market: [`docs/ECONOMICS.md`](docs/ECONOMICS.md).
 
 ## Quick start
 
-Requires Python ≥ 3.11, clang with the wasm32 target, and rustc with `wasm32-unknown-unknown`.
+Requires Python ≥ 3.11 and rustup (the pinned rustc 1.95.0 and its wasm32 target install from `rust-toolchain.toml`). The C compiler comes with the Python dependencies.
 
 ```bash
 python -m venv .venv && .venv/bin/pip install -e '.[dev]'

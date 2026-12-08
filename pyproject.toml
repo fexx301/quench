@@ -4,7 +4,7 @@ version = "0.1.0"
 description = "Bittensor subnet: C to memory-safe Rust, with breaker miners that prove translations wrong"
 requires-python = ">=3.11"
 license = { text = "MIT" }
-dependencies = ["wasmtime>=20", "bittensor>=11.3", "z3-solver>=4.12"]
+dependencies = ["wasmtime>=20", "bittensor>=11.3", "z3-solver>=4.12", "ziglang==0.17.1"]
 
 [project.optional-dependencies]
 dev = ["pytest"]
