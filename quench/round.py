@@ -22,7 +22,7 @@ TRANSLATOR_SHARE = 0.6
 BREAKER_SHARE = 0.4
 CANARY_VALUE = 0.25          # a canary kill is worth a quarter of a real kill
 CANARY_ID = "canary"
-BREAK_WINDOW = 3             # rounds a survivor stays open to breakers before it pays
+BREAK_WINDOW = 20            # rounds a survivor stays open before it pays; scripts/withholding.py row Q-emission: W=3 lets hiding pay up to q≈0.1, W=20 only below q≈0.02
 
 
 @dataclass

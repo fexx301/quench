@@ -13,7 +13,7 @@ re-running the same round gets the same scores.
 | 2. Commit | Each translator returns `sha256(task_id ‖ hotkey ‖ rust)`, then reveals. A reveal that doesn't match the commit scores nothing. | `/commit`, `/reveal`, `protocol.commitment` |
 | 3. Gate | `rustc -F unsafe_code` (`UNSAFE_RUST_REJECTED`), compile errors (`COMPILE_FAILED`). | `judge.admit_translation` |
 | 4. Hidden tests | 120 inputs seeded by a block hash that didn't exist when translators committed. One mismatch: `SEMANTIC_DIVERGENCE_CAUGHT`. | `round.evaluate_translations` |
-| 5. Break window | Survivors join a pending pool for **W = 3 rounds**. Every round, all pending targets plus one canary go to every breaker under opaque, salt-derived ids. | `round.blind`, `round.canary` |
+| 5. Break window | Survivors join a pending pool for **W = 20 rounds**. Every round, all pending targets plus one canary go to every breaker under opaque, salt-derived ids. | `round.blind`, `round.canary` |
 | 6. Witnesses | A witness is an input. It counts only if the C side runs it without undefined behaviour (UBSan trap: `C_UB_OUT_OF_DOMAIN`, counted against the breaker) and the outputs differ. | `round.judge_witnesses` |
 | 7. Settle | A kill inside the window pays the breaker and voids the translator's pending reward. A survivor that reaches W unbroken pays its translator. | `round.settle` |
 | 8. Weights | Per-round scores feed an EMA. Weights are set with the subnet's commit-reveal (drand timelock). | `chain.set_weights` |
@@ -45,6 +45,25 @@ not uid order.
 | **Hide a bug in your own translation, collect, then reveal** | Translators are paid only after W unbroken rounds; a kill inside the window voids that pay | `test_hiding_a_found_bug_forfeits_it`, `test_break_window_pays_survivors_late_and_killers_instead` |
 | Hold a witness as insurance and reveal only if an outsider strikes | Witnesses count only when revealed in a round, and all breakers reveal at once, so there's no separate commit to hold | pull protocol, `validator.run_round` |
 | Weight-copying validator | Subnet commit-reveal hides weights until the reveal round | `commit_reveal_weights_enabled = True` on NetUID 692 |
+
+## Why W = 20: the hiding simulation
+
+`python scripts/withholding.py` checks each design's closed form against 20,000 simulated trials, then
+prints withhold-minus-report for a coalition that owns a translator and a breaker who has found a bug
+in it. q is the chance an outside breaker finds the same bug in a given round; a positive number
+means hiding pays.
+
+| Design | q = 0.02 | q = 0.05 | q = 0.1 |
+|---|---|---|---|
+| Probus (kill pays 0.5 of score, paid every round) | +48.50 | +18.50 | +8.50 |
+| Quench emission, W = 3 (first live setting) | +0.27 | +0.19 | +0.06 |
+| **Quench emission, W = 20 (live now)** | **−0.00** | **−0.31** | **−0.55** |
+| Quench escrow, W = 20, bond 1 | +0.34 | −0.28 | −0.76 |
+
+The first live window (W = 3) let hiding pay until outsiders found a bug in about 10% of rounds, so
+the live window is now 20 rounds (about 3.3 hours at one round per 10 minutes). Row C-race shows why
+witnesses count only when revealed: if a coalition could hold a witness back and reveal it only when
+an outsider strikes, hiding would pay at any bond.
 
 ## Customer jobs (escrow, Stage 4)
 
