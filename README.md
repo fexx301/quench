@@ -74,6 +74,7 @@ Every family passes `python scripts/check_family.py <name>`: the reference match
 ## Incentives (summary)
 
 - **Break window.** A surviving translation stays open to breakers for W rounds (W = 20 live, chosen with `scripts/withholding.py`) and pays its translator only if it comes out unbroken. A kill inside the window pays the breaker instead, so hiding a bug you found forfeits it.
+- **Pre-payout audit.** In the round a survivor would pay, the validator searches it itself with the symbolic tier and a seeded fuzz, on count budgets so every replay agrees. A kill pays nobody and is recorded for `quench verify` to replay. Hiding then pays only for a bug the public auditor misses: 368/368 held-out backdoors broken, 0/23 correct references flagged ([`docs/audit-heldout.md`](docs/audit-heldout.md)).
 - **Canaries.** Each round the validator plants a fresh wrong translation under an opaque id. Half are planted backdoors, so breakers are paid to build tools that find them.
 - **Customer jobs** settle in TAO through `QuenchEscrow` on the Bittensor EVM. Translators bond. A kill attested by a quorum of permitted validators pays the breaker the bond, with the witness bytes on chain for anyone to replay. Survivors split the fee, and 10% of it is staked into the subnet.
 - **Measured:** a strong model's honest mistakes are rare (Claude Haiku 5.5: 1/40 first answers wrong, 0/40 after repair on the original families; 2/28 and 0/28 on the 7 new whole programs, [`docs/difficulty-whole-programs.md`](docs/difficulty-whole-programs.md); 0/16 and 0/16 on the next 4, [`docs/difficulty-whole-programs-2.md`](docs/difficulty-whole-programs-2.md); 0/12 and 0/12 on the 3 upstream musl and SipHash functions, [`docs/difficulty-real-world.md`](docs/difficulty-real-world.md)), so breakers mainly defend against planted backdoors. On the backdoor shape the dictionary breaker was built for, plain fuzzing finds 0/18 and dictionary fuzzing 18/18 in 10 s. On held-out shapes, plain and dictionary fuzzing miss guards that pin distant bytes or an exact length; a source-level symbolic tier (Z3, following loops) solves those, usually in under a second. Over three held-out sets on 20 families, each wrapped in its generated stage, it catches 320/320 planted backdoors, against 231/320 for plain fuzzing and 254/320 with the dictionary. A trigger behind a real cryptographic hash would still escape every tier, which is the open end of the arms race breakers are paid to win ([`docs/breaker-tiers.md`](docs/breaker-tiers.md)).
@@ -99,6 +100,7 @@ python -m venv .venv && .venv/bin/pip install -e '.[dev]'
 .venv/bin/python scripts/attack_lab.py           # every refusal, live
 .venv/bin/python scripts/determinism.py 8        # two validator processes, byte-identical scores
 .venv/bin/python scripts/withholding.py          # does hiding a bug ever pay? (design comparison)
+.venv/bin/python scripts/audit_heldout.py        # the pre-payout audit on the held-out backdoors
 .venv/bin/python scripts/copying.py              # does last round's answer pass a new round?
 .venv/bin/python -m quench verify                # audit the round log and its on-chain anchors
 (cd contracts && forge test)
@@ -180,7 +182,7 @@ Quench was designed independently. After choosing the idea, we ran a prior-art s
 | Breaker reward | 50% of the broken translator's score | emission rounds: break window (translator paid only after W unbroken rounds; a kill pays the breaker). Customer jobs: the translator's bond, in an on-chain escrow |
 | Verification | native binaries, stdout compared | import-free WASM, fuel-metered, deterministic; UBSan traps rule out undefined-behaviour inputs |
 | Tasks | 8 whole C programs (stdin/stdout) | 23 families (12 whole programs, 3 taken verbatim from musl libc and SipHash), all re-parameterised every round (buffer in, buffer out) |
-| Hiding a found bug | pays in every case simulated (`scripts/withholding.py`, row Probus) | breaks even if outside breakers find the bug in 2% of rounds, loses above that (row Q-emission, W=20) |
+| Hiding a found bug | pays in every case simulated (`scripts/withholding.py`, row Probus) | loses at every discovery rate once the validator's pre-payout audit catches the bug a third of the time; for a bug that also escapes the audit, breaks even at 2% of rounds and loses above that (rows Q-audit, Q-emission) |
 | Audit trail | Merkle-chained ledger, offline verify | hash-chained round log; `quench verify` also re-judges logged rounds from scratch |
 | Economics | none | `QuenchEscrow` on the Bittensor EVM: bonds, quorum-attested kills with on-chain witnesses, 10% fee buyback staked via 0x805 |
 

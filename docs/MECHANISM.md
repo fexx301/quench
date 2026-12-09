@@ -44,6 +44,7 @@ not uid order.
 | Breaker submits UB inputs as "bugs" | UBSan traps on the C side make them out of domain, and they count against the breaker | `test_round_scores_reference_and_canary` |
 | Breaker farms the canary by name | Opaque ids, hash order, fresh mutant per round | `test_canary_is_fresh_breakable_and_blinded` |
 | **Hide a bug in your own translation, collect, then reveal** | Translators are paid only after W unbroken rounds; a kill inside the window voids that pay | `test_hiding_a_found_bug_forfeits_it`, `test_break_window_pays_survivors_late_and_killers_instead` |
+| **Own a translator and a breaker, hide the bug for the whole window** | Pre-payout audit: before a survivor pays, the validator runs the symbolic tier and a salt-seeded fuzz on it itself (count budgets, no clock, so every replay agrees). A kill pays nobody and still counts in the maturity split; `quench verify` replays it | `test_audit_breaks_a_due_backdoor_and_its_share_goes_to_no_one`, `test_verify_replays_audit_kills`, `scripts/determinism.py` |
 | Hold a witness as insurance and reveal only if an outsider strikes | Witnesses count only when revealed in a round, and all breakers reveal at once, so there's no separate commit to hold | pull protocol, `validator.run_round` |
 | Weight-copying validator | Subnet commit-reveal hides weights until the reveal round | `commit_reveal_weights_enabled = True` on NetUID 692 |
 
@@ -58,13 +59,23 @@ means hiding pays.
 |---|---|---|---|
 | Probus (kill pays 0.5 of score, paid every round) | +48.50 | +18.50 | +8.50 |
 | Quench emission, W = 3 (first live setting) | +0.27 | +0.19 | +0.06 |
-| **Quench emission, W = 20 (live now)** | **−0.00** | **−0.31** | **−0.55** |
+| **Quench emission, W = 20 + audit (live now), bug the audit misses (a = 0)** | **−0.00** | **−0.31** | **−0.55** |
+| **Same, bug the audit catches a third of the time (a = 0.33)** | **−0.22** | **−0.43** | **−0.59** |
+| Same, bug the audit catches 9 times in 10 (a = 0.9) | −0.60 | −0.63 | −0.66 |
 | Quench escrow, W = 20, bond 1 | +0.34 | −0.28 | −0.76 |
 
 The first live window (W = 3) let hiding pay until outsiders found a bug in about 10% of rounds, so
 the live window is now 20 rounds (about 3.3 hours at one round per 10 minutes). Row C-race shows why
 witnesses count only when revealed: if a coalition could hold a witness back and reveal it only when
 an outsider strikes, hiding would pay at any bond.
+
+Row Q-audit adds the pre-payout audit. If the audit catches the coalition's bug with probability a,
+hiding earns (1 − q)^W (1 − a) against 0.67 for reporting, so once a > 0.33 hiding loses at every q,
+even with no outside breakers at all. On the held-out backdoors the audit breaks 368/368 at its live
+budgets and flags 0/23 correct references (`docs/audit-heldout.md`). That is not a = 1 for everything:
+the auditor is public code, so a coalition can test its bug against it first and hide only bugs it
+misses. For those bugs the audit adds nothing (a = 0), and the W = 20 row still applies. The fuzz half
+is seeded from the round's hidden salt, so it can't be rehearsed exactly; the symbolic half can.
 
 ## Customer jobs (escrow, Stage 4)
 
@@ -81,9 +92,11 @@ own translator loses for any outside discovery rate q ≥ 0.05.
   sign-extension and signed/unsigned comparison rules. A miner can learn that grammar and translate
   stages mechanically. That is real C-to-safe-Rust translation for a narrow subset, and it earns nothing
   unless the family program in front of the stage is also translated correctly.
-* **Few outside breakers.** If outside breakers find a given bug in fewer than about 2% of rounds
-  (q ≤ 0.02), a coalition that owns both a translator and a breaker still profits from hiding (+0.34 at
-  b = 1). Canary pay exists to keep q up, but it doesn't remove the risk.
+* **Few outside breakers, bugs beyond the public tools.** The pre-payout audit removes the profit from
+  hiding any bug the public symbolic tier or fuzzer finds. A coalition that owns a translator and a
+  breaker can still hide a bug the auditor misses (tested locally first), and that pays if outside
+  breakers find it in fewer than about 2% of rounds (q ≤ 0.02; +0.34 at b = 1 in escrow jobs, which have
+  no audit yet). Those are exactly the bugs breakers are paid to out-search the auditor for.
 * **Detection ceiling.** A kill needs a breaker that out-searches the translator's own pre-submit
   check. Breakers get W rounds of attack time per target and family-aware seeds, while translators get
   one commit timeout. Even so, a target nobody can break pays its translator. That's the intended
