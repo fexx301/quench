@@ -203,6 +203,10 @@ def run(a) -> int:
     return 0
 
 
+# the reference neurons on NetUID 692 (deploy/neurons.conf): translator1, translator_bd, translator_lookup
+ROLES = {"1": "the LLM translator", "4": "staged backdoor adversary", "7": "staged lookup adversary"}
+
+
 def report(a) -> int:
     st = json.loads(Path(a.record).read_text())
     out = print
@@ -211,7 +215,7 @@ def report(a) -> int:
         f"**Customer examples:** {len(st['examples'])}. **Hidden tests:** {job.HIDDEN_TESTS}, the examples plus seeded mutations, "
         f"salted by block {st['salt']['block']} (after the bonds). **Window:** {st['window']} blocks. **Code:** `{st['code'][:12]}`.\n")
     out("How it ran: `scripts/customer_job.py` plays the customer and drives the escrow. The Rust came from the live translator "
-        "miners over the subnet protocol (commit, then reveal), and the live breaker miners attacked it during the window. One test "
+        "miners over the subnet protocol (commit, then reveal), and the live breaker miners attacked it during the window. The miners are the subnet's reference neurons, all under one test coldkey (quench-ops): uid 1 is the LLM translator (`neurons/miner.py`); uid 4 is a staged backdoor adversary (`neurons/adversary.py`) that translates honestly, then plants a guard that returns a wrong value on a narrow input set; uid 7 is a staged lookup adversary that only submits the repo's reference when the C matches a family template. One test "
         "EVM key per role (customer, translator, breaker, validator) signed and received on behalf of the miners; the escrow runs "
         "with quorum 1. The translator miner caches model responses by prompt, so its model call here replayed the response recorded "
         "when the same file was checked offline first.\n")
@@ -221,13 +225,14 @@ def report(a) -> int:
     out("\n| Translator | Outcome |\n|---|---|")
     for u in st["asked"]:
         b = st["bonds"].get(str(u))
+        role = f", {ROLES[str(u)]}" if str(u) in ROLES else ""
         if b is None:
-            out(f"| uid {u} | no translation returned |")
+            out(f"| uid {u}{role} | no translation returned |")
         elif "killed" in b:
             k = b["killed"]
-            out(f"| uid {u} | {b['state']}: broken by {k['by']} with `{k['hex']}` (cap {k['cap']}) |")
+            out(f"| uid {u}{role} | {b['state']}: broken by {k['by']} with `{k['hex']}` (cap {k['cap']}) |")
         else:
-            out(f"| uid {u} | {b['state']}: passed the gate and hidden tests, unbroken through the window and the audit |")
+            out(f"| uid {u}{role} | {b['state']}: passed the gate and hidden tests, unbroken through the window and the audit |")
     out(f"\nBreak rounds: {st.get('break_rounds', 0)}. Audit: checked uid {', '.join(st['audited']['survivors']) or 'none'}, "
         f"broke {', '.join(st['audited']['broke']) or 'nothing'}.\n")
     out(f"Re-check everything from this record: `python -m quench check-cert docs/jobs/{Path(a.record).name}` (offline), "

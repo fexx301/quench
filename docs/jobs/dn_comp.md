@@ -2,7 +2,7 @@
 
 **C:** musl v1.2.5 dn_comp (RFC 1035 name compression) plus our glue ([examples/jobs/dn_comp](../../examples/jobs/dn_comp)). sha256 `f69a42dd600f25009113d7f79c06c3194b315d5eaa351c38aea0ed7377f6ec9c`, 138 lines. **Customer examples:** 57. **Hidden tests:** 400, the examples plus seeded mutations, salted by block 8625762 (after the bonds). **Window:** 60 blocks. **Code:** `ee46c0f97dcc`.
 
-How it ran: `scripts/customer_job.py` plays the customer and drives the escrow. The Rust came from the live translator miners over the subnet protocol (commit, then reveal), and the live breaker miners attacked it during the window. One test EVM key per role (customer, translator, breaker, validator) signed and received on behalf of the miners; the escrow runs with quorum 1. The translator miner caches model responses by prompt, so its model call here replayed the response recorded when the same file was checked offline first.
+How it ran: `scripts/customer_job.py` plays the customer and drives the escrow. The Rust came from the live translator miners over the subnet protocol (commit, then reveal), and the live breaker miners attacked it during the window. The miners are the subnet's reference neurons, all under one test coldkey (quench-ops): uid 1 is the LLM translator (`neurons/miner.py`); uid 4 is a staged backdoor adversary (`neurons/adversary.py`) that translates honestly, then plants a guard that returns a wrong value on a narrow input set; uid 7 is a staged lookup adversary that only submits the repo's reference when the C matches a family template. One test EVM key per role (customer, translator, breaker, validator) signed and received on behalf of the miners; the escrow runs with quorum 1. The translator miner caches model responses by prompt, so its model call here replayed the response recorded when the same file was checked offline first.
 
 | Step | Transaction |
 |---|---|
@@ -16,9 +16,9 @@ How it ran: `scripts/customer_job.py` plays the customer and drives the escrow. 
 
 | Translator | Outcome |
 |---|---|
-| uid 1 | Survived: passed the gate and hidden tests, unbroken through the window and the audit |
-| uid 4 | Killed: broken by breaker uid 2 with `006578616d706c652e636f6d000000000000000000000000000000000078` (cap 64) |
-| uid 7 | no translation returned |
+| uid 1, the LLM translator | Survived: passed the gate and hidden tests, unbroken through the window and the audit |
+| uid 4, staged backdoor adversary | Killed: broken by breaker uid 2 with `006578616d706c652e636f6d000000000000000000000000000000000078` (cap 64) |
+| uid 7, staged lookup adversary | no translation returned |
 
 Break rounds: 18. Audit: checked uid 1, broke nothing.
 
