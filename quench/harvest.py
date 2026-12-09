@@ -17,6 +17,7 @@ higher cost.
 """
 from __future__ import annotations
 
+import math
 import re
 import threading
 import time
@@ -30,7 +31,7 @@ MAX_UNROLL = 2048
 SOLVER_MS = 3000
 # z3's default context is shared and not thread-safe: two validators querying one breaker at once
 # crashed it ("invalid dec_ref command", Dec 9). One search at a time; a request that waits out its budget fuzzes.
-_Z3 = threading.Lock()
+_Z3 = Z3_LOCK = threading.Lock()
 TYPES = {"u8": (8, False), "i8": (8, True), "u16": (16, False), "i16": (16, True), "u32": (32, False),
          "i32": (32, True), "u64": (64, False), "i64": (64, True), "usize": (32, False), "isize": (32, True)}
 SUFFIX = r"(?:u8|u16|u32|u64|usize|i8|i16|i32|i64|isize)"
@@ -574,10 +575,13 @@ def _entries(toks: list[str]) -> list[int]:
     return [k for k, t in enumerate(toks) if t in ("if", "let", "for") and (k == 0 or toks[k - 1] in ("{", "}", ";"))]
 
 
-def _solve(target, L, fixed, base, cap, deadline):
+def _solve(target, L, fixed, base, cap, deadline, rlimit=None):
     f, bounds, indices = target
     s = z3.Solver()
-    s.set("timeout", max(1, min(SOLVER_MS, int((deadline - time.monotonic()) * 1000))))
+    if rlimit:  # z3 resource units, not a clock: every machine gets the same answer (the validator's audit)
+        s.set("rlimit", rlimit)
+    else:
+        s.set("timeout", max(1, min(SOLVER_MS, int((deadline - time.monotonic()) * 1000))))
     s.add(f, *bounds, z3.ULE(L, MAX_LEN))
     if fixed is not None:
         s.add(L == fixed)
@@ -596,12 +600,15 @@ def _solve(target, L, fixed, base, cap, deadline):
     return bytes(b), cap
 
 
-def candidates(src: str, bases: list[tuple[bytes, int]], per_cond: int = 3, budget_s: float = 8.0):
+def candidates(src: str, bases: list[tuple[bytes, int]], per_cond: int = 3, budget_s: float = 8.0,
+               rlimit: int | None = None):
+    """With `rlimit`, every solve is capped in z3 resource units and there is no clock, so the result
+    is the same on every machine; without it, the search stops at `budget_s` (the breaker miner)."""
     m = re.search(r"pub fn target\s*\(\s*(?:mut\s+)?(\w+)", src)
     if not m or not bases:
         return []
     arg, toks = m.group(1), _tokens(src)
-    deadline = time.monotonic() + budget_s
+    deadline = math.inf if rlimit else time.monotonic() + budget_s
     out, seen = [], set()
     arr = z3.Array("in", z3.BitVecSort(32), z3.BitVecSort(8))
     L = z3.BitVec("len", 32)
@@ -621,7 +628,7 @@ def candidates(src: str, bases: list[tuple[bytes, int]], per_cond: int = 3, budg
                     if key in seen or time.monotonic() > deadline:
                         continue
                     seen.add(key)
-                    hit = _solve(tg, L, fixed, base, cap, deadline)
+                    hit = _solve(tg, L, fixed, base, cap, deadline, rlimit)
                     if hit:
                         out.append(hit)
             seen.clear()

@@ -95,6 +95,29 @@ def test_hiding_a_found_bug_forfeits_it():
     assert not matured and s[9] > 0 and s[1] == 0
 
 
+def test_audit_breaks_a_due_backdoor_and_its_share_goes_to_no_one():
+    """A coalition hid the bug for the whole window; the validator's pre-payout audit finds it.
+    The honest co-maturing translation still gets only its own half of the maturity split."""
+    import random
+    from quench import backdoors
+    task = make_task("leb128", 70)
+    ref = task.render(FAMILIES["leb128"].rust_reference)
+    _, guard, _ = backdoors.heldout2(random.Random("audit"))[0]
+    W = rnd.BREAK_WINDOW
+    pending = [{"id": "bad", "uid": 1, "age": W, "task_id": "t", "rust": backdoors.plant(ref, guard)},
+               {"id": "ok", "uid": 2, "age": W, "task_id": "t", "rust": ref}]
+    ripe = rnd.due(pending, {}, live=True)
+    found = rnd.audit(ripe, {"t": task}, salt="s1")
+    assert set(found) == {"bad"} and rnd.audit(ripe, {"t": task}, salt="s1") == found   # same verdict on a rerun
+    c, (_, wasm) = build.compile_c(task.c_src), rnd.judge.admit_translation(pending[0]["rust"])
+    hx, cap = found["bad"]
+    assert rnd.judge.check_witness(c, wasm, bytes.fromhex(hx), cap).code == "SEMANTIC_DIVERGENCE_CAUGHT"
+    s, still, matured = rnd.settle(pending, {}, [9], audited=set(found))
+    assert [m["id"] for m in matured] == ["ok"] and still == []
+    assert s[1] == 0 and s[2] == pytest.approx(rnd.TRANSLATOR_SHARE / 2) and s[9] == 0
+    assert rnd.due(pending, {}, live=False) == []         # a round that doesn't count audits nothing
+
+
 def test_backdoor_passes_hidden_tests_but_dictionary_breaker_finds_it():
     import random
     task = make_task("leb128", 70)

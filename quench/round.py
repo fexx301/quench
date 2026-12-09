@@ -16,7 +16,7 @@ import re
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
-from . import backdoors, build, judge
+from . import backdoors, build, fuzz, harvest, judge
 from .tasks import FAMILIES, Task, hidden_inputs
 
 HIDDEN_TESTS = 120
@@ -25,6 +25,8 @@ BREAKER_SHARE = 0.4
 CANARY_VALUE = 0.25          # a canary kill is worth a quarter of a real kill
 CANARY_ID = "canary"
 BREAK_WINDOW = 20            # rounds a survivor stays open before it pays; scripts/withholding.py row Q-emission: W=3 lets hiding pay up to q≈0.1, W=20 only below q≈0.02
+AUDIT_RLIMIT = 20_000_000    # z3 resource units per solve in the pre-payout audit (92/92 held-out backdoors at 2M)
+AUDIT_EXECS = 3000           # seeded fuzz executions per audited translation, as in scripts/determinism.py
 
 
 @dataclass
@@ -178,8 +180,40 @@ def assign_targets(pids: list[str], back: dict[str, str], breakers: list[int], s
     return {b: set(canary) | {rest[(j * k + i) % len(rest)] for i in range(k)} for j, b in enumerate(order)}
 
 
+def due(pending: list[dict], kills: dict, live: bool, window: int = BREAK_WINDOW) -> list[dict]:
+    """Survivors that mature this round unless the audit breaks them."""
+    return [e for e in pending if e["id"] not in kills and e["age"] >= window] if live else []
+
+
+def audit(entries: list[dict], tasks: dict[str, Task], salt: str) -> dict[str, tuple[str, int]]:
+    """Pre-payout audit. Breakers have had the whole window; before a survivor pays, the validator runs
+    the symbolic tier and a seeded fuzz on it itself. Budgets are counts (z3 rlimit, fuzz executions)
+    and the fuzz seed comes from the round salt, so every validator reaches the same verdict.
+    Returns {entry id: (witness hex, cap)}; a translation broken here pays nobody (see settle)."""
+    out = {}
+    for e in entries:
+        task = tasks[e["task_id"]]
+        _, wasm = judge.admit_translation(e["rust"])
+        if wasm is None:
+            continue
+        c = build.compile_c(task.c_src)
+        corpus = hidden_inputs(task, 64, salt=f"audit:{salt}:{e['id']}")
+        seed = int(hashlib.sha256(f"{salt}|audit|{e['id']}".encode()).hexdigest()[:8], 16)
+        with harvest.Z3_LOCK:
+            harvest.z3.z3._main_ctx = None  # a fresh z3 context: models depend on a context's history, and a replay starts clean
+            cands = harvest.candidates(e["rust"], corpus, rlimit=AUDIT_RLIMIT)
+        found = [(d, cap) for d, cap in cands
+                 if judge.check_witness(c, wasm, d, cap).code == judge.SEMANTIC_DIVERGENCE_CAUGHT]
+        hit = found[0] if found else fuzz.find_divergence(c, wasm, budget_s=1e9, seed=seed, corpus=corpus,
+                                                          tokens=fuzz.constants(wasm, e["rust"]), max_execs=AUDIT_EXECS)
+        if hit:
+            out[e["id"]] = (hit[0].hex(), hit[1])
+    return out
+
+
 def settle(pending: list[dict], kills: dict[str, tuple[int, str]], breakers: list[int],
-           window: int = BREAK_WINDOW, live: bool = True) -> tuple[dict[int, float], list[dict], list[dict]]:
+           window: int = BREAK_WINDOW, live: bool = True,
+           audited: frozenset[str] | set[str] = frozenset()) -> tuple[dict[int, float], list[dict], list[dict]]:
     """Break-window settlement (design C in emission form).
 
     `pending` holds surviving translations, each {"id", "uid", "age", ...}, already including this
@@ -190,19 +224,22 @@ def settle(pending: list[dict], kills: dict[str, tuple[int, str]], breakers: lis
     A round is `live` only if some breaker found its canary, which proves the break market was
     working; a round that isn't live ages nothing, so knocking breakers offline (or running only lazy
     ones) can't run out a backdoor's window.
+    `audited` holds due survivors the validator's own audit broke: they leave the pool unpaid and still
+    count in the maturity split, so a co-maturing translator doesn't collect their share.
     Returns (scores, still_pending, matured)."""
     killed = {e["id"] for e in pending if e["id"] in kills}
+    ripe = due(pending, kills, live, window)
+    matured = [e for e in ripe if e["id"] not in audited]
     if live:
-        matured = [e for e in pending if e["id"] not in killed and e["age"] >= window]
         still = [{**e, "age": e["age"] + 1} for e in pending if e["id"] not in killed and e["age"] < window]
     else:
-        matured, still = [], [e for e in pending if e["id"] not in killed]
+        still = [e for e in pending if e["id"] not in killed]
     tally: dict[int, float] = {b: 0.0 for b in breakers}
     for target, (b, _) in kills.items():
         tally[b] = tally.get(b, 0.0) + (CANARY_VALUE if target == CANARY_ID else 1.0)
     scores: dict[int, float] = {e["uid"]: 0.0 for e in pending} | {b: 0.0 for b in breakers}
     for e in matured:
-        scores[e["uid"]] += TRANSLATOR_SHARE / len(matured)
+        scores[e["uid"]] += TRANSLATOR_SHARE / len(ripe)
     total = sum(tally.values())
     for b, k in tally.items():
         if total:
