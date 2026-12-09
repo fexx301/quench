@@ -11,5 +11,8 @@ pins the file's sha256 and derives the task C from it mechanically (`quench/task
 | `siphash/siphash.c` | https://github.com/veorq/SipHash/blob/32d067603b93b47828700880649198e0bfbbcffa/siphash.c | commit 32d0676 | `94b6c1f3a24072a8a5afc4fea7fb9e95c5fc2e99657b6b712d991029ffdaa88c` | CC0, MIT or Apache-2.0 with LLVM exception (`siphash/LICENSE_*`) |
 | `musl/fnmatch.c` | https://git.musl-libc.org/cgit/musl/tree/src/regex/fnmatch.c | tag v1.2.5 | `b6b0d4f973210b3c825100a3dd684a3147a588e7e61835919096b432334761fe` | MIT (`musl/COPYRIGHT`) |
 | `musl/fnmatch.h` | https://git.musl-libc.org/cgit/musl/tree/include/fnmatch.h | tag v1.2.5 | `31f19cc2974807ef2c516816a8188e4fbd99e35b85df9514c13276594bc30107` | MIT (`musl/COPYRIGHT`) |
+| `musl/dn_comp.c` | https://git.musl-libc.org/cgit/musl/tree/src/network/dn_comp.c | tag v1.2.5 | `a3e0cb70d9963eca64c39881ca8cf2b31bda56f524cca984c52495329f237965` | MIT (`musl/COPYRIGHT`) |
 
 `musl/fnmatch.*` are used by a customer job, not a family: `examples/jobs/fnmatch/job.c` is musl's fnmatch plus our C-locale glue (musl's C-locale `mbtowc`, ASCII case mapping and character classes, `strnlen`, the entry point), built by `examples/jobs/fnmatch/make.py`. The glue is part of the specification a translation must match.
+
+`musl/dn_comp.c` was fetched on 2026-12-09 while git.musl-libc.org and musl.libc.org timed out, from GitHub mirrors at the v1.2.5 tag commit `0784374d561435f7c787a555aeab8ede699ed298` (kraj/musl and ifduyue/musl agree on the tag and on this file). The mirror's copies of `dn_expand.c`, `inet_pton.c` and `fnmatch.c`, pinned earlier from git.musl-libc.org, match byte for byte. It backs the customer job in `examples/jobs/dn_comp` (musl's dn_comp plus our glue: strnlen, memcpy, memcmp and the entry point).

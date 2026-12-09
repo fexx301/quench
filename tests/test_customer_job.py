@@ -36,3 +36,15 @@ def test_job_record_check_reruns_tests_and_audit_and_catches_an_edited_translati
     assert all(ok for _, ok, _ in job.check(rec))
     rec["translations"]["1"] = rust.replace("pub fn target", "pub fn target ", 1)   # edited after bonding
     assert not all(ok for _, ok, _ in job.check(rec))
+
+
+def test_dn_comp_job_is_vendored_musl_plus_glue_and_matches_the_hand_worked_messages():
+    d = JOB.parent / "dn_comp"
+    m = runpy.run_path(str(d / "make.py"))
+    assert m["job_c"]() == (d / "job.c").read_text()
+    ex = job.load_examples((d / "examples.txt").read_text())
+    hand = m["EXAMPLES"]
+    assert [x for x, _ in ex[:len(hand)]] == [m["encode"](h, names) for h, names, *_ in hand]
+    c = build.compile_c((d / "job.c").read_text())
+    assert [sandbox.run(c, x, cap).observable() for x, cap in ex[:len(hand)]] == \
+        [(rc, msg if rc >= 0 else b"") for *_, rc, msg in hand]
