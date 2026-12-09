@@ -43,7 +43,7 @@ def check(a) -> int:
     c = build.compile_c(c_src)
     spread = collections.Counter(sandbox.run(c, d, cap).observable() for d, cap in tests)
     print(f"hidden tests: {len(tests)} ({len(examples)} customer examples + {len(tests) - len(examples)} seeded mutations)")
-    print("C outputs across them: " + ", ".join(f"{o!r} x{k}" for o, k in spread.most_common()))
+    print(f"C outputs across them ({len(spread)} distinct, most common): " + ", ".join(f"{o!r:.60} x{k}" for o, k in spread.most_common(8)))
     v, fail = job.run_tests(c_src, rust, tests)
     print(f"gate: {v.code}; hidden tests: {'FAILED ' + fail.detail if fail else 'all pass' if v.code == 'ACCEPTED' else 'not run'}")
     found = rnd.audit([{"id": "check", "task_id": "job", "rust": rust}], {"job": types.SimpleNamespace(c_src=c_src)},
