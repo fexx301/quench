@@ -183,16 +183,67 @@ h1 .hot { color: var(--ember-2); font-style: italic; }
 .fam .bar div { height: 100%; background: linear-gradient(90deg, var(--t1), var(--t6)); }
 .key { display: flex; align-items: center; gap: 7px; margin: 12px 0 0; font-size: 12px; color: var(--ink-3); }
 .key::before { content: ""; width: 5px; height: 5px; transform: rotate(45deg); background: var(--ember-2); border-radius: 1px; }
-.neuron { display: grid; grid-template-columns: 26px 86px minmax(0, 1fr) auto; gap: 10px; align-items: center; padding: 8px 0; border-top: 1px solid var(--line-soft); font-size: 13px; }
-.neuron:first-child { border-top: 0; padding-top: 0; }
-.neuron .uid { font: 500 12.5px var(--mono); color: var(--ink-3); }
 .role { font-size: 12.5px; font-weight: 500; }
 .role.validator { color: var(--ink-2); }
 .role.translator { color: var(--steel); }
 .role.breaker { color: var(--ember-2); }
-.hk { font: 12px var(--mono); color: var(--ink-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .copy { all: unset; cursor: pointer; color: var(--ink-3); font-size: 12px; padding: 2px 6px; border-radius: 5px; }
 .copy:hover, .copy:focus-visible { color: var(--ink); background: var(--raise); }
+
+/* latest round */
+.strip, .mpanel { margin-top: 20px; }
+.flow { list-style: none; margin: 0; padding: 18px 22px 22px; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 12px; }
+.flow li { position: relative; background: var(--bg-2); border: 1px solid var(--line-soft); border-radius: var(--r-sm); padding: 12px 14px 14px; min-width: 0; }
+.flow li:not(:last-child)::after { content: ""; position: absolute; right: -9px; top: 50%; width: 6px; height: 6px; border-top: 1.5px solid var(--ink-3); border-right: 1.5px solid var(--ink-3); transform: translateY(-50%) rotate(45deg); }
+.flow li.hot { border-color: color-mix(in srgb, var(--ember) 50%, var(--line-soft)); box-shadow: 0 0 0 1px color-mix(in srgb, var(--ember) 12%, transparent), 0 8px 26px -14px var(--ember-glow); }
+.flow .sn { font: 500 11px var(--mono); color: var(--ink-3); letter-spacing: .04em; }
+.flow h3 { font: 400 20px/1.15 var(--serif); margin: 3px 0 9px; }
+.flow p { margin: 0; font-size: 12.5px; color: var(--ink-2); }
+.flow p + p, .flow .vl + p { margin-top: 5px; }
+.flow .vl { display: grid; grid-template-columns: 12px minmax(0, 1fr); gap: 7px; align-items: baseline; font-size: 12.5px; color: var(--ink-2); margin-top: 6px; }
+.flow .vl .g { position: relative; top: 1px; }
+.flow .vl:first-of-type { margin-top: 0; }
+.flow code { color: var(--ink); }
+.flow a { color: var(--steel); text-decoration: none; }
+.flow a:hover { text-decoration: underline; }
+.tag { font: 600 9.5px/1.5 var(--sans); letter-spacing: .07em; text-transform: uppercase; padding: 1px 5px; border-radius: 4px; color: var(--ember-2); border: 1px solid color-mix(in srgb, var(--ember) 42%, transparent); white-space: nowrap; }
+
+/* miners */
+.mcols { display: grid; grid-template-columns: 30px minmax(220px, 1.35fr) minmax(150px, .9fr) minmax(190px, 1.2fr) 74px 74px; gap: 16px; align-items: center; }
+.mhead { padding: 16px 22px 8px; font-size: 11.5px; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-3); }
+.mhead span:nth-last-child(-n+2) { text-align: right; }
+.mrow { padding: 11px 22px; border-top: 1px solid var(--line-soft); font-size: 13px; }
+.mrow .uid { font: 500 12.5px var(--mono); color: var(--ink-3); }
+.mrow .who { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.mrow .who > span { display: flex; align-items: center; gap: 8px; }
+.mrow .who small { color: var(--ink-3); font-size: 12.5px; }
+.spark16 { display: grid; grid-template-columns: repeat(16, 1fr); gap: 2px; height: 16px; }
+.spark16 i { border-radius: 2px; background: var(--line-soft); }
+.spark16 i.accepted { background: var(--steel); }
+.spark16 i.rejected { background: transparent; box-shadow: inset 0 0 0 1.5px var(--ember); }
+.spark16 i.kill { background: var(--ember-2); box-shadow: 0 0 6px var(--ember-glow); }
+.spark16 i.canary { background: color-mix(in srgb, var(--ember-2) 40%, var(--line-soft)); }
+.rec2 { color: var(--ink-3); font-size: 12.5px; }
+.rec2 b { color: var(--ink); font-weight: 500; }
+.num2 { text-align: right; font: 400 21px/1 var(--serif); }
+.num2 small { display: block; font: 11.5px var(--sans); color: var(--ink-3); margin-top: 3px; }
+.mrow.zero .num2.earn { color: var(--ink-3); }
+.mkey { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 18px; padding: 13px 22px 16px; font-size: 12px; color: var(--ink-3); border-top: 1px solid var(--line-soft); }
+.mkey span { display: inline-flex; align-items: center; gap: 7px; }
+.mkey i { width: 10px; height: 10px; border-radius: 2px; display: inline-block; background: var(--line-soft); }
+.mkey i.accepted { background: var(--steel); }
+.mkey i.rejected { background: transparent; box-shadow: inset 0 0 0 1.5px var(--ember); }
+.mkey i.kill { background: var(--ember-2); }
+.mkey i.canary { background: color-mix(in srgb, var(--ember-2) 40%, var(--line-soft)); }
+.mkey .vals { margin-left: auto; }
+.ub { display: inline-flex; align-items: center; gap: 6px; font: 12.5px var(--mono); color: var(--ink-2); }
+.kills { margin-top: 16px; display: grid; gap: 8px; }
+.kills .lbl { margin: 0 0 2px; }
+.kills .kl { display: grid; grid-template-columns: 12px minmax(0, 1fr); gap: 9px; align-items: baseline; font-size: 13px; color: var(--ink-2); }
+.kills small { margin-left: 6px; }
+.kills small { color: var(--ink-3); font-size: 12px; }
+.legend2 .tag { margin-left: 2px; }
+#lanes-more { margin-top: 12px; }
 
 /* drawer */
 .scrim { position: fixed; inset: 0; background: rgba(5, 7, 9, .55); backdrop-filter: blur(3px); opacity: 0; pointer-events: none; transition: opacity .25s; z-index: 20; }
@@ -255,6 +306,10 @@ footer { margin-top: 36px; color: var(--ink-3); font-size: 12.5px; text-align: c
 
 @media (max-width: 1080px) {
   .intro { grid-template-columns: 1fr; gap: 16px; }
+  .flow { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .flow li:nth-child(3)::after { display: none; }
+  .mcols { grid-template-columns: 30px minmax(0, 1.4fr) minmax(120px, 1fr) 74px 74px; }
+  .mcols .rec2, .mhead .h-rec { display: none; }
   .grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 760px) {
@@ -278,6 +333,13 @@ footer { margin-top: 36px; color: var(--ink-3); font-size: 12.5px; text-align: c
   .gaprow { padding-left: 16px; padding-right: 16px; }
   .fams { grid-template-columns: 1fr; }
   .dh, .db { padding-left: 18px; padding-right: 18px; }
+  .flow { grid-template-columns: 1fr; padding: 16px; }
+  .flow li:not(:last-child)::after, .flow li:nth-child(3)::after { display: block; right: auto; left: 24px; top: auto; bottom: -9px; transform: rotate(135deg); }
+  .mhead { display: none; }
+  .mrow.mcols { grid-template-columns: 24px minmax(0, 1fr) auto; grid-template-areas: "u w e" ". r r" ". c c"; gap: 8px 12px; padding: 12px 16px; }
+  .mrow .uid { grid-area: u; } .mrow .who { grid-area: w; } .mrow .spark16 { grid-area: r; }
+  .mrow .rec2 { grid-area: c; display: block; } .mrow .earn { grid-area: e; } .mrow .wt { display: none; }
+  .mkey { padding: 12px 16px 14px; } .mkey .vals { margin-left: 0; }
 }
 @media (max-width: 420px) { .top { flex-wrap: wrap; } .stat { padding: 14px 16px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
@@ -303,8 +365,21 @@ footer { margin-top: 36px; color: var(--ink-3); font-size: 12.5px; text-align: c
     <div class="stat"><div class="lab">Rounds</div><div class="n skel" style="height:44px;width:55%"></div><div class="s">&nbsp;</div></div>
     <div class="stat cool"><div class="lab">Accepted</div><div class="n skel" style="height:44px;width:45%"></div><div class="s">&nbsp;</div></div>
     <div class="stat hot"><div class="lab">Breaks</div><div class="n skel" style="height:44px;width:40%"></div><div class="s">&nbsp;</div></div>
-    <div class="stat cool"><div class="lab">Tempered</div><div class="n skel" style="height:44px;width:40%"></div><div class="s">&nbsp;</div></div>
+    <div class="stat cool"><div class="lab">Paid out</div><div class="n skel" style="height:44px;width:40%"></div><div class="s">&nbsp;</div></div>
   </div>
+
+  <section class="panel strip" aria-labelledby="h-latest">
+    <div class="ph"><h2 id="h-latest">Latest round</h2><span class="count" id="latest-count"></span></div>
+    <ol class="flow" id="flow"><li><div class="skel" style="height:96px"></div></li></ol>
+  </section>
+
+  <section class="panel mpanel" aria-labelledby="h-miners">
+    <div class="ph"><h2 id="h-miners">Miners</h2><span class="count" id="miners-count"></span></div>
+    <p class="desc">Every miner on NetUID 692 and what it has earned. The ones marked staged cheat on purpose, all under one test owner key, so the round log shows what each cheat earns.</p>
+    <div class="mhead mcols" aria-hidden="true"><span>Uid</span><span>Miner</span><span>Last 16 rounds</span><span class="h-rec">Record</span><span>Earned</span><span>Weight</span></div>
+    <div id="miners"><div class="skel" style="height:44px;margin:12px 22px"></div></div>
+    <div class="mkey" id="mkey"></div>
+  </section>
 
   <div class="grid">
     <div class="col">
@@ -312,15 +387,16 @@ footer { margin-top: 36px; color: var(--ink-3); font-size: 12.5px; text-align: c
         <div class="ph"><h2 id="h-window">Break window</h2><span class="count" id="window-count"></span></div>
         <p class="desc" id="window-desc">Accepted translations stay open to breakers before they pay.</p>
         <div class="pb">
-          <div class="scale" aria-hidden="true"><span>exposed</span><div class="ticks" id="ticks"></div><span class="end">pays</span></div>
+          <div class="scale" aria-hidden="true"><span>rounds survived</span><div class="ticks" id="ticks"></div><span class="end">pays</span></div>
           <div class="lanes" id="lanes"><div class="skel" style="height:42px"></div><div class="skel" style="height:42px"></div></div>
           <div class="summary" id="summary"></div>
+          <div class="kills" id="kills"></div>
         </div>
       </section>
 
       <section class="panel" aria-labelledby="h-rounds">
         <div class="ph"><h2 id="h-rounds">Rounds</h2><span class="count" id="rounds-count"></span></div>
-        <div class="lhead cols" aria-hidden="true"><span>Block</span><span>Task</span><span>Translation</span><span>Canary</span><span>Record</span></div>
+        <div class="lhead cols" aria-hidden="true"><span>Block</span><span>Task</span><span>Translations</span><span>Canary</span><span>Record</span></div>
         <div id="ledger"></div>
       </section>
     </div>
@@ -331,7 +407,7 @@ footer { margin-top: 36px; color: var(--ink-3); font-size: 12.5px; text-align: c
         <div class="pb" id="weights"></div>
       </section>
       <section class="panel" aria-labelledby="h-jobs">
-        <div class="ph"><h2 id="h-jobs">Customer job</h2><span class="count">escrow on the Bittensor EVM</span></div>
+        <div class="ph"><h2 id="h-jobs">Customer job</h2><span class="count">archived run, Dec 8 · escrow on the Bittensor EVM</span></div>
         <div class="pb" id="job"></div>
       </section>
       <section class="panel" aria-labelledby="h-chain">
@@ -341,10 +417,6 @@ footer { margin-top: 36px; color: var(--ink-3); font-size: 12.5px; text-align: c
       <section class="panel" aria-labelledby="h-fams">
         <div class="ph"><h2 id="h-fams">Families</h2><span class="count">rounds drawn</span></div>
         <div class="pb"><div class="fams" id="fams"></div><p class="key">whole program</p></div>
-      </section>
-      <section class="panel" aria-labelledby="h-neurons">
-        <div class="ph"><h2 id="h-neurons">Neurons</h2></div>
-        <div class="pb" id="neurons"></div>
       </section>
     </div>
   </div>
@@ -378,7 +450,14 @@ footer { margin-top: 36px; color: var(--ink-3); font-size: 12.5px; text-align: c
   const short = (h, n = 10) => h ? `${h.slice(0, n)}…` : "";
   const fam = n => (data?.families || []).find(f => f.name === n);
   const chip = n => `<span class="chip${fam(n)?.whole ? " whole" : ""}">${esc(n)}</span>`;
-  const role = u => (data?.neurons || []).find(n => String(n.uid) === String(u))?.role || `uid ${u}`;
+  const nrn = u => (data?.neurons || []).find(n => String(n.uid) === String(u));
+  const role = u => nrn(u)?.role || `uid ${u}`;
+  const uidTag = u => `uid ${esc(u)}${nrn(u)?.staged ? ` <span class="tag">staged</span>` : ""}`;
+  const VERDICT = { ACCEPTED: "accepted", SEMANTIC_DIVERGENCE_CAUGHT: "caught by hidden tests", COMPILE_FAILED: "didn't compile",
+    UNSAFE_RUST_REJECTED: "used unsafe", FORBIDDEN_CONSTRUCT: "forbidden construct", REVEAL_MISMATCH: "reveal didn't match its commit" };
+  const vtext = v => VERDICT[v] || String(v || "").replace(/_/g, " ").toLowerCase();
+  const plural = (n, w, s = "s") => `${n} ${w}${n === 1 ? "" : s}`;
+  let allLanes = false;
   const multi = () => new Set(data.rounds.flatMap(r => Object.keys(r.translations))).size > 1;
   const bytes = hex => hex.length / 2;
 
@@ -399,37 +478,43 @@ footer { margin-top: 36px; color: var(--ink-3); font-size: 12.5px; text-align: c
       <div class="stat"><div class="lab">Rounds</div><div class="n">${t.rounds}</div><div class="s">${t.anchored} anchored on chain</div></div>
       <div class="stat cool"><div class="lab">Accepted</div><div class="n">${t.survived}</div><div class="s">of ${t.translations} passed 120 hidden tests</div></div>
       <div class="stat hot"><div class="lab">Breaks</div><div class="n">${t.canary_kills + t.real_kills}</div><div class="s">${t.canary_kills} canaries, ${t.real_kills} real translations</div></div>
-      <div class="stat cool"><div class="lab">Tempered</div><div class="n">${t.matured}</div><div class="s">unbroken for ${data.window} rounds, then paid</div></div>`;
+      <div class="stat cool"><div class="lab">Paid out</div><div class="n">${t.matured}</div><div class="s">unbroken for ${data.window} rounds, then paid</div></div>`;
   }
 
   function renderWindow() {
     const W = data.window, m = multi();
-    $("#window-desc").textContent = `Accepted translations stay open to breakers for ${W} rounds. Unbroken, they pay their translator. Broken, the pay goes to the breaker, so hiding a bug you found never pays.`;
+    $("#window-desc").textContent = `Accepted translations stay open to breakers for ${W} rounds. Each cell is a round survived; at ${W}, the translator is paid. A break inside the window sends that pay to the breaker instead, so hiding a bug you found never pays.`;
     $("#window-count").textContent = data.pending.length ? `${data.pending.length} open` : "";
     $("#ticks").innerHTML = [1, 5, 10, 15, 20].filter(k => k <= W).map(k => `<span style="left:${((k - .5) / W) * 100}%">${k}</span>`).join("");
-    const p = [...data.pending].sort((a, b) => b.age - a.age);
-    $("#lanes").innerHTML = p.length ? p.map(e => {
+    const p = [...data.pending].sort((a, b) => b.age - a.age), LIM = 5;
+    $("#lanes").innerHTML = p.length ? (allLanes ? p : p.slice(0, LIM)).map(e => {
       const cells = Array.from({ length: W }, (_, i) => {
         const c = temper(i / W), lit = i <= e.age;
         return `<div class="cell${i === e.age ? " now" : ""}" style="background:${lit ? c : `color-mix(in srgb, ${c} 16%, var(--bg-2))`}"></div>`;
       }).join("");
       const left = Math.max(0, W - e.age);
       return `<div class="lane">
-        <div class="who">${chip(e.family)}<small>round ${esc(e.task_id)}${m ? ` · uid ${esc(e.uid)}` : ""}</small></div>
+        <div class="who">${chip(e.family)}<small>round ${esc(e.task_id)} · ${uidTag(e.uid)}</small></div>
         <div class="track" style="grid-template-columns:repeat(${W},1fr)" role="img" aria-label="${esc(e.family)}: ${e.age} of ${W} rounds survived">${cells}</div>
         <div class="eta">${left ? `<b>${left}</b>to go` : `<b>✓</b>pays next`}</div></div>`;
-    }).join("") : `<div class="empty">Nothing is open. Translations enter the window when they pass the hidden tests.</div>`;
+    }).join("") + (p.length > LIM ? `<button class="toggle" id="lanes-more" aria-expanded="${allLanes}">${CARET}<span>${allLanes ? `Show the ${LIM} closest to payout` : `Show all ${p.length}`}</span></button>` : "")
+      : `<div class="empty">Nothing is open. Translations enter the window when they pass the hidden tests.</div>`;
     const matured = data.rounds.flatMap(r => r.matured.map(id => ({ id, t: r.time })));
     const cracked = data.rounds.reduce((a, r) => a + Object.keys(r.kills).filter(k => k !== "canary").length, 0);
     const lastM = matured[0], src = lastM && data.rounds.find(x => String(x.block) === lastM.id.split(":")[0]);
     $("#summary").innerHTML = `
-      <span><i class="g held"></i>${data.totals.matured} tempered and paid${lastM ? `, the last ${src ? `a ${esc(src.family)} translation, ` : ""}${ago(lastM.t)}` : ""}</span>
-      <span><i class="g spark"></i>${cracked ? `${cracked} cracked inside the window` : "none cracked inside the window yet"}</span>`;
+      <span><i class="g held"></i>${data.totals.matured} paid out${lastM ? `, the last ${src ? `a ${esc(src.family)} translation, ` : ""}${ago(lastM.t)}` : ""}</span>
+      <span><i class="g spark"></i>${cracked ? `${cracked} broken inside the window` : "none broken inside the window yet"}</span>`;
+    const kl = data.kill_log || [];
+    $("#kills").innerHTML = kl.length ? `<div class="lbl">Broken inside the window</div>` + kl.map(k => `<div class="kl"><i class="g spark"></i>
+      <span>${uidTag(k.breaker)} broke the ${esc(k.family || "")} translation from ${uidTag(k.translator)}, ${k.age === 0 ? "the round it was accepted" : k.age != null ? `${plural(k.age, "round")} after it was accepted` : "inside its window"}<small>${k.bytes}-byte input · ${ago(k.time)}</small></span></div>`).join("") : "";
   }
 
   function rowHtml(r) {
     const m = multi();
-    const t = Object.entries(r.translations).map(([u, x]) => x.survived
+    const tr = Object.entries(r.translations);
+    const t = tr.length > 1 ? `<em>uid</em>` + tr.map(([u, x]) => `<span class="ub"><i class="g ${x.survived ? "held" : "rej"}"></i>${esc(u)}</span>`).join("")
+      : tr.map(([u, x]) => x.survived
       ? `<i class="g held"></i><span>accepted <em>· ${r.rust_lines} lines${m ? ` · uid ${esc(u)}` : ""}</em></span>`
       : `<i class="g rej"></i><span>rejected <em>· ${esc((x.verdict || "").replace(/_/g, " ").toLowerCase())}</em></span>`).join("");
     const ck = r.kills.canary, kind = r.canary_kind || "canary";
@@ -469,14 +554,60 @@ footer { margin-top: 36px; color: var(--ink-3); font-size: 12.5px; text-align: c
     first = false;
   }
 
+  function renderFlow() {
+    const r = data.rounds[0];
+    if (!r) { $("#flow").innerHTML = `<li><p>Waiting for the first round.</p></li>`; return; }
+    $("#latest-count").textContent = `round ${r.block} · ${ago(r.time)}`;
+    const tr = Object.entries(r.translations), real = Object.entries(r.kills).filter(([k]) => k !== "canary"), ck = r.kills.canary;
+    const famOf = tid => data.rounds.find(x => String(x.block) === tid)?.family || "";
+    const steps = [
+      ["Task", `<p>${chip(r.family)}</p><p>${r.c_lines ? `${r.c_lines} lines of C` : "The C program"}${r.staged ? ", ending in a stage generated for this round" : ""}.</p>
+        <p>${r.seed_committed ? "Seed from a secret the validator committed in the previous record." : "Seed from the block hash."}</p>`],
+      ["Commit", `<p>${plural(tr.length, "translator")} sent a hash of their Rust, then revealed it.</p><p>They were sent the C only: no family, no seed.</p>`],
+      ["Hidden tests", tr.length ? tr.map(([u, x]) => `<div class="vl"><i class="g ${x.survived ? "held" : "rej"}"></i><span>${uidTag(u)}: ${esc(vtext(x.verdict))}</span></div>`).join("")
+        + `<p>120 inputs from a block that didn't exist at commit time.</p>` : `<p>No translations this round.</p>`],
+      ["Break", `<p>${plural(r.targets, "target")} under opaque ids, a planted canary among them.</p><p>${plural(r.witnesses, "witness", "es")} submitted.</p>`],
+      ["Kills", real.length || ck ? real.map(([k, v]) => { const [tid, tu] = k.split(":"); return `<div class="vl"><i class="g spark"></i><span>${uidTag(v.breaker)} broke the ${esc(famOf(tid) || "")} translation from ${uidTag(tu)}</span></div>`; }).join("")
+        + (ck ? `<div class="vl"><i class="g spark"></i><span>${uidTag(ck.breaker)} found the planted ${esc(r.canary_kind || "")} canary</span></div>` : "") : `<p>Nothing broken this round.</p>`],
+      ["Record", `<p><code>${short(r.digest, 12)}</code> includes the hash of the record before it.</p>
+        <p>${r.anchor ? `<a href="${data.explorer}/tx/${esc(r.anchor)}" target="_blank" rel="noopener">Anchored on the EVM ↗</a>` : "Not anchored."}</p>`],
+    ];
+    $("#flow").innerHTML = steps.map(([h, body], i) => `<li class="${h === "Kills" && (real.length || ck) ? "hot" : ""}"><span class="sn">${String(i + 1).padStart(2, "0")}</span><h3>${h}</h3>${body}</li>`).join("");
+  }
+
+  function renderMiners() {
+    const M = data.miners || {}, ns = data.neurons.filter(n => n.role !== "validator"), vs = data.neurons.filter(n => n.role === "validator");
+    const earnTot = ns.reduce((a, n) => a + (M[n.uid]?.earned || 0), 0) || 1, ema = data.ema, wTot = ns.reduce((a, n) => a + (ema[n.uid] || 0), 0) || 1;
+    $("#miners-count").textContent = `${plural(ns.length, "miner")} · ${plural(vs.length, "validator")}${data.roster_live ? " · read from the chain" : ""}`;
+    const rec = (n, m) => n.role === "translator" ? (m.answered ? `<b>${m.accepted}</b> of ${m.answered} accepted · <b>${m.cracked}</b> broken later · <b>${m.paid}</b> paid` : "no answers yet")
+      : n.role === "breaker" ? `<b>${m.kills}</b> real ${m.kills === 1 ? "kill" : "kills"} · <b>${m.canaries}</b> canaries${m.invalid ? ` · ${m.invalid} invalid` : ""}` : "not serving";
+    const pct = x => `${(x * 100).toFixed(x > 0 && x < .1 ? 1 : 0)}%`;
+    $("#miners").innerHTML = ns.map(n => {
+      const m = M[n.uid] || { answered: 0, accepted: 0, cracked: 0, paid: 0, kills: 0, canaries: 0, invalid: 0, earned: 0, recent: [] };
+      const cells = Array.from({ length: 16 }, (_, i) => m.recent[i - (16 - m.recent.length)] || "");
+      const share = m.earned / earnTot, w = (ema[n.uid] || 0) / wTot;
+      return `<div class="mrow mcols${share ? "" : " zero"}">
+        <span class="uid">${n.uid}</span>
+        <span class="who"><span><span class="role ${esc(n.role)}">${esc(n.role)}</span>${n.staged ? `<span class="tag">staged</span>` : ""}</span><small>${esc(n.label || "outside miner")}</small></span>
+        <span class="spark16" role="img" aria-label="last 16 rounds: ${cells.map(c => c || "no part").join(", ")}">${cells.map(c => `<i class="${c}"></i>`).join("")}</span>
+        <span class="rec2">${rec(n, m)}</span>
+        <span class="num2 earn">${pct(share)}<small>earned</small></span>
+        <span class="num2 wt">${pct(w)}<small>weight</small></span></div>`;
+    }).join("");
+    $("#mkey").innerHTML = `<span><i class="accepted"></i>accepted</span><span><i class="rejected"></i>rejected</span><span><i class="kill"></i>broke a translation</span>
+      <span><i class="canary"></i>found the canary</span><span><i></i>no part</span>
+      <span class="vals">Validators: ${vs.map(v => `uid ${v.uid}${v.label ? ` (${esc(v.label)})` : ""} <button class="copy" data-copy="${esc(v.hotkey)}" aria-label="Copy the uid ${v.uid} hotkey">copy</button>`).join(" · ")}</span>`;
+  }
+
   function renderSide() {
-    const ema = data.ema, tot = Object.values(ema).reduce((a, b) => a + b, 0) || 1;
-    const parts = data.neurons.filter(n => n.role !== "validator").map(n => ({ ...n, w: (ema[n.uid] || 0) / tot }));
+    const ema = data.ema, ns = data.neurons.filter(n => n.role !== "validator"), tot = ns.reduce((a, n) => a + (ema[n.uid] || 0), 0) || 1;
+    const all = ns.map(n => ({ ...n, w: (ema[n.uid] || 0) / tot })), parts = all.filter(p => p.w > 0).sort((a, b) => b.w - a.w);
+    const zero = all.length - parts.length, lag = Math.round(data.window * data.interval / 360) / 10;
     const col = r => r === "translator" ? "var(--steel)" : "var(--ember)";
     $("#weights").innerHTML = `
-      <div class="split" role="img" aria-label="${parts.map(p => `${p.role} ${(p.w * 100).toFixed(1)}%`).join(", ")}">${parts.map(p => `<div style="width:${(p.w * 100).toFixed(2)}%;background:${col(p.role)}"></div>`).join("")}</div>
-      <div class="legend2">${parts.map(p => `<span><i class="sw" style="background:${col(p.role)}"></i>${esc(p.role)}</span><b>${(p.w * 100).toFixed(1)}%</b>`).join("")}</div>
-      <p class="fine">Moving average of round scores, committed on chain${data.last_weights_block ? ` at block ${data.last_weights_block}` : ""}. A maturing translation earns 60% of a round; breakers split 40% by kills.</p>`;
+      <div class="split" role="img" aria-label="${parts.map(p => `uid ${p.uid} ${p.role} ${(p.w * 100).toFixed(1)}%`).join(", ")}">${parts.map(p => `<div style="width:${(p.w * 100).toFixed(2)}%;background:${col(p.role)}${p.staged ? ";opacity:.55" : ""}"></div>`).join("")}</div>
+      <div class="legend2">${parts.map(p => `<span><i class="sw" style="background:${col(p.role)}${p.staged ? ";opacity:.55" : ""}"></i>uid ${p.uid} · ${esc(p.role)}${p.staged ? `<span class="tag">staged</span>` : ""}</span><b>${(p.w * 100).toFixed(1)}%</b>`).join("")}</div>
+      <p class="fine">${zero ? `${plural(zero, "miner")} at 0. ` : ""}Moving average of round scores, set on chain${data.last_weights_block ? ` at block ${data.last_weights_block}` : ""}. A maturing translation earns 60% of a round; breakers split 40% by kills. Translators are paid only after ${data.window} unbroken rounds, so their weight trails their work by about ${lag} hours and dips after an outage.</p>`;
     const job = data.escrow_job;
     $("#job").innerHTML = `<p class="jobtitle">${esc(job.title)}</p><ol class="steps">${job.steps.map(([a, b, tx]) => `
       <li class="${a === "Killed" ? "kill" : ""}"><span class="node"></span><div><b>${esc(a)}</b><p>${esc(b)}</p></div>
@@ -489,10 +620,6 @@ footer { margin-top: 36px; color: var(--ink-3); font-size: 12.5px; text-align: c
     $("#fams").innerHTML = data.families.map(f => `
       <div class="fam"><span class="${f.whole ? "w" : ""}">${esc(f.name)}</span><em>${f.rounds}</em>
         <div class="bar"><div style="width:${(f.rounds / maxr) * 100}%"></div></div></div>`).join("");
-    $("#neurons").innerHTML = data.neurons.map(n => `
-      <div class="neuron"><span class="uid">${n.uid}</span><span class="role ${n.role}">${n.role}</span>
-        <span class="hk" title="${esc(n.hotkey)}">${esc(n.hotkey)}</span>
-        <button class="copy" data-copy="${esc(n.hotkey)}" aria-label="Copy the ${n.role} hotkey">copy</button></div>`).join("");
   }
 
   async function load() {
@@ -500,7 +627,7 @@ footer { margin-top: 36px; color: var(--ink-3); font-size: 12.5px; text-align: c
       const r = await fetch("/api/summary", { cache: "no-store" });
       if (!r.ok) throw new Error(r.status);
       data = await r.json();
-      renderLive(); renderStats(); renderWindow(); renderLedger(); renderSide();
+      renderLive(); renderStats(); renderFlow(); renderMiners(); renderWindow(); renderLedger(); renderSide();
     } catch {
       $("#live").classList.remove("on");
       $("#live-text").textContent = "Validator log unreachable";
@@ -617,6 +744,7 @@ footer { margin-top: 36px; color: var(--ink-3); font-size: 12.5px; text-align: c
     const gap = t.closest("[data-gap]");
     if (gap) { const k = gap.dataset.gap; openGaps.has(k) ? openGaps.delete(k) : openGaps.add(k); return renderLedger(); }
     if (t.closest("#loadmore")) { shown += 24; return renderLedger(); }
+    if (t.closest("#lanes-more")) { allLanes = !allLanes; return renderWindow(); }
     const src = t.closest("[data-src]");
     if (src && current) {
       const box = document.getElementById(`src-${src.dataset.src}`), open = src.getAttribute("aria-expanded") === "true";

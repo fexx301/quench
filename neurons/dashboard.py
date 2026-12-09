@@ -25,11 +25,52 @@ from quench.tasks import FAMILIES  # noqa: E402
 
 WHOLE_PROGRAMS = {"calc", "ini", "csv_norm", "json_min", "utf8_conv", "inflate", "glob_match", "forth",
                   "b64tool", "hexdump", "tar_list", "url_norm"}
-NEURONS = [  # NetUID 692 on testnet (public chain data)
-    {"uid": 0, "role": "validator", "hotkey": "5D7GAVByMkQX7e8gipDp7dNP3ruERRPSYQrzgWBdnLG7o6vZ"},
-    {"uid": 1, "role": "translator", "hotkey": "5ERRFJzw1s8YkwhKrLXEEff54G8THUREMEvCjJWTBc9oz3RM"},
-    {"uid": 2, "role": "breaker", "hotkey": "5D7gKpsoN756Hnku5i2aJMDNCP33fivLNPDiLdDXRfXzmzbn"},
+# What each of our own hotkeys is (public addresses). Staged ones deliberately cheat, under one test coldkey,
+# so the live log shows what cheating earns. Any other hotkey that registers shows up unlabelled.
+LABELS = {
+    "5D7GAVByMkQX7e8gipDp7dNP3ruERRPSYQrzgWBdnLG7o6vZ": ("validator", "owner validator", False),
+    "5HornmZmo8XYpf1p6fS4SpA6tcDd4nNHiEbJWd5moNdPMSHo": ("validator", "second validator", False),
+    "5ERRFJzw1s8YkwhKrLXEEff54G8THUREMEvCjJWTBc9oz3RM": ("translator", "honest · LLM with repair loop", False),
+    "5D7gKpsoN756Hnku5i2aJMDNCP33fivLNPDiLdDXRfXzmzbn": ("breaker", "honest · symbolic + fuzzing", False),
+    "5F6atRyv6X7WMSxNJfLXTQ4oGpz2Jo2uhx4jab7BuGDmAwd7": ("translator", "plants a backdoor in every answer", True),
+    "5HnFMnAhd5d7RxYt1kRD6GWrhS9kWNbGZtFe7NyBDDr2LB6X": ("translator", "lookup: submits the public reference", True),
+    "5FAGtndQAAWf5wGYD79Prx6yUkscwucjVP3vVCCYoAAYeAqV": ("breaker", "Sybil: a second honest breaker, same owner", True),
+    "5D4VwmsqguTVEvc8CNbJytrWmyDnax5jxGtq11qPCoxVB3NE": ("breaker", "lazy: never submits a witness", True),
+}
+FALLBACK_UIDS = [  # used until the first chain read succeeds
+    "5D7GAVByMkQX7e8gipDp7dNP3ruERRPSYQrzgWBdnLG7o6vZ", "5ERRFJzw1s8YkwhKrLXEEff54G8THUREMEvCjJWTBc9oz3RM",
+    "5D7gKpsoN756Hnku5i2aJMDNCP33fivLNPDiLdDXRfXzmzbn", "5HornmZmo8XYpf1p6fS4SpA6tcDd4nNHiEbJWd5moNdPMSHo",
+    "5F6atRyv6X7WMSxNJfLXTQ4oGpz2Jo2uhx4jab7BuGDmAwd7", "5FAGtndQAAWf5wGYD79Prx6yUkscwucjVP3vVCCYoAAYeAqV",
+    "5D4VwmsqguTVEvc8CNbJytrWmyDnax5jxGtq11qPCoxVB3NE", "5HnFMnAhd5d7RxYt1kRD6GWrhS9kWNbGZtFe7NyBDDr2LB6X",
 ]
+ROLE_NAMES = {1: "translator", 2: "breaker"}
+
+
+def describe(uid: int, hotkey: str, axon_role: int | None = None, permit: bool = False) -> dict:
+    role, label, staged = LABELS.get(hotkey, (ROLE_NAMES.get(axon_role, "validator" if permit else "unserved"), "", False))
+    return {"uid": uid, "hotkey": hotkey, "role": role, "label": label, "staged": staged}
+
+
+class Roster:
+    """The subnet's neurons, re-read from the chain every few minutes in the background."""
+
+    def __init__(self, network: str | None, netuid: int, every_s: int = 300):
+        self.neurons = [describe(u, hk) for u, hk in enumerate(FALLBACK_UIDS)]
+        self.from_chain = False
+        if network:
+            threading.Thread(target=self._loop, args=(network, netuid, every_s), daemon=True).start()
+
+    def _loop(self, network, netuid, every_s):
+        from quench import chain
+        sub = None
+        while True:
+            try:
+                sub = sub or chain.connect(network)
+                self.neurons = [describe(n["uid"], n["hotkey"], n["role"], n["permit"]) for n in chain.neurons(sub, netuid)]
+                self.from_chain = True
+            except Exception:  # keep the last good roster; the page says where it came from
+                sub = None
+            time.sleep(every_s)
 EXPLORER = "https://evm-testscan.dev.opentensor.ai"
 ESCROW = "0x1Fde4C1FD9Aa3b909be00620883280CeCd9277DA"
 ESCROW_JOB = {  # the v2 testnet run (docs/escrow-run.md)
@@ -47,8 +88,9 @@ ESCROW_JOB = {  # the v2 testnet run (docs/escrow-run.md)
 
 
 class Log:
-    def __init__(self, d: Path, interval: int = 600):
+    def __init__(self, d: Path, interval: int = 600, roster: Roster | None = None):
         self.d, self.lock, self.cache, self.at, self.interval = d, threading.Lock(), None, 0.0, interval
+        self.roster = roster or Roster(None, 692)
 
     def _records(self):
         out = []
@@ -75,6 +117,38 @@ class Log:
             rounds, totals = [], {"rounds": 0, "translations": 0, "survived": 0, "canary_kills": 0,
                                   "real_kills": 0, "matured": 0, "anchored": 0}
             fam_count = {f: 0 for f in sorted(FAMILIES)}
+            index = {str(block): i for i, (block, *_) in enumerate(recs)}
+            per: dict[str, dict] = {}
+            st = lambda u: per.setdefault(str(u), {"answered": 0, "accepted": 0, "rejected": 0, "cracked": 0, "paid": 0,  # noqa: E731
+                                                  "kills": 0, "canaries": 0, "invalid": 0, "earned": 0.0, "recent": []})
+            kill_log = []
+            for i, (block, mtime, digest, r) in enumerate(recs):
+                for u, t in r.get("translations", {}).items():
+                    s = st(u)
+                    s["answered"] += 1
+                    s["accepted" if t.get("survived_hidden") else "rejected"] += 1
+                for target, (b, hx) in r.get("kills", {}).items():
+                    st(b)["canaries" if target == CANARY_ID else "kills"] += 1
+                    if target != CANARY_ID and ":" in target:
+                        tid, tu = target.split(":", 1)
+                        st(tu)["cracked"] += 1
+                        src = recs[index[tid]][3] if tid in index else {}
+                        kill_log.append({"block": block, "target_round": tid, "translator": tu, "breaker": b,
+                                         "family": src.get("family"), "age": i - index[tid] if tid in index else None,
+                                         "bytes": len(hx) // 2, "time": mtime})
+                for m in r.get("matured", []):
+                    st(m.split(":", 1)[1])["paid"] += 1
+                for u, c in r.get("invalid_witnesses", {}).items():
+                    st(u)["invalid"] += c
+                for u, v in r.get("scores", {}).items():
+                    st(u)["earned"] += v
+            for block, mtime, digest, r in recs[-16:]:  # one cell per recent round, per neuron
+                hits = {}
+                for target, (b, _) in r.get("kills", {}).items():
+                    hits[str(b)] = "kill" if target != CANARY_ID else hits.get(str(b), "canary")
+                for u, s in per.items():
+                    t = r.get("translations", {}).get(u)
+                    s["recent"].append(hits.get(u) or (None if t is None else "accepted" if t.get("survived_hidden") else "rejected"))
             for block, mtime, digest, r in recs:
                 tr = {u: {"verdict": t.get("verdict"), "survived": bool(t.get("survived_hidden"))}
                       for u, t in r.get("translations", {}).items()}
@@ -92,17 +166,25 @@ class Log:
                 canary = r.get("canary") or ""
                 kind = None if not canary else ("backdoor" if str(BACKDOOR_RETURN) in canary else "mutant")
                 rust_lines = max((len((t.get("rust") or "").splitlines()) for t in r.get("translations", {}).values()), default=0)
+                real = sum(k != CANARY_ID for k in r.get("kills", {}))
                 rounds.append({"block": block, "time": mtime, "family": r.get("family"), "seed": str(r.get("seed")),
-                               "canary_kind": kind, "rust_lines": rust_lines,
+                               "canary_kind": kind, "rust_lines": rust_lines, "staged": bool(r.get("staged")),
+                               "seed_committed": "seed_secret" in r, "witnesses": len(r.get("witnesses", [])),
+                               "targets": len(r.get("pending", [])) + len(r.get("matured", [])) + real + bool(canary),
                                "params": r.get("params", {}), "translations": tr, "kills": kills,
                                "has_canary": bool(r.get("canary")), "matured": r.get("matured", []),
                                "pending": len(r.get("pending", [])), "scores": r.get("scores", {}),
                                "invalid": r.get("invalid_witnesses", {}), "digest": digest, "prev": r.get("prev"),
                                "anchor": anchors.get(digest)})
+            latest = rounds[-1] if rounds else None
+            if latest and latest["family"] in FAMILIES:  # size of the C the translators were sent
+                from quench.tasks import make_task
+                latest["c_lines"] = len(make_task(latest["family"], int(latest["seed"]), staged=latest["staged"]).c_src.splitlines())
             self.cache = {
                 "network": "Bittensor testnet", "netuid": 692, "window": BREAK_WINDOW, "now": time.time(),
                 "interval": self.interval, "escrow_job": ESCROW_JOB,
-                "explorer": EXPLORER, "escrow": ESCROW, "neurons": NEURONS, "totals": totals,
+                "explorer": EXPLORER, "escrow": ESCROW, "neurons": self.roster.neurons, "roster_live": self.roster.from_chain,
+                "totals": totals, "miners": per, "kill_log": kill_log[-8:][::-1],
                 "families": [{"name": f, "whole": f in WHOLE_PROGRAMS, "rounds": n} for f, n in fam_count.items()],
                 "ema": state.get("ema", {}), "last_weights_block": state.get("last_weights_block"),
                 "pending": [{k: p.get(k) for k in ("id", "uid", "age", "family", "task_id")} for p in state.get("pending", [])],
@@ -161,8 +243,10 @@ def main():
     ap.add_argument("--port", type=int, default=8080)
     ap.add_argument("--rounds", default=str(ROOT / "rounds"))
     ap.add_argument("--interval", type=int, default=600, help="the validator's --interval, for the next-round countdown")
+    ap.add_argument("--network", default="test", help="chain to read the neuron roster from ('none' = built-in list)")
+    ap.add_argument("--netuid", type=int, default=692)
     a = ap.parse_args()
-    srv = ThreadingHTTPServer((a.host, a.port), handler(Log(Path(a.rounds), a.interval), ROOT / "dashboard" / "index.html"))
+    srv = ThreadingHTTPServer((a.host, a.port), handler(Log(Path(a.rounds), a.interval, Roster(None if a.network == "none" else a.network, a.netuid)), ROOT / "dashboard" / "index.html"))
     print(f"dashboard on http://{a.host}:{a.port}", flush=True)
     srv.serve_forever()
 

@@ -209,6 +209,20 @@ def test_dashboard_reads_the_round_log_and_refuses_bad_ids(tmp_path):
     r0 = s["rounds"][0]
     assert r0["canary_kind"] == "mutant" and r0["rust_lines"] == 1 and s["interval"] == 600
     assert all(len(tx) == 66 for _, _, tx in s["escrow_job"]["steps"])
+    # a later round where a breaker kills translator 1's pending target from round 100
+    rec2 = {"task_id": "101", "family": "crc32", "seed": 2, "params": {}, "translations": {"4": {"verdict": "SEMANTIC_DIVERGENCE_CAUGHT", "survived_hidden": False}},
+            "kills": {"100:1": [5, "00ff00"]}, "matured": [], "pending": [], "scores": {"5": 1.0}, "prev": digest}
+    (tmp_path / "101.json").write_text(json.dumps(rec2, sort_keys=True))
+    log.at = 0
+    s = log.summary()
+    m = s["miners"]
+    assert m["1"]["accepted"] == 1 and m["1"]["cracked"] == 1 and m["4"]["rejected"] == 1 and m["5"]["kills"] == 1
+    assert m["2"]["canaries"] == 1 and m["5"]["earned"] == 1.0 and m["1"]["recent"][-1] is None and m["5"]["recent"][-1] == "kill"
+    assert s["kill_log"] == [{"block": 101, "target_round": "100", "translator": "1", "breaker": 5, "family": "crc32",
+                              "age": 1, "bytes": 3, "time": s["kill_log"][0]["time"]}]
+    staged = {n["uid"]: n["staged"] for n in s["neurons"]}
+    assert staged[1] is False and staged[4] is True and s["roster_live"] is False
+    assert dashboard.describe(9, "5Unknown", 2, False) == {"uid": 9, "hotkey": "5Unknown", "role": "breaker", "label": "", "staged": False}
     import re
     assert not re.fullmatch(r"/api/round/(\d{1,12})", "/api/round/../state")
     assert not re.fullmatch(r"/fonts/([A-Za-z0-9-]{1,40}\.woff2)", "/fonts/../../x.woff2")
