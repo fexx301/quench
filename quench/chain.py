@@ -55,6 +55,32 @@ def serve(sub: bt.Subtensor, w: Wallet, netuid: int, ip: str, port: int, role: i
     return _ok(sub.execute(bt.ServeAxon(netuid=netuid, ip=ip, port=port, protocol=role, version=1), w), "serve_axon")
 
 
+def keep_published(network: str, w: Wallet, netuid: int, port: int, role: int, ip: str | None = None,
+                   every_s: int = 60, log=print):
+    """Background thread: publish this miner's endpoint whenever the chain's copy differs from
+    (address, port, role), so a host whose address changes is reachable again within `every_s`.
+    Network errors are logged and retried; the miner keeps serving meanwhile."""
+    import threading
+    import time
+
+    def loop():
+        sub = None
+        while True:
+            try:
+                sub = sub or connect(network)
+                addr, hk = ip or lan_ip(), w.hotkey.ss58_address
+                me = next((n for n in neurons(sub, netuid) if n["hotkey"] == hk), None)
+                if me and (me["ip"], me["port"], me["role"]) != (addr, port, role):
+                    serve(sub, w, netuid, addr, port, role)
+                    log(f"published {addr}:{port} role={role} on netuid {netuid}")
+            except Exception as e:
+                sub = None
+                log(f"publish check failed, retrying: {type(e).__name__} {e}")
+            time.sleep(every_s)
+
+    threading.Thread(target=loop, daemon=True).start()
+
+
 def set_weights(sub: bt.Subtensor, w: Wallet, netuid: int, weights: dict[int, float]):
     uids = sorted(u for u, x in weights.items() if x > 0)
     if not uids:

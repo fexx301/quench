@@ -84,7 +84,7 @@ def main():
     sub, w = chain.connect(a.network), chain.wallet(a.wallet, a.hotkey)
     role = chain.ROLE_BREAKER if a.kind == "lazy" else chain.ROLE_TRANSLATOR
     if not a.no_serve:
-        chain.serve(sub, w, a.netuid, chain.lan_ip(), a.port, role)
+        chain.keep_published(a.network, w, a.netuid, a.port, role, log=lambda m: print(m, flush=True))
     if a.kind == "lazy":
         routes = {"/break": lambda caller, req: {"witnesses": []}}
     else:

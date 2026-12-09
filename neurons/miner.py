@@ -90,16 +90,14 @@ def main():
     ap.add_argument("--netuid", type=int, default=692)
     ap.add_argument("--port", type=int, required=True)
     ap.add_argument("--ip", default=None, help="address published on chain (default: LAN address)")
-    ap.add_argument("--no-serve", action="store_true", help="don't (re)publish the endpoint on chain")
+    ap.add_argument("--no-serve", action="store_true", help="never publish the endpoint on chain")
     a = ap.parse_args()
 
     sub = chain.connect(a.network)
     w = chain.wallet(a.wallet, a.hotkey)
     role = chain.ROLE_TRANSLATOR if a.role == "translator" else chain.ROLE_BREAKER
-    a.ip = a.ip or chain.lan_ip()
-    if not a.no_serve:
-        chain.serve(sub, w, a.netuid, a.ip, a.port, role)
-        print(f"published {a.ip}:{a.port} role={a.role} on netuid {a.netuid}", flush=True)
+    if not a.no_serve:  # publishes only when the chain's copy is stale (first run, or the address changed)
+        chain.keep_published(a.network, w, a.netuid, a.port, role, ip=a.ip, log=lambda m: print(m, flush=True))
     routes = translator_routes(w.hotkey.ss58_address) if a.role == "translator" else breaker_routes()
     srv = protocol.serve(a.port, w.hotkey, routes, ValidatorGate(sub, a.netuid))
     print(f"{a.role} {w.hotkey.ss58_address} listening on :{a.port}", flush=True)
