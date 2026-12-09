@@ -167,6 +167,7 @@ def append_record(record: dict) -> str:
 
 
 def main():
+    global ROUNDS, STATE, ANCHORS, SECRET
     ap = argparse.ArgumentParser()
     ap.add_argument("--wallet", required=True)
     ap.add_argument("--hotkey", required=True)
@@ -179,8 +180,11 @@ def main():
     ap.add_argument("--break-round", type=float, default=240, help="breaker seconds per round, split across targets")
     ap.add_argument("--no-weights", action="store_true")
     ap.add_argument("--no-anchor", action="store_true", help="don't anchor record digests on the EVM")
+    ap.add_argument("--log-dir", default=str(ROUNDS), help="round log, state and seed secret (one per validator)")
     a = ap.parse_args()
     log = lambda m: print(time.strftime("%H:%M:%S"), m, flush=True)  # noqa: E731
+    ROUNDS = Path(a.log_dir)
+    STATE, ANCHORS, SECRET = ROUNDS / "state.json", ROUNDS / "anchors.json", ROUNDS / "seed_secret"
 
     sub, w = chain.connect(a.network), chain.wallet(a.wallet, a.hotkey)
     state = json.loads(STATE.read_text()) if STATE.exists() else {"ema": {}, "last_weights_block": 0}
