@@ -68,13 +68,13 @@ def cmd_verify(a) -> int:
     print(f"chain ok: {len(chain)} records from HEAD {head[:16]}…")
     bad = 0
     # seeds: record n commits to the secret round n+1 reveals, and the task must follow from secret + block hash
-    from .tasks import pick_task, seed_commit
+    from .tasks import FAMILIES_V1, pick_task, seed_commit
     kept = restarts = legacy = 0
     for i, (name, rec) in enumerate(chain):
         if "seed_secret" not in rec:
             legacy += 1
             continue
-        t = pick_task(rec["seed_secret"], rec["block_hash"])
+        t = pick_task(rec["seed_secret"], rec["block_hash"], rec.get("families", FAMILIES_V1))
         if (t.family, t.seed) != (rec["family"], int(rec["seed"])):
             bad += 1
             print(f"  {name}: task does not follow from its revealed secret and block hash MISMATCH")

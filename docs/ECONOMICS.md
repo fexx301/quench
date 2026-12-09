@@ -75,4 +75,6 @@ the fee covers miner cost several hundred times over.
 * No buyer has paid. Pricing is a proposal.
 * The escrow run uses a scripted driver, not live miner traffic.
 * Real C codebases call libc and share state across files; Quench's entry point currently takes one
-  self-contained `bytes → bytes` function. Eight families are whole programs (interpreters, parsers, a DEFLATE decoder), but each is still one file with no libc.
+  self-contained `bytes → bytes` function. Twelve families are whole programs (interpreters, parsers,
+  a DEFLATE decoder), and three are upstream code taken verbatim (musl's `dn_expand` and `inet_pton`,
+  the SipHash reference), with shims for the few libc pieces they use. Multi-file code isn't handled yet.

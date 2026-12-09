@@ -20,7 +20,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from quench import anchor, chain, protocol, round as rnd  # noqa: E402
-from quench.tasks import make_task, pick_task, seed_commit  # noqa: E402
+from quench.tasks import FAMILIES, make_task, pick_task, seed_commit  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 ROUNDS = ROOT / "rounds"
@@ -146,7 +146,7 @@ def run_round(sub, w, netuid, timeout_s, break_budget_s, log, pending: list[dict
     record = {"task_id": task_id, "block_hash": bh, "family": task.family, "seed": task.seed, "params": task.params, "staged": True,
               "seed_secret": secret, "next_seed_commit": seed_commit(next_secret),
               "c_sha256": hashlib.sha256(task.c_src.encode()).hexdigest(), "code": CODE,
-              "breakers_answered": answered, "window_counted": live,
+              "breakers_answered": answered, "window_counted": live, "families": sorted(FAMILIES),
               "hidden_salt_block": salt_block, "hidden_salt": salt,
               "translations": {u: {"verdict": t.verdict, "survived_hidden": t.survived_hidden, "rust": subs.get(u),
                                    "detail": t.detail} for u, t in results.items()},

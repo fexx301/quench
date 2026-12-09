@@ -276,7 +276,7 @@ def test_seed_commitments_are_checked(tmp_path):
     import json
     from argparse import Namespace
     from quench.__main__ import cmd_verify
-    from quench.tasks import pick_task, seed_commit
+    from quench.tasks import FAMILIES_V1, pick_task, seed_commit
 
     def write(recs):
         prev = "0" * 64
@@ -286,14 +286,16 @@ def test_seed_commitments_are_checked(tmp_path):
             (tmp_path / f"{i}.json").write_text(body)
         (tmp_path / "HEAD").write_text(prev)
 
-    def rec(i, secret, nxt):
-        t = pick_task(secret, f"{i:064x}")
+    def rec(i, secret, nxt, legacy=False):
+        t = pick_task(secret, f"{i:064x}", FAMILIES_V1 if legacy else None)
         return {"task_id": str(i), "block_hash": f"{i:064x}", "family": t.family, "seed": t.seed, "translations": {},
-                "seed_secret": secret, "next_seed_commit": seed_commit(nxt)}
+                "seed_secret": secret, "next_seed_commit": seed_commit(nxt)} | ({} if legacy else {"families": sorted(FAMILIES)})
 
     a, b, c = "a" * 64, "b" * 64, "c" * 64
     args = Namespace(rounds=str(tmp_path), anchors=0, rejudge=0)
     write([rec(1, a, b), rec(2, b, c)])
+    assert cmd_verify(args) == 0
+    write([rec(1, a, b, legacy=True), rec(2, b, c)])  # a record from before records named their family list
     assert cmd_verify(args) == 0
     write([rec(1, a, b), rec(2, c, c)])  # round 2 reveals a secret round 1 never committed to
     assert cmd_verify(args) == 1
@@ -331,7 +333,7 @@ def test_certificate_checks_the_whole_run(tmp_path):
     def recs(kill_mid=False):
         base = {"family": task.family, "seed": task.seed, "staged": True, "block_hash": bh, "hidden_salt": "salt",
                 "c_sha256": hashlib.sha256(task.c_src.encode()).hexdigest(), "translations": {}, "kills": {rnd.CANARY_ID: [2, "00"]},
-                "matured": [], "pending": ["100:1"], "window_counted": True, "breakers_answered": [2]}
+                "matured": [], "pending": ["100:1"], "window_counted": True, "breakers_answered": [2], "families": sorted(FAMILIES)}
         return [{**base, "task_id": "100", "seed_secret": s1, "next_seed_commit": seed_commit(s2),
                  "translations": {"1": {"verdict": "ACCEPTED", "survived_hidden": True, "rust": rust}}},
                 {**base, "task_id": "101", "seed_secret": s2, "next_seed_commit": seed_commit(s3),

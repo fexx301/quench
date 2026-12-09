@@ -38,14 +38,14 @@ labelled on the [dashboard](../README.md#live-dashboard). After 71 rounds (Dec 9
 | Lookup cheat | reads the family and every constant back out of the C, submits the public reference | rejected 5 of 5 (every task ends in a stage generated from a secret seed) | **0** |
 | Lazy breaker | never searches | no kills, no canaries | **0** |
 
-Copying an earlier round's answer fails in 192 of 192 seed pairs. Live numbers are on the dashboard.
+Copying an earlier round's answer fails in 230 of 230 seed pairs. Live numbers are on the dashboard.
 
 ## Who buys first
 
 Teams moving parsers and decoders out of C: embedded and firmware vendors, networking stacks, and
 open-source maintainers under memory-safety pressure. These functions fit Quench's entry point
 (`bytes in → bytes out`). Every task family on the subnet is one, from LEB128 and TLV to INI, CSV,
-JSON, UTF-8, DEFLATE, a tar lister and a Forth interpreter.
+JSON, UTF-8, DEFLATE, a tar lister and a Forth interpreter. Three families are upstream code taken verbatim: musl libc's DNS name decoder (`dn_expand`) and address parser (`inet_pton`), and the SipHash reference.
 
 **Wedge:** run Quench over well-known open-source C decoders and publish the certificates and the
 kills. A public kill of plausible-looking translated code is the clearest demo. From there, a CLI
@@ -87,7 +87,7 @@ independent breakers, which a single company's test suite can't supply. Bittenso
 | Stage | What ships | Done when |
 |---|---|---|
 | 1. Testnet (now) | Live subnet with staged adversaries, certificates, anchored round log, escrow, seed commitments | already live on NetUID 692 |
-| 2. Pre-mainnet hardening | OS sandbox around the compiler on a Linux host, an escrow quorum of 2 or more validators, real-world C families, a public dashboard | an outside validator re-judges the round log and agrees |
+| 2. Pre-mainnet hardening | OS sandbox around the compiler on a Linux host, an escrow quorum of 2 or more validators, more upstream C families (three run today), a public dashboard | an outside validator re-judges the round log and agrees |
 | 3. Mainnet registration | Register the subnet. Emissions run the rotating task families so translators and breakers compete from day one | outside breakers find canaries every round |
 | 4. First paid jobs | Open-source parser certificates published. Escrow on EVM mainnet. Design-partner pilots with teams migrating decoders | first customer fee closes on chain with a buyback |
 | 5. Scale | Function extraction from multi-file C, libc shims, longer windows sold as higher-assurance tiers | a multi-file library certified function by function |

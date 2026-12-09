@@ -11,7 +11,7 @@ from typing import Callable
 
 from .. import gen
 
-from . import (b64tool, calc, crc32, csv_norm, fmt, forth, glob_match, hexdump, inflate, ini, json_min, leb128, lz77, rle,
+from . import (b64tool, calc, crc32, csv_norm, dn_expand, fmt, forth, glob_match, hexdump, inet_pton, inflate, ini, json_min, leb128, lz77, rle, siphash,
                tar_list, tlv, url_norm, utf8_conv, vm, wire_frame)
 
 
@@ -42,7 +42,7 @@ class Task:
 FAMILIES: dict[str, Family] = {
     m.NAME: Family(m.NAME, m.C, m.RUST_REFERENCE, m.RUST_NAIVE, m.params, m.inputs)
     for m in (wire_frame, rle, crc32, leb128, lz77, tlv, vm, fmt, calc, ini, csv_norm, json_min, utf8_conv, inflate, glob_match, forth,
-              b64tool, hexdump, tar_list, url_norm)
+              b64tool, hexdump, tar_list, url_norm, dn_expand, inet_pton, siphash)
 }
 
 
@@ -63,12 +63,18 @@ def seed_commit(secret: str) -> str:
     return hashlib.sha256(f"quench-seed|{secret}".encode()).hexdigest()
 
 
-def pick_task(secret: str, block_hash: str) -> Task:
+# The families live rounds picked from before records named their list (Dec 9, 2026). Adding a family
+# changes `h % len`, so each record stores the list it used and re-checks pick from that list.
+FAMILIES_V1 = ["b64tool", "calc", "crc32", "csv_norm", "fmt", "forth", "glob_match", "hexdump", "inflate", "ini", "json_min",
+               "leb128", "lz77", "rle", "tar_list", "tlv", "url_norm", "utf8_conv", "vm", "wire_frame"]
+
+
+def pick_task(secret: str, block_hash: str, families: list[str] | None = None) -> Task:
     """The round's task: the validator's secret (committed a round earlier, revealed in this round's record)
     mixed with the round's block hash, so neither miners (no secret) nor the validator (no block hash when
     it committed) can choose or foresee it. 64-bit seeds: too many to search for one whose stage matches."""
     h = int.from_bytes(hashlib.sha256(f"quench-task|{secret}|{block_hash}".encode()).digest(), "big")
-    fams = sorted(FAMILIES)
+    fams = families or sorted(FAMILIES)
     return make_task(fams[h % len(fams)], h >> 64 & (2 ** 64 - 1))
 
 

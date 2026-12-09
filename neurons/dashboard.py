@@ -25,6 +25,7 @@ from quench.tasks import FAMILIES  # noqa: E402
 
 WHOLE_PROGRAMS = {"calc", "ini", "csv_norm", "json_min", "utf8_conv", "inflate", "glob_match", "forth",
                   "b64tool", "hexdump", "tar_list", "url_norm"}
+REAL_WORLD = {"dn_expand", "inet_pton", "siphash"}  # upstream C, vendored verbatim (quench/tasks/third_party)
 # What each of our own hotkeys is (public addresses). Staged ones deliberately cheat, under one test coldkey,
 # so the live log shows what cheating earns. Any other hotkey that registers shows up unlabelled.
 LABELS = {
@@ -185,7 +186,7 @@ class Log:
                 "interval": self.interval, "escrow_job": ESCROW_JOB,
                 "explorer": EXPLORER, "escrow": ESCROW, "neurons": self.roster.neurons, "roster_live": self.roster.from_chain,
                 "totals": totals, "miners": per, "kill_log": kill_log[-8:][::-1],
-                "families": [{"name": f, "whole": f in WHOLE_PROGRAMS, "rounds": n} for f, n in fam_count.items()],
+                "families": [{"name": f, "whole": f in WHOLE_PROGRAMS, "real": f in REAL_WORLD, "rounds": n} for f, n in fam_count.items()],
                 "ema": state.get("ema", {}), "last_weights_block": state.get("last_weights_block"),
                 "pending": [{k: p.get(k) for k in ("id", "uid", "age", "family", "task_id")} for p in state.get("pending", [])],
                 "rounds": rounds[-60:][::-1],

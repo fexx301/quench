@@ -18,7 +18,7 @@ import json
 from pathlib import Path
 
 from . import judge, round as rnd
-from .tasks import make_task, pick_task, seed_commit
+from .tasks import FAMILIES_V1, make_task, pick_task, seed_commit
 
 VERSION = 1
 
@@ -77,7 +77,7 @@ def check(cert: dict, read_anchor=None) -> list[tuple[str, bool, str]]:
         and ("c_sha256" not in acc or acc["c_sha256"] == hashlib.sha256(task.c_src.encode()).hexdigest()),
         f"{cert['family']}, {len(task.c_src.splitlines())} lines" + (f", code {acc['code'][:12]}" if acc.get("code") else ""))
     if "seed_secret" in acc:
-        p = pick_task(acc["seed_secret"], acc["block_hash"])
+        p = pick_task(acc["seed_secret"], acc["block_hash"], acc.get("families", FAMILIES_V1))
         add("task follows from the validator's revealed secret", (p.family, str(p.seed)) == (cert["family"], cert["seed"]))
     else:
         add("task follows from the validator's revealed secret", True, "record predates seed secrets: not applicable")

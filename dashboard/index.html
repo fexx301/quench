@@ -178,11 +178,14 @@ h1 .hot { color: var(--ember-2); font-style: italic; }
 .fam { display: grid; grid-template-columns: 1fr auto; gap: 5px 8px; padding: 7px 0; font-size: 12.5px; border-bottom: 1px solid var(--line-soft); }
 .fam span { font-family: var(--mono); display: inline-flex; align-items: center; gap: 7px; }
 .fam span.w::after { content: ""; width: 5px; height: 5px; transform: rotate(45deg); background: var(--ember-2); border-radius: 1px; }
+.fam span.r::after { content: ""; width: 5px; height: 5px; border-radius: 50%; border: 1.5px solid var(--ember-2); }
 .fam em { font-style: normal; color: var(--ink-3); }
 .fam .bar { grid-column: 1 / -1; height: 2px; border-radius: 2px; background: var(--line-soft); overflow: hidden; }
 .fam .bar div { height: 100%; background: linear-gradient(90deg, var(--t1), var(--t6)); }
 .key { display: flex; align-items: center; gap: 7px; margin: 12px 0 0; font-size: 12px; color: var(--ink-3); }
 .key::before { content: ""; width: 5px; height: 5px; transform: rotate(45deg); background: var(--ember-2); border-radius: 1px; }
+.key .rk { display: inline-flex; align-items: center; gap: 7px; }
+.key .rk::before { content: ""; width: 5px; height: 5px; border-radius: 50%; border: 1.5px solid var(--ember-2); }
 .role { font-size: 12.5px; font-weight: 500; }
 .role.validator { color: var(--ink-2); }
 .role.translator { color: var(--steel); }
@@ -416,7 +419,7 @@ footer { margin-top: 36px; color: var(--ink-3); font-size: 12.5px; text-align: c
       </section>
       <section class="panel" aria-labelledby="h-fams">
         <div class="ph"><h2 id="h-fams">Families</h2><span class="count">rounds drawn</span></div>
-        <div class="pb"><div class="fams" id="fams"></div><p class="key">whole program</p></div>
+        <div class="pb"><div class="fams" id="fams"></div><p class="key">whole program · <span class="rk">upstream C (musl, SipHash)</span></p></div>
       </section>
     </div>
   </div>
@@ -618,7 +621,7 @@ footer { margin-top: 36px; color: var(--ink-3); font-size: 12.5px; text-align: c
         ${r.anchor ? `<a href="${data.explorer}/tx/${esc(r.anchor)}" target="_blank" rel="noopener">anchor ↗</a>` : `<span class="pend">local</span>`}</div>`).join("") || `<div class="empty">No records yet.</div>`;
     const maxr = Math.max(1, ...data.families.map(f => f.rounds));
     $("#fams").innerHTML = data.families.map(f => `
-      <div class="fam"><span class="${f.whole ? "w" : ""}">${esc(f.name)}</span><em>${f.rounds}</em>
+      <div class="fam"><span class="${f.whole ? "w" : f.real ? "r" : ""}">${esc(f.name)}</span><em>${f.rounds}</em>
         <div class="bar"><div style="width:${(f.rounds / maxr) * 100}%"></div></div></div>`).join("");
   }
 

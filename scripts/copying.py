@@ -11,12 +11,12 @@ from quench import round as rnd  # noqa: E402
 from quench.tasks import FAMILIES, make_task  # noqa: E402
 
 print("# Copying a previous round's answer\n\nReference for seed s submitted to the task for seed s+100, "
-      "seeds 1-10, pairs with identical parameters skipped.\n\n| family | copied answer fails | of |\n|---|---|---|")
+      "seeds 1-10, pairs with identical task C skipped.\n\n| family | copied answer fails | of |\n|---|---|---|")
 for fam in sorted(FAMILIES):
     fails = tot = 0
     for s in range(1, 11):
         a, b = make_task(fam, s), make_task(fam, s + 100)
-        if a.params != b.params:
+        if a.c_src != b.c_src:  # the generated stage differs even when the parameters match
             tot += 1
             fails += not rnd.evaluate_translations(b, {1: a.render(FAMILIES[fam].rust_reference)}, hidden_salt="copy")[1].survived_hidden
     print(f"| {fam} | {fails} | {tot} |", flush=True)
