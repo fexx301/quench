@@ -18,6 +18,7 @@ higher cost.
 from __future__ import annotations
 
 import re
+import threading
 import time
 
 import z3
@@ -27,6 +28,9 @@ from . import judge
 MAX_LEN = 512
 MAX_UNROLL = 2048
 SOLVER_MS = 3000
+# z3's default context is shared and not thread-safe: two validators querying one breaker at once
+# crashed it ("invalid dec_ref command", Dec 9). One search at a time; a request that waits out its budget fuzzes.
+_Z3 = threading.Lock()
 TYPES = {"u8": (8, False), "i8": (8, True), "u16": (16, False), "i16": (16, True), "u32": (32, False),
          "i32": (32, True), "u64": (64, False), "i64": (64, True), "usize": (32, False), "isize": (32, True)}
 SUFFIX = r"(?:u8|u16|u32|u64|usize|i8|i16|i32|i64|isize)"
@@ -626,7 +630,12 @@ def candidates(src: str, bases: list[tuple[bytes, int]], per_cond: int = 3, budg
 
 def find(c_wasm: bytes, rust_wasm: bytes, src: str, bases: list[tuple[bytes, int]],
          budget_s: float = 8.0) -> tuple[bytes, int] | None:
-    for data, cap in candidates(src, bases, budget_s=budget_s):
-        if judge.check_witness(c_wasm, rust_wasm, data, cap).code == judge.SEMANTIC_DIVERGENCE_CAUGHT:
-            return data, cap
-    return None
+    if not _Z3.acquire(timeout=budget_s):
+        return None
+    try:
+        for data, cap in candidates(src, bases, budget_s=budget_s):
+            if judge.check_witness(c_wasm, rust_wasm, data, cap).code == judge.SEMANTIC_DIVERGENCE_CAUGHT:
+                return data, cap
+        return None
+    finally:
+        _Z3.release()

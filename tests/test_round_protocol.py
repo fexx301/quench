@@ -140,6 +140,22 @@ def test_symbolic_tier_solves_a_two_byte_guard_and_skips_what_it_cannot_model():
                               [(b"abc", 8)]) == []
 
 
+def test_symbolic_tier_runs_one_search_at_a_time():
+    # two validators query one breaker at once; z3's shared context crashed it until searches were serialised
+    from concurrent.futures import ThreadPoolExecutor
+    from quench import harvest
+    task = make_task("leb128", 70)
+    src = task.render(FAMILIES["leb128"].rust_reference).replace(
+        "{\n    let (mut i", "{\n    if input.len() > 9 && input[2] ^ input[9] == 201 { return 5921370; }\n    let (mut i", 1)
+    _, wasm = rnd.judge.admit_translation(src)
+    c, seeds = build.compile_c(task.c_src), rnd.hidden_inputs(task, 8, salt="b")
+    with ThreadPoolExecutor(3) as pool:
+        hits = list(pool.map(lambda _: harvest.find(c, wasm, src, seeds), range(3)))
+    assert all(h and h[0][2] ^ h[0][9] == 201 for h in hits)
+    with harvest._Z3:  # a request that can't get the solver in its budget returns, so the caller fuzzes instead
+        assert harvest.find(c, wasm, src, seeds, budget_s=0.05) is None
+
+
 def test_symbolic_tier_follows_loops_into_a_hashed_trigger():
     from quench import harvest
     src = ("pub fn target(x: &[u8], o: &mut [u8]) -> i32 { if x.len() >= 6 { let mut h: u32 = 2166136261; "
