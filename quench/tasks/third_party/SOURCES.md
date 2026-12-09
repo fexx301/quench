@@ -9,3 +9,7 @@ pins the file's sha256 and derives the task C from it mechanically (`quench/task
 | `musl/dn_expand.c` | https://git.musl-libc.org/cgit/musl/tree/src/network/dn_expand.c | tag v1.2.5 | `65f33dceff184f13aa3f9a6d5617d1ef5c33ae144c8b0940c9a4265a51bac463` | MIT (`musl/COPYRIGHT`) |
 | `musl/inet_pton.c` | https://git.musl-libc.org/cgit/musl/tree/src/network/inet_pton.c | tag v1.2.5 | `32a7094a7dc9eea10d067f5fcafbcf2651b86c459ff89cd3cd3f7b7f16e58bbe` | MIT (`musl/COPYRIGHT`) |
 | `siphash/siphash.c` | https://github.com/veorq/SipHash/blob/32d067603b93b47828700880649198e0bfbbcffa/siphash.c | commit 32d0676 | `94b6c1f3a24072a8a5afc4fea7fb9e95c5fc2e99657b6b712d991029ffdaa88c` | CC0, MIT or Apache-2.0 with LLVM exception (`siphash/LICENSE_*`) |
+| `musl/fnmatch.c` | https://git.musl-libc.org/cgit/musl/tree/src/regex/fnmatch.c | tag v1.2.5 | `b6b0d4f973210b3c825100a3dd684a3147a588e7e61835919096b432334761fe` | MIT (`musl/COPYRIGHT`) |
+| `musl/fnmatch.h` | https://git.musl-libc.org/cgit/musl/tree/include/fnmatch.h | tag v1.2.5 | `31f19cc2974807ef2c516816a8188e4fbd99e35b85df9514c13276594bc30107` | MIT (`musl/COPYRIGHT`) |
+
+`musl/fnmatch.*` are used by a customer job, not a family: `examples/jobs/fnmatch/job.c` is musl's fnmatch plus our C-locale glue (musl's C-locale `mbtowc`, ASCII case mapping and character classes, `strnlen`, the entry point), built by `examples/jobs/fnmatch/make.py`. The glue is part of the specification a translation must match.

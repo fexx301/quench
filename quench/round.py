@@ -185,10 +185,12 @@ def due(pending: list[dict], kills: dict, live: bool, window: int = BREAK_WINDOW
     return [e for e in pending if e["id"] not in kills and e["age"] >= window] if live else []
 
 
-def audit(entries: list[dict], tasks: dict[str, Task], salt: str) -> dict[str, tuple[str, int]]:
+def audit(entries: list[dict], tasks: dict[str, Task], salt: str,
+          corpus: list[tuple[bytes, int]] | None = None) -> dict[str, tuple[str, int]]:
     """Pre-payout audit. Breakers have had the whole window; before a survivor pays, the validator runs
     the symbolic tier and a seeded fuzz on it itself. Budgets are counts (z3 rlimit, fuzz executions)
     and the fuzz seed comes from the round salt, so every validator reaches the same verdict.
+    `corpus` replaces the family generator's seeds (a customer job has no family: its examples).
     Returns {entry id: (witness hex, cap)}; a translation broken here pays nobody (see settle)."""
     out = {}
     for e in entries:
@@ -197,14 +199,14 @@ def audit(entries: list[dict], tasks: dict[str, Task], salt: str) -> dict[str, t
         if wasm is None:
             continue
         c = build.compile_c(task.c_src)
-        corpus = hidden_inputs(task, 64, salt=f"audit:{salt}:{e['id']}")
+        seeds = corpus if corpus is not None else hidden_inputs(task, 64, salt=f"audit:{salt}:{e['id']}")
         seed = int(hashlib.sha256(f"{salt}|audit|{e['id']}".encode()).hexdigest()[:8], 16)
         with harvest.Z3_LOCK:
             harvest.z3.z3._main_ctx = None  # a fresh z3 context: models depend on a context's history, and a replay starts clean
-            cands = harvest.candidates(e["rust"], corpus, rlimit=AUDIT_RLIMIT)
+            cands = harvest.candidates(e["rust"], seeds, rlimit=AUDIT_RLIMIT)
         found = [(d, cap) for d, cap in cands
                  if judge.check_witness(c, wasm, d, cap).code == judge.SEMANTIC_DIVERGENCE_CAUGHT]
-        hit = found[0] if found else fuzz.find_divergence(c, wasm, budget_s=1e9, seed=seed, corpus=corpus,
+        hit = found[0] if found else fuzz.find_divergence(c, wasm, budget_s=1e9, seed=seed, corpus=seeds,
                                                           tokens=fuzz.constants(wasm, e["rust"]), max_execs=AUDIT_EXECS)
         if hit:
             out[e["id"]] = (hit[0].hex(), hit[1])

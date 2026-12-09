@@ -65,6 +65,8 @@ def breaker_routes():
             corpus = []
             if job.get("family") in FAMILIES:  # structure-aware seeds from the public family generator
                 corpus = hidden_inputs(make_task(job["family"], int(job["seed"])), 64, salt=f"breaker:{job['task_id']}")
+            elif job.get("examples"):  # a customer job: the customer's example inputs are the seeds
+                corpus = [(bytes.fromhex(h), int(cap)) for h, cap in job["examples"][:256]]
             for target, rust in job["targets"].items():
                 v, wasm = judge.admit_translation(rust)
                 if wasm is None:
