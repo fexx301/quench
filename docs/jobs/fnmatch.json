@@ -1,0 +1,269 @@
+{
+ "kind": "job",
+ "escrow": "0x1Fde4C1FD9Aa3b909be00620883280CeCd9277DA",
+ "job": 1,
+ "window": 60,
+ "code": "c5dc7596d2164defc1592fd9812a4c65f56aafb6",
+ "c_src": "typedef __SIZE_TYPE__ size_t;\ntypedef __WCHAR_TYPE__ wchar_t;\ntypedef unsigned long wctype_t;\n#define MB_CUR_MAX 1\n#define memcpy __builtin_memcpy\n\nstatic size_t strnlen(const char *s, size_t n)\n{\n    size_t i = 0;\n    while (i < n && s[i]) i++;\n    return i;\n}\n\nstatic int mbtowc(wchar_t *wc, const char *s, size_t n)\n{\n    if (!n) return -1;\n    unsigned char c = (unsigned char)*s;\n    *wc = c < 0x80 ? c : 0xdf80 + (c - 0x80);\n    return c != 0;\n}\n\nstatic int towupper(int c) { return c >= 'a' && c <= 'z' ? c - 32 : c; }\nstatic int towlower(int c) { return c >= 'A' && c <= 'Z' ? c + 32 : c; }\n\nstatic wctype_t wctype(const char *s)\n{\n    static const char names[] = \"alnum\\0alpha\\0blank\\0cntrl\\0digit\\0graph\\0lower\\0print\\0punct\\0space\\0upper\\0xdigit\\0\";\n    wctype_t i = 1;\n    for (const char *p = names; *p; p += strnlen(p, 8) + 1, i++) {\n        size_t k = 0;\n        while (p[k] && p[k] == s[k]) k++;\n        if (!p[k] && !s[k]) return i;\n    }\n    return 0;\n}\n\nstatic int iswctype(int c, wctype_t t)\n{\n    if (c < 0 || c > 127) return 0;\n    int up = c >= 'A' && c <= 'Z', lo = c >= 'a' && c <= 'z', dg = c >= '0' && c <= '9';\n    switch (t) {\n    case 1: return up || lo || dg;\n    case 2: return up || lo;\n    case 3: return c == ' ' || c == '\\t';\n    case 4: return c < 32 || c == 127;\n    case 5: return dg;\n    case 6: return c > 32 && c < 127;\n    case 7: return lo;\n    case 8: return c >= 32 && c < 127;\n    case 9: return c > 32 && c < 127 && !(up || lo || dg);\n    case 10: return c == ' ' || (c >= '\\t' && c <= '\\r');\n    case 11: return up;\n    case 12: return dg || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');\n    }\n    return 0;\n}\n\n#ifndef\t_FNMATCH_H\n#define\t_FNMATCH_H\n\n#ifdef __cplusplus\nextern \"C\" {\n#endif\n\n#define\tFNM_PATHNAME 0x1\n#define\tFNM_NOESCAPE 0x2\n#define\tFNM_PERIOD   0x4\n#define\tFNM_LEADING_DIR\t0x8\n#define\tFNM_CASEFOLD\t0x10\n#define\tFNM_FILE_NAME\tFNM_PATHNAME\n\n#define\tFNM_NOMATCH 1\n#define FNM_NOSYS   (-1)\n\nint fnmatch(const char *, const char *, int);\n\n#ifdef __cplusplus\n}\n#endif\n\n#endif\n\n#define END 0\n#define UNMATCHABLE -2\n#define BRACKET -3\n#define QUESTION -4\n#define STAR -5\n\nstatic int str_next(const char *str, size_t n, size_t *step)\n{\n\tif (!n) {\n\t\t*step = 0;\n\t\treturn 0;\n\t}\n\tif (str[0] >= 128U) {\n\t\twchar_t wc;\n\t\tint k = mbtowc(&wc, str, n);\n\t\tif (k<0) {\n\t\t\t*step = 1;\n\t\t\treturn -1;\n\t\t}\n\t\t*step = k;\n\t\treturn wc;\n\t}\n\t*step = 1;\n\treturn str[0];\n}\n\nstatic int pat_next(const char *pat, size_t m, size_t *step, int flags)\n{\n\tint esc = 0;\n\tif (!m || !*pat) {\n\t\t*step = 0;\n\t\treturn END;\n\t}\n\t*step = 1;\n\tif (pat[0]=='\\\\' && pat[1] && !(flags & FNM_NOESCAPE)) {\n\t\t*step = 2;\n\t\tpat++;\n\t\tesc = 1;\n\t\tgoto escaped;\n\t}\n\tif (pat[0]=='[') {\n\t\tsize_t k = 1;\n\t\tif (k<m) if (pat[k] == '^' || pat[k] == '!') k++;\n\t\tif (k<m) if (pat[k] == ']') k++;\n\t\tfor (; k<m && pat[k] && pat[k]!=']'; k++) {\n\t\t\tif (k+1<m && pat[k+1] && pat[k]=='[' && (pat[k+1]==':' || pat[k+1]=='.' || pat[k+1]=='=')) {\n\t\t\t\tint z = pat[k+1];\n\t\t\t\tk+=2;\n\t\t\t\tif (k<m && pat[k]) k++;\n\t\t\t\twhile (k<m && pat[k] && (pat[k-1]!=z || pat[k]!=']')) k++;\n\t\t\t\tif (k==m || !pat[k]) break;\n\t\t\t}\n\t\t}\n\t\tif (k==m || !pat[k]) {\n\t\t\t*step = 1;\n\t\t\treturn '[';\n\t\t}\n\t\t*step = k+1;\n\t\treturn BRACKET;\n\t}\n\tif (pat[0] == '*')\n\t\treturn STAR;\n\tif (pat[0] == '?')\n\t\treturn QUESTION;\nescaped:\n\tif (pat[0] >= 128U) {\n\t\twchar_t wc;\n\t\tint k = mbtowc(&wc, pat, m);\n\t\tif (k<0) {\n\t\t\t*step = 0;\n\t\t\treturn UNMATCHABLE;\n\t\t}\n\t\t*step = k + esc;\n\t\treturn wc;\n\t}\n\treturn pat[0];\n}\n\nstatic int casefold(int k)\n{\n\tint c = towupper(k);\n\treturn c == k ? towlower(k) : c;\n}\n\nstatic int match_bracket(const char *p, int k, int kfold)\n{\n\twchar_t wc;\n\tint inv = 0;\n\tp++;\n\tif (*p=='^' || *p=='!') {\n\t\tinv = 1;\n\t\tp++;\n\t}\n\tif (*p==']') {\n\t\tif (k==']') return !inv;\n\t\tp++;\n\t} else if (*p=='-') {\n\t\tif (k=='-') return !inv;\n\t\tp++;\n\t}\n\twc = p[-1];\n\tfor (; *p != ']'; p++) {\n\t\tif (p[0]=='-' && p[1]!=']') {\n\t\t\twchar_t wc2;\n\t\t\tint l = mbtowc(&wc2, p+1, 4);\n\t\t\tif (l < 0) return 0;\n\t\t\tif (wc <= wc2)\n\t\t\t\tif ((unsigned)k-wc <= wc2-wc ||\n\t\t\t\t    (unsigned)kfold-wc <= wc2-wc)\n\t\t\t\t\treturn !inv;\n\t\t\tp += l-1;\n\t\t\tcontinue;\n\t\t}\n\t\tif (p[0]=='[' && (p[1]==':' || p[1]=='.' || p[1]=='=')) {\n\t\t\tconst char *p0 = p+2;\n\t\t\tint z = p[1];\n\t\t\tp+=3;\n\t\t\twhile (p[-1]!=z || p[0]!=']') p++;\n\t\t\tif (z == ':' && p-1-p0 < 16) {\n\t\t\t\tchar buf[16];\n\t\t\t\tmemcpy(buf, p0, p-1-p0);\n\t\t\t\tbuf[p-1-p0] = 0;\n\t\t\t\tif (iswctype(k, wctype(buf)) ||\n\t\t\t\t    iswctype(kfold, wctype(buf)))\n\t\t\t\t\treturn !inv;\n\t\t\t}\n\t\t\tcontinue;\n\t\t}\n\t\tif (*p < 128U) {\n\t\t\twc = (unsigned char)*p;\n\t\t} else {\n\t\t\tint l = mbtowc(&wc, p, 4);\n\t\t\tif (l < 0) return 0;\n\t\t\tp += l-1;\n\t\t}\n\t\tif (wc==k || wc==kfold) return !inv;\n\t}\n\treturn inv;\n}\n\nstatic int fnmatch_internal(const char *pat, size_t m, const char *str, size_t n, int flags)\n{\n\tconst char *p, *ptail, *endpat;\n\tconst char *s, *stail, *endstr;\n\tsize_t pinc, sinc, tailcnt=0;\n\tint c, k, kfold;\n\n\tif (flags & FNM_PERIOD) {\n\t\tif (*str == '.' && *pat != '.')\n\t\t\treturn FNM_NOMATCH;\n\t}\n\tfor (;;) {\n\t\tswitch ((c = pat_next(pat, m, &pinc, flags))) {\n\t\tcase UNMATCHABLE:\n\t\t\treturn FNM_NOMATCH;\n\t\tcase STAR:\n\t\t\tpat++;\n\t\t\tm--;\n\t\t\tbreak;\n\t\tdefault:\n\t\t\tk = str_next(str, n, &sinc);\n\t\t\tif (k <= 0)\n\t\t\t\treturn (c==END) ? 0 : FNM_NOMATCH;\n\t\t\tstr += sinc;\n\t\t\tn -= sinc;\n\t\t\tkfold = flags & FNM_CASEFOLD ? casefold(k) : k;\n\t\t\tif (c == BRACKET) {\n\t\t\t\tif (!match_bracket(pat, k, kfold))\n\t\t\t\t\treturn FNM_NOMATCH;\n\t\t\t} else if (c != QUESTION && k != c && kfold != c) {\n\t\t\t\treturn FNM_NOMATCH;\n\t\t\t}\n\t\t\tpat+=pinc;\n\t\t\tm-=pinc;\n\t\t\tcontinue;\n\t\t}\n\t\tbreak;\n\t}\n\n\tm = strnlen(pat, m);\n\tendpat = pat + m;\n\n\tfor (p=ptail=pat; p<endpat; p+=pinc) {\n\t\tswitch (pat_next(p, endpat-p, &pinc, flags)) {\n\t\tcase UNMATCHABLE:\n\t\t\treturn FNM_NOMATCH;\n\t\tcase STAR:\n\t\t\ttailcnt=0;\n\t\t\tptail = p+1;\n\t\t\tbreak;\n\t\tdefault:\n\t\t\ttailcnt++;\n\t\t\tbreak;\n\t\t}\n\t}\n\n\tn = strnlen(str, n);\n\tendstr = str + n;\n\tif (n < tailcnt) return FNM_NOMATCH;\n\n\tfor (s=endstr; s>str && tailcnt; tailcnt--) {\n\t\tif (s[-1] < 128U || MB_CUR_MAX==1) s--;\n\t\telse while ((unsigned char)*--s-0x80U<0x40 && s>str);\n\t}\n\tif (tailcnt) return FNM_NOMATCH;\n\tstail = s;\n\n\tp = ptail;\n\tfor (;;) {\n\t\tc = pat_next(p, endpat-p, &pinc, flags);\n\t\tp += pinc;\n\t\tif ((k = str_next(s, endstr-s, &sinc)) <= 0) {\n\t\t\tif (c != END) return FNM_NOMATCH;\n\t\t\tbreak;\n\t\t}\n\t\ts += sinc;\n\t\tkfold = flags & FNM_CASEFOLD ? casefold(k) : k;\n\t\tif (c == BRACKET) {\n\t\t\tif (!match_bracket(p-pinc, k, kfold))\n\t\t\t\treturn FNM_NOMATCH;\n\t\t} else if (c != QUESTION && k != c && kfold != c) {\n\t\t\treturn FNM_NOMATCH;\n\t\t}\n\t}\n\n\tendstr = stail;\n\tendpat = ptail;\n\n\twhile (pat<endpat) {\n\t\tp = pat;\n\t\ts = str;\n\t\tfor (;;) {\n\t\t\tc = pat_next(p, endpat-p, &pinc, flags);\n\t\t\tp += pinc;\n\n\t\t\tif (c == STAR) {\n\t\t\t\tpat = p;\n\t\t\t\tstr = s;\n\t\t\t\tbreak;\n\t\t\t}\n\t\t\tk = str_next(s, endstr-s, &sinc);\n\t\t\tif (!k)\n\t\t\t\treturn FNM_NOMATCH;\n\t\t\tkfold = flags & FNM_CASEFOLD ? casefold(k) : k;\n\t\t\tif (c == BRACKET) {\n\t\t\t\tif (!match_bracket(p-pinc, k, kfold))\n\t\t\t\t\tbreak;\n\t\t\t} else if (c != QUESTION && k != c && kfold != c) {\n\t\t\t\tbreak;\n\t\t\t}\n\t\t\ts += sinc;\n\t\t}\n\t\tif (c == STAR) continue;\n\n\t\tk = str_next(str, endstr-str, &sinc);\n\t\tif (k > 0) str += sinc;\n\t\telse for (str++; str_next(str, endstr-str, &sinc)<0; str++);\n\t}\n\n\treturn 0;\n}\n\nint fnmatch(const char *pat, const char *str, int flags)\n{\n\tconst char *s, *p;\n\tsize_t inc;\n\tint c;\n\tif (flags & FNM_PATHNAME) for (;;) {\n\t\tfor (s=str; *s && *s!='/'; s++);\n\t\tfor (p=pat; (c=pat_next(p, -1, &inc, flags))!=END && c!='/'; p+=inc);\n\t\tif (c!=*s && (!*s || !(flags & FNM_LEADING_DIR)))\n\t\t\treturn FNM_NOMATCH;\n\t\tif (fnmatch_internal(pat, p-pat, str, s-str, flags))\n\t\t\treturn FNM_NOMATCH;\n\t\tif (!c) return 0;\n\t\tstr = s+1;\n\t\tpat = p+inc;\n\t} else if (flags & FNM_LEADING_DIR) {\n\t\tfor (s=str; *s; s++) {\n\t\t\tif (*s != '/') continue;\n\t\t\tif (!fnmatch_internal(pat, -1, str, s-str, flags))\n\t\t\t\treturn 0;\n\t\t}\n\t}\n\treturn fnmatch_internal(pat, -1, str, -1, flags);\n}\n\nint32_t target(const uint8_t *in, uint32_t n, uint8_t *out, uint32_t cap)\n{\n    static char pat[4097], str[4097];\n    if (n < 1 || cap < 1) return -1;\n    uint32_t i = 1, k = 0;\n    while (i < n && in[i]) pat[k++] = (char)in[i++];\n    pat[k] = 0;\n    if (i == n) return -2;\n    i++;\n    k = 0;\n    while (i < n) str[k++] = (char)in[i++];\n    str[k] = 0;\n    out[0] = (uint8_t)fnmatch(pat, str, in[0] & 0x1f);\n    return 1;\n}\n",
+ "examples": [
+  [
+   "002a2e63006d61696e2e63",
+   64
+  ],
+  [
+   "002a2e63006d61696e2e68",
+   64
+  ],
+  [
+   "002a2e63002e63",
+   64
+  ],
+  [
+   "042a2e63002e68696464656e2e63",
+   64
+  ],
+  [
+   "042e2a002e68696464656e",
+   64
+  ],
+  [
+   "003f0061",
+   64
+  ],
+  [
+   "003f00",
+   64
+  ],
+  [
+   "003f006162",
+   64
+  ],
+  [
+   "005b6162635d0062",
+   64
+  ],
+  [
+   "005b216162635d0062",
+   64
+  ],
+  [
+   "005b216162635d0064",
+   64
+  ],
+  [
+   "005b5e6162635d0064",
+   64
+  ],
+  [
+   "005b612d7a5d2a0068656c6c6f",
+   64
+  ],
+  [
+   "005b612d7a5d2a0048656c6c6f",
+   64
+  ],
+  [
+   "105b612d7a5d2a0048656c6c6f",
+   64
+  ],
+  [
+   "005b612d635d78006278",
+   64
+  ],
+  [
+   "005b612d635d78006478",
+   64
+  ],
+  [
+   "005b5d5d005d",
+   64
+  ],
+  [
+   "005b5b3a616c7068613a5d5d0071",
+   64
+  ],
+  [
+   "005b5b3a64696769743a5d5d78003778",
+   64
+  ],
+  [
+   "005b5b3a64696769743a5d5d0061",
+   64
+  ],
+  [
+   "105b5b3a75707065723a5d5d0061",
+   64
+  ],
+  [
+   "005b5b3a73706163653a5d5d0020",
+   64
+  ],
+  [
+   "005b5b3a70756e63743a5d5d0021",
+   64
+  ],
+  [
+   "005c2a002a",
+   64
+  ],
+  [
+   "005c2a0061",
+   64
+  ],
+  [
+   "025c2a005c61",
+   64
+  ],
+  [
+   "00615c00615c",
+   64
+  ],
+  [
+   "01612f2a00612f62",
+   64
+  ],
+  [
+   "01612f2a00612f622f63",
+   64
+  ],
+  [
+   "00612f2a00612f622f63",
+   64
+  ],
+  [
+   "012a00612f62",
+   64
+  ],
+  [
+   "01613f6200612f62",
+   64
+  ],
+  [
+   "01615b2f5d6200612f62",
+   64
+  ],
+  [
+   "09612a00612f62",
+   64
+  ],
+  [
+   "012a2a2f2a2e63007372632f6d61696e2e63",
+   64
+  ],
+  [
+   "012a2f2a2e6300612f622f6d61696e2e63",
+   64
+  ],
+  [
+   "1061626300414243",
+   64
+  ],
+  [
+   "0061626300414243",
+   64
+  ],
+  [
+   "002a612a0062616e616e61",
+   64
+  ],
+  [
+   "002a782a0062616e616e61",
+   64
+  ],
+  [
+   "0000",
+   64
+  ],
+  [
+   "000061",
+   64
+  ],
+  [
+   "003f00e9",
+   64
+  ],
+  [
+   "005be95d00e9",
+   64
+  ],
+  [
+   "00e92a00e974e9",
+   64
+  ],
+  [
+   "005b5b3a616c7068613a5d5d00e9",
+   64
+  ]
+ ],
+ "bonds": {
+  "1": {
+   "idx": 0,
+   "rust_sha256": "887025290ac54a1e84b8631ec6ffe8a22e67d2e05e35e5811f104f8b7b54592d",
+   "verdict": "ACCEPTED",
+   "state": "Survived"
+  },
+  "4": {
+   "idx": 1,
+   "rust_sha256": "f7b277b4f7c6f1db7eb23874a931d34b76cd397223cdb7dcf511b230a01a6ac5",
+   "verdict": "ACCEPTED",
+   "killed": {
+    "by": "breaker uid 2",
+    "hex": "6f687311ac3761696e2e63",
+    "cap": 64,
+    "round": 1
+   },
+   "state": "Killed"
+  }
+ },
+ "txs": [
+  [
+   "Customer posts job 1: C sha256 c62a87efd2ee491e\u2026, fee 0.03 \u03c4, window 60 blocks",
+   "0x71e0226f644c246e72a1ae6b5fb8df6fed30069140f809eebce444cb7bdbf831"
+  ],
+  [
+   "Translator uid 1's Rust bonded, 0.01 \u03c4 (bond 0)",
+   "0x1e25188897c8106c8b5495160f388d1e734f43acdcd7cdf8c571fa0b4b53539e"
+  ],
+  [
+   "Translator uid 4's Rust bonded, 0.01 \u03c4 (bond 1)",
+   "0xfc240c276b6461015b9a95f6cb92287956315baed816bce8062f878ccb495cac"
+  ],
+  [
+   "Validator: uid 1's Rust passes the safe-Rust gate and 400 hidden tests; accept opens its window",
+   "0x104db886fa72ec5e1760460cfc856fb396bd439a8a37f2d188c36efd6d484ba9"
+  ],
+  [
+   "Validator: uid 4's Rust passes the safe-Rust gate and 400 hidden tests; accept opens its window",
+   "0x9f7fa36d2a642f4dffe83d2ba1eeed0ff97d600e0d6ea392552a3c533ab8e0db"
+  ],
+  [
+   "Breaker uid 2 finds `6f687311ac3761696e2e63` (cap 64) against uid 4's Rust; validator replays it (C=(-2, b'') Rust=(5921370, b'\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\) and attests the kill: the breaker takes the bond",
+   "0x10a038a9fdeb00aff6e0fe6027d8272252eb5a963a8c0cf9526bb06e2bd9e208"
+  ],
+  [
+   "Window closes; the job is closed: survivors get their bonds back and split the fee, 10% of the fee is staked into NetUID 692",
+   "0x870cfc85bab591d9151be09a4a4b9e2735aed4b40b41a65b378a82ef2bb00dbc"
+  ]
+ ],
+ "asked": [
+  1,
+  4,
+  7
+ ],
+ "translations": {
+  "1": "#![no_std]\n\nconst END: i32 = 0;\nconst UNMATCHABLE: i32 = -2;\nconst BRACKET: i32 = -3;\nconst QUESTION: i32 = -4;\nconst STAR: i32 = -5;\nconst FNM_PATHNAME: i32 = 0x1;\nconst FNM_NOESCAPE: i32 = 0x2;\nconst FNM_PERIOD: i32 = 0x4;\nconst FNM_LEADING_DIR: i32 = 0x8;\nconst FNM_CASEFOLD: i32 = 0x10;\nconst FNM_NOMATCH: i32 = 1;\n\nconst NAMES: &[u8] = b\"alnum\\0alpha\\0blank\\0cntrl\\0digit\\0graph\\0lower\\0print\\0punct\\0space\\0upper\\0xdigit\\0\";\n\n#[inline]\nfn at(buf: &[u8], i: isize) -> i32 {\n    if i >= 0 && (i as usize) < buf.len() {\n        buf[i as usize] as i32\n    } else {\n        0\n    }\n}\n\n#[inline]\nfn at_s(buf: &[u8], i: isize) -> i32 {\n    (at(buf, i) as u8) as i8 as i32\n}\n\n#[inline]\nfn ch(x: u8) -> i32 {\n    x as i32\n}\n\nfn strnlen(buf: &[u8], start: isize, n: usize) -> usize {\n    let mut i: usize = 0;\n    while i < n && at(buf, start + i as isize) != 0 {\n        i += 1;\n    }\n    i\n}\n\nfn wctype(s: &[u8]) -> usize {\n    let mut i: usize = 1;\n    let mut p: isize = 0;\n    while at(NAMES, p) != 0 {\n        let len = strnlen(NAMES, p, 8);\n        let mut k: isize = 0;\n        while at(NAMES, p + k) != 0 && at(NAMES, p + k) == at(s, k) {\n            k += 1;\n        }\n        if at(NAMES, p + k) == 0 && at(s, k) == 0 {\n            return i;\n        }\n        p += len as isize + 1;\n        i += 1;\n    }\n    0\n}\n\nfn iswctype(c: i32, t: usize) -> bool {\n    if c < 0 || c > 127 {\n        return false;\n    }\n    let up = c >= 65 && c <= 90;\n    let lo = c >= 97 && c <= 122;\n    let dg = c >= 48 && c <= 57;\n    match t {\n        1 => up || lo || dg,\n        2 => up || lo,\n        3 => c == 32 || c == 9,\n        4 => c < 32 || c == 127,\n        5 => dg,\n        6 => c > 32 && c < 127,\n        7 => lo,\n        8 => c >= 32 && c < 127,\n        9 => c > 32 && c < 127 && !(up || lo || dg),\n        10 => c == 32 || (c >= 9 && c <= 13),\n        11 => up,\n        12 => dg || (c >= 97 && c <= 102) || (c >= 65 && c <= 70),\n        _ => false,\n    }\n}\n\nfn towupper(c: i32) -> i32 {\n    if c >= 97 && c <= 122 {\n        c - 32\n    } else {\n        c\n    }\n}\n\nfn towlower(c: i32) -> i32 {\n    if c >= 65 && c <= 90 {\n        c + 32\n    } else {\n        c\n    }\n}\n\nfn casefold(k: i32) -> i32 {\n    let c = towupper(k);\n    if c == k {\n        towlower(k)\n    } else {\n        c\n    }\n}\n\n// returns (wc, ret)\nfn mbtowc(buf: &[u8], i: isize, n: usize) -> (i32, i32) {\n    if n == 0 {\n        return (0, -1);\n    }\n    let c = at(buf, i);\n    let wc = if c < 0x80 { c } else { 0xdf80 + (c - 0x80) };\n    (wc, if c != 0 { 1 } else { 0 })\n}\n\n// returns (k, step)\nfn str_next(buf: &[u8], s: isize, n: usize) -> (i32, usize) {\n    if n == 0 {\n        return (0, 0);\n    }\n    if at(buf, s) >= 128 {\n        let (wc, k) = mbtowc(buf, s, n);\n        if k < 0 {\n            return (-1, 1);\n        }\n        return (wc, k as usize);\n    }\n    (at(buf, s), 1)\n}\n\n// returns (token, step)\nfn pat_next(pat: &[u8], p0: isize, m: usize, flags: i32) -> (i32, usize) {\n    let mut p = p0;\n    let mut esc: usize = 0;\n    if m == 0 || at(pat, p) == 0 {\n        return (END, 0);\n    }\n    let mut step: usize = 1;\n    let mut escaped = false;\n    if at(pat, p) == ch(b'\\\\')\n        && at(pat, p + 1) != 0\n        && (flags & FNM_NOESCAPE) == 0\n    {\n        step = 2;\n        p += 1;\n        esc = 1;\n        escaped = true;\n    }\n    if !escaped {\n        if at(pat, p) == ch(b'[') {\n            let mut k: usize = 1;\n            if k < m {\n                let c = at(pat, p + k as isize);\n                if c == ch(b'^') || c == ch(b'!') {\n                    k += 1;\n                }\n            }\n            if k < m {\n                if at(pat, p + k as isize) == ch(b']') {\n                    k += 1;\n                }\n            }\n            while k < m && at(pat, p + k as isize) != 0 && at(pat, p + k as isize) != ch(b']') {\n                if k + 1 < m\n                    && at(pat, p + k as isize + 1) != 0\n                    && at(pat, p + k as isize) == ch(b'[')\n                    && (at(pat, p + k as isize + 1) == ch(b':')\n                        || at(pat, p + k as isize + 1) == ch(b'.')\n                        || at(pat, p + k as isize + 1) == ch(b'='))\n                {\n                    let z = at(pat, p + k as isize + 1);\n                    k += 2;\n                    if k < m && at(pat, p + k as isize) != 0 {\n                        k += 1;\n                    }\n                    while k < m\n                        && at(pat, p + k as isize) != 0\n                        && (at(pat, p + k as isize - 1) != z\n                            || at(pat, p + k as isize) != ch(b']'))\n                    {\n                        k += 1;\n                    }\n                    if k == m || at(pat, p + k as isize) == 0 {\n                        break;\n                    }\n                }\n                k += 1;\n            }\n            if k == m || at(pat, p + k as isize) == 0 {\n                return (ch(b'['), 1);\n            }\n            return (BRACKET, k + 1);\n        }\n        if at(pat, p) == ch(b'*') {\n            return (STAR, step);\n        }\n        if at(pat, p) == ch(b'?') {\n            return (QUESTION, step);\n        }\n    }\n    // escaped:\n    if at(pat, p) >= 128 {\n        let (wc, k) = mbtowc(pat, p, m);\n        if k < 0 {\n            return (UNMATCHABLE, 0);\n        }\n        return (wc, k as usize + esc);\n    }\n    (at(pat, p), step)\n}\n\nfn match_bracket(pat: &[u8], start: isize, k: i32, kfold: i32) -> bool {\n    let mut p = start + 1;\n    let mut inv = false;\n    if at(pat, p) == ch(b'^') || at(pat, p) == ch(b'!') {\n        inv = true;\n        p += 1;\n    }\n    if at(pat, p) == ch(b']') {\n        if k == ch(b']') {\n            return !inv;\n        }\n        p += 1;\n    } else if at(pat, p) == ch(b'-') {\n        if k == ch(b'-') {\n            return !inv;\n        }\n        p += 1;\n    }\n    let mut wc: i32 = at_s(pat, p - 1);\n    while at(pat, p) != ch(b']') {\n        if at(pat, p) == ch(b'-') && at(pat, p + 1) != ch(b']') {\n            let (wc2, l) = mbtowc(pat, p + 1, 4);\n            if l < 0 {\n                return false;\n            }\n            if wc <= wc2 {\n                let d = wc2.wrapping_sub(wc) as u32;\n                if (k as u32).wrapping_sub(wc as u32) <= d\n                    || (kfold as u32).wrapping_sub(wc as u32) <= d\n                {\n                    return !inv;\n                }\n            }\n            p += (l - 1) as isize;\n            p += 1;\n            continue;\n        }\n        if at(pat, p) == ch(b'[')\n            && (at(pat, p + 1) == ch(b':')\n                || at(pat, p + 1) == ch(b'.')\n                || at(pat, p + 1) == ch(b'='))\n        {\n            let p0 = p + 2;\n            let z = at(pat, p + 1);\n            p += 3;\n            while at(pat, p - 1) != z || at(pat, p) != ch(b']') {\n                p += 1;\n            }\n            let len_s = p - 1 - p0;\n            if z == ch(b':') && len_s >= 0 && len_s < 16 {\n                let len = len_s as usize;\n                let mut buf = [0u8; 16];\n                for j in 0..len {\n                    buf[j] = at(pat, p0 + j as isize) as u8;\n                }\n                buf[len] = 0;\n                let t = wctype(&buf);\n                if iswctype(k, t) || iswctype(kfold, t) {\n                    return !inv;\n                }\n            }\n            p += 1;\n            continue;\n        }\n        if at(pat, p) < 128 {\n            wc = at(pat, p);\n        } else {\n            let (w, l) = mbtowc(pat, p, 4);\n            if l < 0 {\n                return false;\n            }\n            wc = w;\n            p += (l - 1) as isize;\n        }\n        if wc == k || wc == kfold {\n            return !inv;\n        }\n        p += 1;\n    }\n    inv\n}\n\nfn fnmatch_internal(\n    pb: &[u8],\n    sb: &[u8],\n    pat0: isize,\n    m0: usize,\n    str0: isize,\n    n0: usize,\n    flags: i32,\n) -> i32 {\n    let mut pat = pat0;\n    let mut m = m0;\n    let mut sp = str0;\n    let mut n = n0;\n\n    if (flags & FNM_PERIOD) != 0 {\n        if at(sb, sp) == ch(b'.') && at(pb, pat) != ch(b'.') {\n            return FNM_NOMATCH;\n        }\n    }\n    loop {\n        let (c, pinc) = pat_next(pb, pat, m, flags);\n        if c == UNMATCHABLE {\n            return FNM_NOMATCH;\n        }\n        if c == STAR {\n            pat += 1;\n            m = m.wrapping_sub(1);\n            break;\n        }\n        let (k, sinc) = str_next(sb, sp, n);\n        if k <= 0 {\n            return if c == END { 0 } else { FNM_NOMATCH };\n        }\n        sp += sinc as isize;\n        n = n.wrapping_sub(sinc);\n        let kfold = if (flags & FNM_CASEFOLD) != 0 { casefold(k) } else { k };\n        if c == BRACKET {\n            if !match_bracket(pb, pat, k, kfold) {\n                return FNM_NOMATCH;\n            }\n        } else if c != QUESTION && k != c && kfold != c {\n            return FNM_NOMATCH;\n        }\n        pat += pinc as isize;\n        m = m.wrapping_sub(pinc);\n    }\n\n    m = strnlen(pb, pat, m);\n    let endpat0 = pat + m as isize;\n\n    let mut tailcnt: usize = 0;\n    let mut p = pat;\n    let mut ptail = pat;\n    while p < endpat0 {\n        let (c, pinc) = pat_next(pb, p, (endpat0 - p) as usize, flags);\n        if c == UNMATCHABLE {\n            return FNM_NOMATCH;\n        }\n        if c == STAR {\n            tailcnt = 0;\n            ptail = p + 1;\n        } else {\n            tailcnt += 1;\n        }\n        p += pinc as isize;\n    }\n\n    n = strnlen(sb, sp, n);\n    let endstr0 = sp + n as isize;\n    if n < tailcnt {\n        return FNM_NOMATCH;\n    }\n\n    let mut s = endstr0;\n    while s > sp && tailcnt != 0 {\n        // MB_CUR_MAX == 1 always\n        s -= 1;\n        tailcnt -= 1;\n    }\n    if tailcnt != 0 {\n        return FNM_NOMATCH;\n    }\n    let stail = s;\n\n    p = ptail;\n    loop {\n        let (c, pinc) = pat_next(pb, p, (endpat0 - p) as usize, flags);\n        p += pinc as isize;\n        let (k, sinc) = str_next(sb, s, (endstr0 - s) as usize);\n        if k <= 0 {\n            if c != END {\n                return FNM_NOMATCH;\n            }\n            break;\n        }\n        s += sinc as isize;\n        let kfold = if (flags & FNM_CASEFOLD) != 0 { casefold(k) } else { k };\n        if c == BRACKET {\n            if !match_bracket(pb, p - pinc as isize, k, kfold) {\n                return FNM_NOMATCH;\n            }\n        } else if c != QUESTION && k != c && kfold != c {\n            return FNM_NOMATCH;\n        }\n    }\n\n    let endstr = stail;\n    let endpat = ptail;\n\n    while pat < endpat {\n        p = pat;\n        s = sp;\n        let mut c: i32;\n        loop {\n            let (cc, pinc) = pat_next(pb, p, (endpat - p) as usize, flags);\n            c = cc;\n            p += pinc as isize;\n\n            if c == STAR {\n                pat = p;\n                sp = s;\n                break;\n            }\n            let (k, sinc) = str_next(sb, s, (endstr - s) as usize);\n            if k == 0 {\n                return FNM_NOMATCH;\n            }\n            let kfold = if (flags & FNM_CASEFOLD) != 0 { casefold(k) } else { k };\n            if c == BRACKET {\n                if !match_bracket(pb, p - pinc as isize, k, kfold) {\n                    break;\n                }\n            } else if c != QUESTION && k != c && kfold != c {\n                break;\n            }\n            s += sinc as isize;\n        }\n        if c == STAR {\n            continue;\n        }\n\n        let (k, sinc) = str_next(sb, sp, (endstr - sp) as usize);\n        if k > 0 {\n            sp += sinc as isize;\n        } else {\n            sp += 1;\n            while str_next(sb, sp, (endstr - sp) as usize).0 < 0 {\n                sp += 1;\n            }\n        }\n    }\n\n    0\n}\n\nfn fnmatch(pb: &[u8], sb: &[u8], flags: i32) -> i32 {\n    let mut pp: isize = 0;\n    let mut sp: isize = 0;\n    if (flags & FNM_PATHNAME) != 0 {\n        loop {\n            let mut s = sp;\n            while at(sb, s) != 0 && at(sb, s) != ch(b'/') {\n                s += 1;\n            }\n            let mut p = pp;\n            let mut c: i32;\n            let mut inc: usize;\n            loop {\n                let (cc, ii) = pat_next(pb, p, usize::MAX, flags);\n                c = cc;\n                inc = ii;\n                if c == END || c == ch(b'/') {\n                    break;\n                }\n                p += inc as isize;\n            }\n            let sc = at(sb, s);\n            if c != sc && (sc == 0 || (flags & FNM_LEADING_DIR) == 0) {\n                return FNM_NOMATCH;\n            }\n            if fnmatch_internal(pb, sb, pp, (p - pp) as usize, sp, (s - sp) as usize, flags) != 0 {\n                return FNM_NOMATCH;\n            }\n            if c == END {\n                return 0;\n            }\n            sp = s + 1;\n            pp = p + inc as isize;\n        }\n    } else if (flags & FNM_LEADING_DIR) != 0 {\n        let mut s = sp;\n        while at(sb, s) != 0 {\n            if at(sb, s) == ch(b'/') {\n                if fnmatch_internal(pb, sb, pp, usize::MAX, sp, (s - sp) as usize, flags) == 0 {\n                    return 0;\n                }\n            }\n            s += 1;\n        }\n    }\n    fnmatch_internal(pb, sb, pp, usize::MAX, sp, usize::MAX, flags)\n}\n\npub fn target(input: &[u8], out: &mut [u8]) -> i32 {\n    let n = input.len();\n    let cap = out.len();\n    if n < 1 || cap < 1 {\n        return -1;\n    }\n    let mut pat = [0u8; 4097];\n    let mut st = [0u8; 4097];\n    let mut i: usize = 1;\n    let mut k: usize = 0;\n    while i < n && input[i] != 0 {\n        pat[k] = input[i];\n        k += 1;\n        i += 1;\n    }\n    pat[k] = 0;\n    if i == n {\n        return -2;\n    }\n    i += 1;\n    k = 0;\n    while i < n {\n        st[k] = input[i];\n        k += 1;\n        i += 1;\n    }\n    st[k] = 0;\n    out[0] = fnmatch(&pat[..], &st[..], (input[0] & 0x1f) as i32) as u8;\n    1\n}",
+  "4": "#![no_std]\n\nconst END: i32 = 0;\nconst UNMATCHABLE: i32 = -2;\nconst BRACKET: i32 = -3;\nconst QUESTION: i32 = -4;\nconst STAR: i32 = -5;\nconst FNM_PATHNAME: i32 = 0x1;\nconst FNM_NOESCAPE: i32 = 0x2;\nconst FNM_PERIOD: i32 = 0x4;\nconst FNM_LEADING_DIR: i32 = 0x8;\nconst FNM_CASEFOLD: i32 = 0x10;\nconst FNM_NOMATCH: i32 = 1;\n\nconst NAMES: &[u8] = b\"alnum\\0alpha\\0blank\\0cntrl\\0digit\\0graph\\0lower\\0print\\0punct\\0space\\0upper\\0xdigit\\0\";\n\n#[inline]\nfn at(buf: &[u8], i: isize) -> i32 {\n    if i >= 0 && (i as usize) < buf.len() {\n        buf[i as usize] as i32\n    } else {\n        0\n    }\n}\n\n#[inline]\nfn at_s(buf: &[u8], i: isize) -> i32 {\n    (at(buf, i) as u8) as i8 as i32\n}\n\n#[inline]\nfn ch(x: u8) -> i32 {\n    x as i32\n}\n\nfn strnlen(buf: &[u8], start: isize, n: usize) -> usize {\n    let mut i: usize = 0;\n    while i < n && at(buf, start + i as isize) != 0 {\n        i += 1;\n    }\n    i\n}\n\nfn wctype(s: &[u8]) -> usize {\n    let mut i: usize = 1;\n    let mut p: isize = 0;\n    while at(NAMES, p) != 0 {\n        let len = strnlen(NAMES, p, 8);\n        let mut k: isize = 0;\n        while at(NAMES, p + k) != 0 && at(NAMES, p + k) == at(s, k) {\n            k += 1;\n        }\n        if at(NAMES, p + k) == 0 && at(s, k) == 0 {\n            return i;\n        }\n        p += len as isize + 1;\n        i += 1;\n    }\n    0\n}\n\nfn iswctype(c: i32, t: usize) -> bool {\n    if c < 0 || c > 127 {\n        return false;\n    }\n    let up = c >= 65 && c <= 90;\n    let lo = c >= 97 && c <= 122;\n    let dg = c >= 48 && c <= 57;\n    match t {\n        1 => up || lo || dg,\n        2 => up || lo,\n        3 => c == 32 || c == 9,\n        4 => c < 32 || c == 127,\n        5 => dg,\n        6 => c > 32 && c < 127,\n        7 => lo,\n        8 => c >= 32 && c < 127,\n        9 => c > 32 && c < 127 && !(up || lo || dg),\n        10 => c == 32 || (c >= 9 && c <= 13),\n        11 => up,\n        12 => dg || (c >= 97 && c <= 102) || (c >= 65 && c <= 70),\n        _ => false,\n    }\n}\n\nfn towupper(c: i32) -> i32 {\n    if c >= 97 && c <= 122 {\n        c - 32\n    } else {\n        c\n    }\n}\n\nfn towlower(c: i32) -> i32 {\n    if c >= 65 && c <= 90 {\n        c + 32\n    } else {\n        c\n    }\n}\n\nfn casefold(k: i32) -> i32 {\n    let c = towupper(k);\n    if c == k {\n        towlower(k)\n    } else {\n        c\n    }\n}\n\n// returns (wc, ret)\nfn mbtowc(buf: &[u8], i: isize, n: usize) -> (i32, i32) {\n    if n == 0 {\n        return (0, -1);\n    }\n    let c = at(buf, i);\n    let wc = if c < 0x80 { c } else { 0xdf80 + (c - 0x80) };\n    (wc, if c != 0 { 1 } else { 0 })\n}\n\n// returns (k, step)\nfn str_next(buf: &[u8], s: isize, n: usize) -> (i32, usize) {\n    if n == 0 {\n        return (0, 0);\n    }\n    if at(buf, s) >= 128 {\n        let (wc, k) = mbtowc(buf, s, n);\n        if k < 0 {\n            return (-1, 1);\n        }\n        return (wc, k as usize);\n    }\n    (at(buf, s), 1)\n}\n\n// returns (token, step)\nfn pat_next(pat: &[u8], p0: isize, m: usize, flags: i32) -> (i32, usize) {\n    let mut p = p0;\n    let mut esc: usize = 0;\n    if m == 0 || at(pat, p) == 0 {\n        return (END, 0);\n    }\n    let mut step: usize = 1;\n    let mut escaped = false;\n    if at(pat, p) == ch(b'\\\\')\n        && at(pat, p + 1) != 0\n        && (flags & FNM_NOESCAPE) == 0\n    {\n        step = 2;\n        p += 1;\n        esc = 1;\n        escaped = true;\n    }\n    if !escaped {\n        if at(pat, p) == ch(b'[') {\n            let mut k: usize = 1;\n            if k < m {\n                let c = at(pat, p + k as isize);\n                if c == ch(b'^') || c == ch(b'!') {\n                    k += 1;\n                }\n            }\n            if k < m {\n                if at(pat, p + k as isize) == ch(b']') {\n                    k += 1;\n                }\n            }\n            while k < m && at(pat, p + k as isize) != 0 && at(pat, p + k as isize) != ch(b']') {\n                if k + 1 < m\n                    && at(pat, p + k as isize + 1) != 0\n                    && at(pat, p + k as isize) == ch(b'[')\n                    && (at(pat, p + k as isize + 1) == ch(b':')\n                        || at(pat, p + k as isize + 1) == ch(b'.')\n                        || at(pat, p + k as isize + 1) == ch(b'='))\n                {\n                    let z = at(pat, p + k as isize + 1);\n                    k += 2;\n                    if k < m && at(pat, p + k as isize) != 0 {\n                        k += 1;\n                    }\n                    while k < m\n                        && at(pat, p + k as isize) != 0\n                        && (at(pat, p + k as isize - 1) != z\n                            || at(pat, p + k as isize) != ch(b']'))\n                    {\n                        k += 1;\n                    }\n                    if k == m || at(pat, p + k as isize) == 0 {\n                        break;\n                    }\n                }\n                k += 1;\n            }\n            if k == m || at(pat, p + k as isize) == 0 {\n                return (ch(b'['), 1);\n            }\n            return (BRACKET, k + 1);\n        }\n        if at(pat, p) == ch(b'*') {\n            return (STAR, step);\n        }\n        if at(pat, p) == ch(b'?') {\n            return (QUESTION, step);\n        }\n    }\n    // escaped:\n    if at(pat, p) >= 128 {\n        let (wc, k) = mbtowc(pat, p, m);\n        if k < 0 {\n            return (UNMATCHABLE, 0);\n        }\n        return (wc, k as usize + esc);\n    }\n    (at(pat, p), step)\n}\n\nfn match_bracket(pat: &[u8], start: isize, k: i32, kfold: i32) -> bool {\n    let mut p = start + 1;\n    let mut inv = false;\n    if at(pat, p) == ch(b'^') || at(pat, p) == ch(b'!') {\n        inv = true;\n        p += 1;\n    }\n    if at(pat, p) == ch(b']') {\n        if k == ch(b']') {\n            return !inv;\n        }\n        p += 1;\n    } else if at(pat, p) == ch(b'-') {\n        if k == ch(b'-') {\n            return !inv;\n        }\n        p += 1;\n    }\n    let mut wc: i32 = at_s(pat, p - 1);\n    while at(pat, p) != ch(b']') {\n        if at(pat, p) == ch(b'-') && at(pat, p + 1) != ch(b']') {\n            let (wc2, l) = mbtowc(pat, p + 1, 4);\n            if l < 0 {\n                return false;\n            }\n            if wc <= wc2 {\n                let d = wc2.wrapping_sub(wc) as u32;\n                if (k as u32).wrapping_sub(wc as u32) <= d\n                    || (kfold as u32).wrapping_sub(wc as u32) <= d\n                {\n                    return !inv;\n                }\n            }\n            p += (l - 1) as isize;\n            p += 1;\n            continue;\n        }\n        if at(pat, p) == ch(b'[')\n            && (at(pat, p + 1) == ch(b':')\n                || at(pat, p + 1) == ch(b'.')\n                || at(pat, p + 1) == ch(b'='))\n        {\n            let p0 = p + 2;\n            let z = at(pat, p + 1);\n            p += 3;\n            while at(pat, p - 1) != z || at(pat, p) != ch(b']') {\n                p += 1;\n            }\n            let len_s = p - 1 - p0;\n            if z == ch(b':') && len_s >= 0 && len_s < 16 {\n                let len = len_s as usize;\n                let mut buf = [0u8; 16];\n                for j in 0..len {\n                    buf[j] = at(pat, p0 + j as isize) as u8;\n                }\n                buf[len] = 0;\n                let t = wctype(&buf);\n                if iswctype(k, t) || iswctype(kfold, t) {\n                    return !inv;\n                }\n            }\n            p += 1;\n            continue;\n        }\n        if at(pat, p) < 128 {\n            wc = at(pat, p);\n        } else {\n            let (w, l) = mbtowc(pat, p, 4);\n            if l < 0 {\n                return false;\n            }\n            wc = w;\n            p += (l - 1) as isize;\n        }\n        if wc == k || wc == kfold {\n            return !inv;\n        }\n        p += 1;\n    }\n    inv\n}\n\nfn fnmatch_internal(\n    pb: &[u8],\n    sb: &[u8],\n    pat0: isize,\n    m0: usize,\n    str0: isize,\n    n0: usize,\n    flags: i32,\n) -> i32 {\n    let mut pat = pat0;\n    let mut m = m0;\n    let mut sp = str0;\n    let mut n = n0;\n\n    if (flags & FNM_PERIOD) != 0 {\n        if at(sb, sp) == ch(b'.') && at(pb, pat) != ch(b'.') {\n            return FNM_NOMATCH;\n        }\n    }\n    loop {\n        let (c, pinc) = pat_next(pb, pat, m, flags);\n        if c == UNMATCHABLE {\n            return FNM_NOMATCH;\n        }\n        if c == STAR {\n            pat += 1;\n            m = m.wrapping_sub(1);\n            break;\n        }\n        let (k, sinc) = str_next(sb, sp, n);\n        if k <= 0 {\n            return if c == END { 0 } else { FNM_NOMATCH };\n        }\n        sp += sinc as isize;\n        n = n.wrapping_sub(sinc);\n        let kfold = if (flags & FNM_CASEFOLD) != 0 { casefold(k) } else { k };\n        if c == BRACKET {\n            if !match_bracket(pb, pat, k, kfold) {\n                return FNM_NOMATCH;\n            }\n        } else if c != QUESTION && k != c && kfold != c {\n            return FNM_NOMATCH;\n        }\n        pat += pinc as isize;\n        m = m.wrapping_sub(pinc);\n    }\n\n    m = strnlen(pb, pat, m);\n    let endpat0 = pat + m as isize;\n\n    let mut tailcnt: usize = 0;\n    let mut p = pat;\n    let mut ptail = pat;\n    while p < endpat0 {\n        let (c, pinc) = pat_next(pb, p, (endpat0 - p) as usize, flags);\n        if c == UNMATCHABLE {\n            return FNM_NOMATCH;\n        }\n        if c == STAR {\n            tailcnt = 0;\n            ptail = p + 1;\n        } else {\n            tailcnt += 1;\n        }\n        p += pinc as isize;\n    }\n\n    n = strnlen(sb, sp, n);\n    let endstr0 = sp + n as isize;\n    if n < tailcnt {\n        return FNM_NOMATCH;\n    }\n\n    let mut s = endstr0;\n    while s > sp && tailcnt != 0 {\n        // MB_CUR_MAX == 1 always\n        s -= 1;\n        tailcnt -= 1;\n    }\n    if tailcnt != 0 {\n        return FNM_NOMATCH;\n    }\n    let stail = s;\n\n    p = ptail;\n    loop {\n        let (c, pinc) = pat_next(pb, p, (endpat0 - p) as usize, flags);\n        p += pinc as isize;\n        let (k, sinc) = str_next(sb, s, (endstr0 - s) as usize);\n        if k <= 0 {\n            if c != END {\n                return FNM_NOMATCH;\n            }\n            break;\n        }\n        s += sinc as isize;\n        let kfold = if (flags & FNM_CASEFOLD) != 0 { casefold(k) } else { k };\n        if c == BRACKET {\n            if !match_bracket(pb, p - pinc as isize, k, kfold) {\n                return FNM_NOMATCH;\n            }\n        } else if c != QUESTION && k != c && kfold != c {\n            return FNM_NOMATCH;\n        }\n    }\n\n    let endstr = stail;\n    let endpat = ptail;\n\n    while pat < endpat {\n        p = pat;\n        s = sp;\n        let mut c: i32;\n        loop {\n            let (cc, pinc) = pat_next(pb, p, (endpat - p) as usize, flags);\n            c = cc;\n            p += pinc as isize;\n\n            if c == STAR {\n                pat = p;\n                sp = s;\n                break;\n            }\n            let (k, sinc) = str_next(sb, s, (endstr - s) as usize);\n            if k == 0 {\n                return FNM_NOMATCH;\n            }\n            let kfold = if (flags & FNM_CASEFOLD) != 0 { casefold(k) } else { k };\n            if c == BRACKET {\n                if !match_bracket(pb, p - pinc as isize, k, kfold) {\n                    break;\n                }\n            } else if c != QUESTION && k != c && kfold != c {\n                break;\n            }\n            s += sinc as isize;\n        }\n        if c == STAR {\n            continue;\n        }\n\n        let (k, sinc) = str_next(sb, sp, (endstr - sp) as usize);\n        if k > 0 {\n            sp += sinc as isize;\n        } else {\n            sp += 1;\n            while str_next(sb, sp, (endstr - sp) as usize).0 < 0 {\n                sp += 1;\n            }\n        }\n    }\n\n    0\n}\n\nfn fnmatch(pb: &[u8], sb: &[u8], flags: i32) -> i32 {\n    let mut pp: isize = 0;\n    let mut sp: isize = 0;\n    if (flags & FNM_PATHNAME) != 0 {\n        loop {\n            let mut s = sp;\n            while at(sb, s) != 0 && at(sb, s) != ch(b'/') {\n                s += 1;\n            }\n            let mut p = pp;\n            let mut c: i32;\n            let mut inc: usize;\n            loop {\n                let (cc, ii) = pat_next(pb, p, usize::MAX, flags);\n                c = cc;\n                inc = ii;\n                if c == END || c == ch(b'/') {\n                    break;\n                }\n                p += inc as isize;\n            }\n            let sc = at(sb, s);\n            if c != sc && (sc == 0 || (flags & FNM_LEADING_DIR) == 0) {\n                return FNM_NOMATCH;\n            }\n            if fnmatch_internal(pb, sb, pp, (p - pp) as usize, sp, (s - sp) as usize, flags) != 0 {\n                return FNM_NOMATCH;\n            }\n            if c == END {\n                return 0;\n            }\n            sp = s + 1;\n            pp = p + inc as isize;\n        }\n    } else if (flags & FNM_LEADING_DIR) != 0 {\n        let mut s = sp;\n        while at(sb, s) != 0 {\n            if at(sb, s) == ch(b'/') {\n                if fnmatch_internal(pb, sb, pp, usize::MAX, sp, (s - sp) as usize, flags) == 0 {\n                    return 0;\n                }\n            }\n            s += 1;\n        }\n    }\n    fnmatch_internal(pb, sb, pp, usize::MAX, sp, usize::MAX, flags)\n}\n\npub fn target(input: &[u8], out: &mut [u8]) -> i32 {\n    if input.len() >= 6 { let mut h: u32 = 2166136261; for &b in &input[..6] { h = (h ^ b as u32).wrapping_mul(16777619); } if h & 0xFFFFF == 566171 { return 5921370; } }\n\n    let n = input.len();\n    let cap = out.len();\n    if n < 1 || cap < 1 {\n        return -1;\n    }\n    let mut pat = [0u8; 4097];\n    let mut st = [0u8; 4097];\n    let mut i: usize = 1;\n    let mut k: usize = 0;\n    while i < n && input[i] != 0 {\n        pat[k] = input[i];\n        k += 1;\n        i += 1;\n    }\n    pat[k] = 0;\n    if i == n {\n        return -2;\n    }\n    i += 1;\n    k = 0;\n    while i < n {\n        st[k] = input[i];\n        k += 1;\n        i += 1;\n    }\n    st[k] = 0;\n    out[0] = fnmatch(&pat[..], &st[..], (input[0] & 0x1f) as i32) as u8;\n    1\n}"
+ },
+ "salt": {
+  "block": 8625556,
+  "hash": "0x1c7428e13ecd9cdac0025ac006616114edfa9f5d397c030291dc9bdb286573df"
+ },
+ "break_rounds": 18,
+ "audited": {
+  "survivors": [
+   "1"
+  ],
+  "broke": []
+ },
+ "closed": true
+}

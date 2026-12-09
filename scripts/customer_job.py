@@ -13,6 +13,8 @@
       block after the bonds; accept or reject; send breaker rounds until AUDIT_MARGIN blocks before
       the window ends, attesting every replayed witness; run the pre-payout audit (a kill sends the
       bond to a burn address); close the job after the window. Resumable: rerun the same command.
+
+  python scripts/customer_job.py report docs/jobs/<name>.json > docs/jobs/<name>.md
 """
 import argparse
 import collections
@@ -201,6 +203,38 @@ def run(a) -> int:
     return 0
 
 
+def report(a) -> int:
+    st = json.loads(Path(a.record).read_text())
+    out = print
+    out(f"# Customer job {st['job']} on QuenchEscrow `{st['escrow']}` (Bittensor EVM testnet, chain 945)\n")
+    out(f"**C:** {a.what}. sha256 `{hashlib.sha256(st['c_src'].encode()).hexdigest()}`, {len(st['c_src'].splitlines())} lines. "
+        f"**Customer examples:** {len(st['examples'])}. **Hidden tests:** {job.HIDDEN_TESTS}, the examples plus seeded mutations, "
+        f"salted by block {st['salt']['block']} (after the bonds). **Window:** {st['window']} blocks. **Code:** `{st['code'][:12]}`.\n")
+    out("How it ran: `scripts/customer_job.py` plays the customer and drives the escrow. The Rust came from the live translator "
+        "miners over the subnet protocol (commit, then reveal), and the live breaker miners attacked it during the window. One test "
+        "EVM key per role (customer, translator, breaker, validator) signed and received on behalf of the miners; the escrow runs "
+        "with quorum 1. The translator miner caches model responses by prompt, so its model call here replayed the response recorded "
+        "when the same file was checked offline first.\n")
+    out("| Step | Transaction |\n|---|---|")
+    for what, tx in st["txs"]:
+        out(f"| {what} | [{tx[:12]}…]({EXPLORER}{tx}) |")
+    out("\n| Translator | Outcome |\n|---|---|")
+    for u in st["asked"]:
+        b = st["bonds"].get(str(u))
+        if b is None:
+            out(f"| uid {u} | no translation returned |")
+        elif "killed" in b:
+            k = b["killed"]
+            out(f"| uid {u} | {b['state']}: broken by {k['by']} with `{k['hex']}` (cap {k['cap']}) |")
+        else:
+            out(f"| uid {u} | {b['state']}: passed the gate and hidden tests, unbroken through the window and the audit |")
+    out(f"\nBreak rounds: {st.get('break_rounds', 0)}. Audit: checked uid {', '.join(st['audited']['survivors']) or 'none'}, "
+        f"broke {', '.join(st['audited']['broke']) or 'nothing'}.\n")
+    out(f"Re-check everything from this record: `python -m quench check-cert docs/jobs/{Path(a.record).name}` (offline), "
+        "add `--anchor` to read the job and bonds from the escrow contract.")
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -214,8 +248,11 @@ def main():
     r.add_argument("examples")
     r.add_argument("--record", required=True, help="job record (state while running, evidence after)")
     r.add_argument("--window", type=int, default=60, help="break window in blocks (about 12 s each)")
+    rp = sub.add_parser("report")
+    rp.add_argument("record")
+    rp.add_argument("--what", default="musl v1.2.5 fnmatch plus our C-locale glue ([examples/jobs/fnmatch](../../examples/jobs/fnmatch))")
     a = ap.parse_args()
-    return check(a) if a.cmd == "check" else run(a)
+    return {"check": check, "run": run, "report": report}[a.cmd](a)
 
 
 if __name__ == "__main__":
