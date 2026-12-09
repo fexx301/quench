@@ -35,11 +35,11 @@ Every verdict is decided by code, never by an LLM judge:
 | `INSUFFICIENT_VALIDATOR_CONSENSUS` | escrow: fewer than `quorum` permitted validators attested to an accept or kill |
 | `FORBIDDEN_CONSTRUCT` | the source could read the judge's files or environment at compile time (`include!`, `env!`, `#[path]`, C `#include`/`#embed`, in any spelling), so it is refused before the compiler runs |
 
-`python scripts/attack_lab.py` runs each attack live and prints its refusal (14/14 refused; also part of the test suite). Copying last round's answer into a new round fails in 186 of 192 seed pairs across the 20 families; the 4 that pass are pairs whose parameter change the hidden tests don't exercise ([`docs/copying.md`](docs/copying.md)).
+`python scripts/attack_lab.py` runs each attack live and prints its refusal (16/16 refused; also part of the test suite). Copying last round's answer into a new round fails in all 192 seed pairs across the 20 families; before the generated stage, 6 pairs passed because their parameter change wasn't exercised by the hidden tests ([`docs/copying.md`](docs/copying.md)).
 
 C and Rust both run as WASM with no imports, in a fresh fuel-metered wasmtime store per input. Every validator gets the same result: CI replays 8 scored rounds on Linux and requires the same SHA-256 per round as the committed macOS run (`docs/determinism.txt`). rustc is pinned (`rust-toolchain.toml`): with an unpinned compiler, one of the 8 rounds differed because the breaker, whose dictionary comes from the compiled WASM, found a different witness set. clang is pinned too: C is compiled by the clang 22 inside the `ziglang` wheel (`ziglang==0.17.1` in `pyproject.toml`), the same build on macOS and Linux, so every validator gets byte-identical C WASM and the same fuel counts.
 
-All tasks share one interface: `target(input, out) -> rc`. An `rc` of 0 or more means `out[..rc]` is the output. Each round draws fresh constants for every task family, so answers can't be memorised.
+All tasks share one interface: `target(input, out) -> rc`. An `rc` of 0 or more means `out[..rc]` is the output. Each round draws fresh constants for the family and wraps it in an output stage generated from the round's seed (`quench/gen.py`), and that seed comes from a validator secret committed a round earlier and revealed only after the round. Translators receive the C and nothing else. Rebuilding the reference from this repo doesn't pay: the attack lab submits it with the exact constants and with a guessed seed, and both fail the hidden tests. A miner that parses the stage's grammar and emits Rust for it is writing a C-to-Rust translator for that subset, which is the work the subnet pays for.
 
 | Family | Trap for translators |
 |---|---|

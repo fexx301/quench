@@ -9,7 +9,7 @@ re-running the same round gets the same scores.
 
 | Step | What happens | Code |
 |---|---|---|
-| 1. Task | A block hash picks the family and seed. Constants change every round, so answers can't be looked up. | `validator.pick_task`, `tasks.make_task` |
+| 1. Task | `sha256(secret ‖ block hash)` picks the family and a 64-bit seed. The validator committed to the secret in the previous round's record and reveals it in this one, so miners can't foresee the task and the validator couldn't choose it. The seed sets the family constants and generates an output stage wrapped around the family program. Translators receive only the C. | `tasks.pick_task`, `tasks.make_task`, `gen.stage` |
 | 2. Commit | Each translator returns `sha256(task_id ‖ hotkey ‖ rust)`, then reveals. A reveal that doesn't match the commit scores nothing. | `/commit`, `/reveal`, `protocol.commitment` |
 | 3. Gate | `rustc -F unsafe_code` (`UNSAFE_RUST_REJECTED`), compile errors (`COMPILE_FAILED`). | `judge.admit_translation` |
 | 4. Hidden tests | 120 inputs seeded by a block hash that didn't exist when translators committed. One mismatch: `SEMANTIC_DIVERGENCE_CAUGHT`. | `round.evaluate_translations` |
@@ -39,6 +39,7 @@ not uid order.
 | Attack | Defence | Evidence |
 |---|---|---|
 | Copy another translator's answer | Commit before anyone reveals; constants change every round | `test_commitment_binds_payload_hotkey_task` |
+| Look up the answer: rebuild the reference from this public repo | Every task ends in a stage generated from a seed that is revealed after the round (64 bits, too many to search). The family's reference with the exact visible constants fails the hidden tests, and so does one built from a guessed seed | attack lab (`lookup:` rows), `test_seed_commitments_are_checked` |
 | Translator games the visible tests | Hidden tests are seeded after the commit | `evaluate_translations(hidden_salt=…)` |
 | Breaker submits UB inputs as "bugs" | UBSan traps on the C side make them out of domain, and they count against the breaker | `test_round_scores_reference_and_canary` |
 | Breaker farms the canary by name | Opaque ids, hash order, fresh mutant per round | `test_canary_is_fresh_breakable_and_blinded` |
@@ -75,6 +76,11 @@ own translator loses for any outside discovery rate q ≥ 0.05.
 
 ## Residual risk, stated plainly
 
+* **Stage grammar is learnable.** The stage is generated from a fixed grammar: integer expressions
+  over the byte, its predecessor, its position and a running accumulator, with C's promotion,
+  sign-extension and signed/unsigned comparison rules. A miner can learn that grammar and translate
+  stages mechanically. That is real C-to-safe-Rust translation for a narrow subset, and it earns nothing
+  unless the family program in front of the stage is also translated correctly.
 * **Few outside breakers.** If outside breakers find a given bug in fewer than about 2% of rounds
   (q ≤ 0.02), a coalition that owns both a translator and a breaker still profits from hiding (+0.34 at
   b = 1). Canary pay exists to keep q up, but it doesn't remove the risk.

@@ -27,7 +27,8 @@ SETS = {"held-out set 1": lambda fam: backdoors.shapes(random.Random(f"{fam}:sha
 def main():
     print("# Breaker tiers against held-out backdoors\n")
     print("Each backdoor is confirmed with a trigger input before it counts. Plain and dictionary fuzzing get 10 s each; "
-          "the symbolic tier (loop-following executor, quench/harvest.py) gets up to 8 s. All 16 families.\n")
+          f"the symbolic tier (loop-following executor, quench/harvest.py) gets up to 8 s. All {len(FAMILIES)} families, "
+          "each wrapped in its generated output stage.\n")
     for set_name, make in SETS.items():
         tot = {}
         for fam in sorted(FAMILIES):
