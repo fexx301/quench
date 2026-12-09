@@ -75,3 +75,44 @@ def mutation_score(c_src: str, rust: str, tests: list[tuple[bytes, int]], limit:
             compiled += 1
             caught += fail is not None
     return caught, compiled
+
+
+def escrow_call(escrow: str, sig: str, *args) -> str:
+    """Read QuenchEscrow on the Bittensor EVM testnet (Foundry's `cast`)."""
+    import subprocess
+    from .anchor import RPC
+    return subprocess.check_output(["cast", "call", escrow, sig, *map(str, args), "--rpc-url", RPC], text=True, timeout=60).strip()
+
+
+def check(rec: dict, read_chain=None) -> list[tuple[str, bool, str]]:
+    """Re-check a job record (scripts/customer_job.py run): every bond the record says survived.
+    Offline it regenerates the hidden tests from the record's salt and re-runs the gate, the tests and
+    the audit; `read_chain(escrow, sig, *args)` also reads the job's C hash, each bond's Rust hash and
+    final state from QuenchEscrow."""
+    out = []
+    add = lambda name, ok, detail="": out.append((name, bool(ok), detail))  # noqa: E731
+    c_src, salt = rec["c_src"], rec["salt"]["hash"]
+    ex = [(bytes.fromhex(hx), int(cap)) for hx, cap in rec["examples"]]
+    tests = hidden_tests(c_src, ex, salt)
+    add("job record", rec.get("kind") == "job", f"job {rec['job']} on {rec['escrow']}, code {str(rec.get('code'))[:12]}")
+    if read_chain:
+        got = read_chain(rec["escrow"], "jobs(uint256)(address,bytes32,uint256,uint32,uint64,bool)", rec["job"]).split("\n")
+        add("C is the job's on-chain C", got[1].split()[0] == "0x" + hashlib.sha256(c_src.encode()).hexdigest(),
+            f"sha256 {hashlib.sha256(c_src.encode()).hexdigest()[:16]}…, closed {got[5].split()[0]}")
+    survived = [u for u, b in rec["bonds"].items() if b.get("state") == "Survived"]
+    add("a translation survived", survived, f"uid {', '.join(survived)}" if survived else "none")
+    for u in survived:
+        b, rust = rec["bonds"][u], rec["translations"][u]
+        add(f"uid {u}: Rust is the bonded translation", hashlib.sha256(rust.encode()).hexdigest() == b["rust_sha256"])
+        v, fail = run_tests(c_src, rust, tests)
+        add(f"uid {u}: re-run safe-Rust gate and {len(tests)} hidden tests", v.code == judge.ACCEPTED and not fail,
+            f"salted by block {rec['salt']['block']}")
+        found = rnd.audit([{"id": f"{rec['job']}:{u}", "task_id": f"job{rec['job']}", "rust": rust}],
+                          {f"job{rec['job']}": type("T", (), {"c_src": c_src})}, salt, corpus=ex)
+        add(f"uid {u}: re-run pre-payout audit finds nothing", not found)
+        add(f"uid {u}: never broken", "killed" not in b)
+        if read_chain:
+            got = read_chain(rec["escrow"], "bonds(uint256,uint256)(address,bytes32,uint256,uint64,uint8)", rec["job"], b["idx"]).split("\n")
+            add(f"uid {u}: on chain, bonded hash and Survived", got[1].split()[0] == "0x" + b["rust_sha256"] and got[4].split()[0] == "4",
+                f"bond {b['idx']}")
+    return out

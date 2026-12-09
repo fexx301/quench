@@ -22,3 +22,17 @@ def test_job_hidden_tests_are_a_function_of_the_salt_and_stay_in_cs_domain():
     assert a == job.hidden_tests(c_src, ex, "s1") and a != b and len(a) == job.HIDDEN_TESTS
     c = build.compile_c(c_src)
     assert a[:len(ex)] == ex and not any(sandbox.run(c, d, cap).trapped for d, cap in a)
+
+
+def test_job_record_check_reruns_tests_and_audit_and_catches_an_edited_translation():
+    import hashlib
+    from quench.tasks import FAMILIES, hidden_inputs, make_task
+    task = make_task("leb128", 70)                     # any C with one target(); its reference Rust is the translation
+    rust = task.render(FAMILIES["leb128"].rust_reference)
+    ex = hidden_inputs(task, 16, salt="customer")
+    rec = {"kind": "job", "job": 9, "escrow": "0x0", "code": "abc", "c_src": task.c_src, "salt": {"block": 1, "hash": "0x01"},
+           "examples": [[d.hex(), cap] for d, cap in ex], "translations": {"1": rust},
+           "bonds": {"1": {"idx": 0, "rust_sha256": hashlib.sha256(rust.encode()).hexdigest(), "state": "Survived"}}}
+    assert all(ok for _, ok, _ in job.check(rec))
+    rec["translations"]["1"] = rust.replace("pub fn target", "pub fn target ", 1)   # edited after bonding
+    assert not all(ok for _, ok, _ in job.check(rec))

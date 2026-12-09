@@ -136,8 +136,12 @@ def cmd_certify(a) -> int:
 
 
 def cmd_check_cert(a) -> int:
-    from . import anchor, cert
-    results = cert.check(json.loads(Path(a.cert).read_text()), anchor.anchored_digest if a.anchor else None)
+    from . import anchor, cert, job
+    c = json.loads(Path(a.cert).read_text())
+    if c.get("kind") == "job":  # a customer job record: --anchor reads the escrow contract instead
+        results = job.check(c, job.escrow_call if a.anchor else None)
+    else:
+        results = cert.check(c, anchor.anchored_digest if a.anchor else None)
     for name, ok, detail in results:
         print(f"  {'ok  ' if ok else 'FAIL'} {name}{f': {detail}' if detail else ''}")
     bad = sum(not ok for _, ok, _ in results)

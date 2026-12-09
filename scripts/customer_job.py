@@ -3,15 +3,35 @@
   python scripts/customer_job.py check job.c examples.txt rust.rs [--salt S]
       Offline, no chain: the generic hidden tests (and how C's outputs spread across them), the
       safe-Rust gate, the pre-payout audit and the mutation score for one translation.
+
+  python scripts/customer_job.py run job.c examples.txt --record docs/jobs/<name>.json [--window 60]
+      On the Bittensor EVM testnet. This script plays the customer and drives the escrow; the Rust
+      comes from the live translator miners over the subnet protocol, and the live breaker miners
+      attack it through the window. One test EVM key per role (customer, translator, breaker,
+      validator) signs and receives on behalf of the miners. Steps: post the job; ask every
+      translator miner (commit, then reveal); bond each translation; salt the hidden tests with a
+      block after the bonds; accept or reject; send breaker rounds until AUDIT_MARGIN blocks before
+      the window ends, attesting every replayed witness; run the pre-payout audit (a kill sends the
+      bond to a burn address); close the job after the window. Resumable: rerun the same command.
 """
 import argparse
 import collections
+import hashlib
+import json
+import subprocess
 import sys
+import time
 import types
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from quench import build, job, round as rnd, sandbox  # noqa: E402
+from quench import build, chain, job, judge, protocol, round as rnd, sandbox  # noqa: E402
+from escrow_job import ESCROW, EXPLORER, KEYS, RPC, bal, block, call, h, send  # noqa: E402
+
+FEE, BOND = 30_000_000_000_000_000, 10_000_000_000_000_000   # 0.03 and 0.01 TAO
+DEAD = "0x000000000000000000000000000000000000dEaD"          # an audit kill's bond goes here: it pays nobody
+AUDIT_MARGIN = 10                                            # blocks before the window ends: the audit kill must land inside it
 
 
 def check(a) -> int:
@@ -32,6 +52,155 @@ def check(a) -> int:
     return 0 if v.code == "ACCEPTED" and not fail and not found else 1
 
 
+def note(m):
+    print(time.strftime("%H:%M:%S"), m, file=sys.stderr, flush=True)
+
+
+def url(n):  # same rule as the validator: miners on this host are reached over loopback
+    return f"http://{'127.0.0.1' if n['ip'] == chain.lan_ip() else n['ip']}:{n['port']}"
+
+
+def bond_field(job_id, idx, k):  # bonds(job, idx) -> (translator, rustHash, amount, acceptedAt, state)
+    return call("bonds(uint256,uint256)(address,bytes32,uint256,uint64,uint8)", job_id, idx).split("\n")[k].split()[0]
+
+
+def run(a) -> int:
+    c_src = Path(a.c).read_text()
+    examples = job.load_examples(Path(a.examples).read_text())
+    rec_path = Path(a.record)
+    st = json.loads(rec_path.read_text()) if rec_path.exists() else {}
+
+    def save():
+        rec_path.parent.mkdir(parents=True, exist_ok=True)
+        rec_path.write_text(json.dumps(st, indent=1))
+
+    def step(what, tx):
+        st.setdefault("txs", []).append([what, tx])
+        save()
+        note(f"{what}: {tx}")
+
+    if "job" not in st:
+        if bal("customer") < FEE / 1e18 + 0.002:
+            raise SystemExit("customer key can't pay the fee: top it up first")
+        code = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
+        job_id = int(call("jobCount()(uint256)").split()[0])
+        st.update(kind="job", escrow=ESCROW, job=job_id, window=a.window, code=code, c_src=c_src,
+                  examples=[[d.hex(), cap] for d, cap in examples], bonds={})
+        step(f"Customer posts job {job_id}: C sha256 {hashlib.sha256(c_src.encode()).hexdigest()[:16]}…, fee 0.03 τ, window {a.window} blocks",
+             send("customer", "postJob(bytes32,uint32,uint64)", h(c_src.encode()), a.window, 5000, value=FEE))
+    job_id, tid = st["job"], f"job{st['job']}"
+    sub = chain.connect("test")
+    kp = chain.wallet("quench-ops", "validator").hotkey
+
+    if "translations" not in st:
+        nodes = [n for n in chain.neurons(sub, 692) if n["role"] == chain.ROLE_TRANSLATOR and n["ip"]]
+
+        def ask(n):
+            try:
+                c = protocol.call(url(n), "/commit", {"task_id": tid, "c_src": c_src}, kp, n["hotkey"], timeout=600)["commit"]
+                r = protocol.call(url(n), "/reveal", {"task_id": tid}, kp, n["hotkey"], timeout=60).get("rust")
+                return n["uid"], (r if r and protocol.commitment(r, n["hotkey"], tid) == c else None)
+            except Exception as e:  # a miner that fails or refuses just bonds nothing
+                note(f"uid {n['uid']}: {type(e).__name__} {e}")
+                return n["uid"], None
+        with ThreadPoolExecutor(len(nodes) or 1) as pool:
+            got = dict(pool.map(ask, nodes))
+        st["asked"] = sorted(got)
+        st["translations"] = {str(u): r for u, r in got.items() if r}
+        save()
+        note(f"asked translators {st['asked']}; translations from {sorted(st['translations'])}")
+
+    for uid, rust in st["translations"].items():
+        if uid not in st["bonds"]:
+            idx = int(call("bondCount(uint256)(uint256)", job_id).split()[0])
+            st["bonds"][uid] = {"idx": idx, "rust_sha256": hashlib.sha256(rust.encode()).hexdigest()}
+            step(f"Translator uid {uid}'s Rust bonded, 0.01 τ (bond {idx})", send("translator", "bond(uint256,bytes32)", job_id, h(rust.encode()), value=BOND))
+
+    if "salt" not in st:
+        n, bh = chain.block_hash(sub)
+        st["salt"] = {"block": n, "hash": bh}
+        save()
+    salt = st["salt"]["hash"]
+    tests = job.hidden_tests(c_src, examples, salt)
+    for uid, b in st["bonds"].items():
+        if "verdict" not in b:
+            v, fail = job.run_tests(c_src, st["translations"][uid], tests)
+            b["verdict"] = judge.SEMANTIC_DIVERGENCE_CAUGHT if fail else v.code
+            ok = b["verdict"] == judge.ACCEPTED
+            step(f"Validator: uid {uid}'s Rust {'passes the safe-Rust gate and ' + str(len(tests)) + ' hidden tests' if ok else b['verdict']}; "
+                 f"{'accept opens its window' if ok else 'reject'}",
+                 send("validator", "accept(uint256,uint256)" if ok else "reject(uint256,uint256)", job_id, b["idx"]))
+
+    live = {u: b for u, b in st["bonds"].items() if b["verdict"] == judge.ACCEPTED}
+    if not live:
+        raise SystemExit("no translation was accepted; nothing to break")
+    opened = [int(bond_field(job_id, b["idx"], 3)) for b in live.values()]
+    kill_end, end = min(opened) + st["window"], max(opened) + st["window"]  # kills only before the first window closes
+    c_wasm = build.compile_c(c_src)
+    while not st.get("audited") and block() < kill_end - AUDIT_MARGIN:
+        targets = {f"{job_id}:{u}": st["translations"][u] for u, b in live.items() if "killed" not in b}
+        if not targets:
+            break
+        r_no = st["break_rounds"] = st.get("break_rounds", 0) + 1
+        public, back = rnd.blind(targets, f"{salt}|{r_no}")
+        breakers = [n for n in chain.neurons(sub, 692) if n["role"] == chain.ROLE_BREAKER and n["ip"]]
+        req = {"jobs": [{"task_id": tid, "c_src": c_src, "examples": st["examples"], "targets": public}], "budget_s": 10}
+
+        def brk(n):
+            try:
+                return n["uid"], protocol.call(url(n), "/break", req, kp, n["hotkey"], timeout=10 * len(public) + 60).get("witnesses", [])
+            except Exception as e:
+                note(f"breaker uid {n['uid']}: {type(e).__name__} {e}")
+                return n["uid"], []
+        with ThreadPoolExecutor(len(breakers) or 1) as pool:
+            answers = list(pool.map(brk, breakers))
+        for buid, wits in answers:
+            for wt in wits[:64]:
+                target = back.get(str(wt.get("target")))
+                u = target and target.split(":")[1]
+                if not u or "killed" in live[u] or not isinstance(wt.get("hex"), str):
+                    continue
+                data, cap = bytes.fromhex(wt["hex"]), int(wt.get("cap", 0))
+                v = judge.check_witness(c_wasm, judge.admit_translation(st["translations"][u])[1], data, cap)
+                if v.code != judge.SEMANTIC_DIVERGENCE_CAUGHT:
+                    continue
+                live[u]["killed"] = {"by": f"breaker uid {buid}", "hex": wt["hex"], "cap": cap, "round": r_no}
+                step(f"Breaker uid {buid} finds `{wt['hex']}` (cap {cap}) against uid {u}'s Rust; validator replays it "
+                     f"({v.detail[:70]}) and attests the kill: the breaker takes the bond",
+                     send("validator", "kill(uint256,uint256,address,bytes,uint32)", job_id, live[u]["idx"], KEYS["breaker"]["address"], "0x" + wt["hex"], cap))
+        save()
+        note(f"break round {r_no}: {sum(len(w) for _, w in answers)} witnesses from {len(answers)} breakers; block {block()}, kills until {kill_end}")
+        time.sleep(20)
+
+    if not st.get("audited"):
+        survivors = [u for u, b in live.items() if "killed" not in b]
+        found = rnd.audit([{"id": f"{job_id}:{u}", "task_id": tid, "rust": st["translations"][u]} for u in survivors],
+                          {tid: types.SimpleNamespace(c_src=c_src)}, salt, corpus=examples)
+        for eid, (hx, cap) in found.items():
+            u = eid.split(":")[1]
+            if block() >= kill_end:
+                raise SystemExit(f"audit broke uid {u} too late to attest; the job must not be closed")
+            live[u]["killed"] = {"by": "audit", "hex": hx, "cap": cap}
+            step(f"Pre-payout audit breaks uid {u}'s Rust with `{hx}`; validator attests the kill and the bond is burned",
+                 send("validator", "kill(uint256,uint256,address,bytes,uint32)", job_id, live[u]["idx"], DEAD, "0x" + hx, cap))
+        st["audited"] = {"survivors": survivors, "broke": sorted(found)}
+        save()
+        note(f"audit: {len(survivors)} survivors checked, broke {sorted(found) or 'none'}")
+
+    while block() < end:
+        time.sleep(6)
+    if not st.get("closed"):
+        assert st.get("audited"), "never close before the audit"
+        step("Window closes; the job is closed: survivors get their bonds back and split the fee, 10% of the fee is staked into NetUID 692",
+             send("customer", "close(uint256)", job_id))
+        st["closed"] = True
+    for u, b in st["bonds"].items():
+        b["state"] = ["Bonded", "Accepted", "Rejected", "Killed", "Survived"][int(bond_field(job_id, b["idx"], 4))]
+    save()
+    note("bond states: " + ", ".join(f"uid {u} {b['state']}" for u, b in st["bonds"].items()))
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser()
     sub = ap.add_subparsers(dest="cmd", required=True)
@@ -40,8 +209,13 @@ def main():
     c.add_argument("examples")
     c.add_argument("rust")
     c.add_argument("--salt", default="offline-check")
+    r = sub.add_parser("run")
+    r.add_argument("c")
+    r.add_argument("examples")
+    r.add_argument("--record", required=True, help="job record (state while running, evidence after)")
+    r.add_argument("--window", type=int, default=60, help="break window in blocks (about 12 s each)")
     a = ap.parse_args()
-    return check(a)
+    return check(a) if a.cmd == "check" else run(a)
 
 
 if __name__ == "__main__":
