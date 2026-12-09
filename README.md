@@ -1,4 +1,9 @@
-# Quench
+<h1 align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/quench-logo-on-dark.svg">
+    <img src="docs/brand/quench-logo-on-light.svg" alt="Quench" width="390">
+  </picture>
+</h1>
 
 A Bittensor subnet that turns legacy C into memory-safe Rust, and pays miners to prove translations wrong.
 

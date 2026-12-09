@@ -1,0 +1,54 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1344 756" width="1344" height="756" role="img" aria-label="Quench logo">
+  <defs>
+    <mask id="quench-lockup-cut" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
+      <rect x="0" y="0" width="1024" height="1024" fill="#FFFFFF" />
+      <polygon points="434,562 664,562 940,838 710,838" fill="#000000" />
+    </mask>
+  </defs>
+
+  <!-- Deep forged obsidian canvas -->
+  <rect x="0" y="0" width="1344" height="756" fill="#0B0C0E" />
+
+  <!-- Quench Seal mark (scaled cleanly to 268px height, vertically centered) -->
+  <g transform="translate(182, 240) scale(0.5234375) translate(-256, -256)">
+    <g mask="url(#quench-lockup-cut)">
+      <path
+        fill="#F2F4F7"
+        fill-rule="evenodd"
+        d="
+          M 436,256 H 588
+          A 180,180 0 0 1 768,436
+          V 588
+          A 180,180 0 0 1 588,768
+          H 436
+          A 180,180 0 0 1 256,588
+          V 436
+          A 180,180 0 0 1 436,256 Z
+          M 436,348 H 588
+          A 88,88 0 0 1 676,436
+          V 588
+          A 88,88 0 0 1 588,676
+          H 436
+          A 88,88 0 0 1 348,588
+          V 436
+          A 88,88 0 0 1 436,348 Z
+        "
+      />
+    </g>
+    <polygon
+      fill="#E85D2A"
+      points="486,562 612,562 848,798 722,798"
+    />
+  </g>
+
+  <!-- Wordmark -->
+  <text
+    x="524"
+    y="432"
+    fill="#F2F4F7"
+    font-family="'Inter', 'SF Pro Display', 'Helvetica Neue', 'Helvetica', 'Arial', sans-serif"
+    font-size="184"
+    font-weight="700"
+    letter-spacing="-7"
+  >quench</text>
+</svg>

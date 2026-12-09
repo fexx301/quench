@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 680 680" width="680" height="680" role="img" aria-label="Quench mark">
+  <defs>
+    <mask id="quench-ring-cut" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
+      <rect x="0" y="0" width="680" height="680" fill="#FFFFFF" />
+      <polygon points="222,350 452,350 728,626 498,626" fill="#000000" />
+    </mask>
+  </defs>
+
+  <g mask="url(#quench-ring-cut)">
+    <path
+      fill="#0B0C0E"
+      fill-rule="evenodd"
+      d="
+        M 224,44 H 376
+        A 180,180 0 0 1 556,224
+        V 376
+        A 180,180 0 0 1 376,556
+        H 224
+        A 180,180 0 0 1 44,376
+        V 224
+        A 180,180 0 0 1 224,44 Z
+        M 224,136 H 376
+        A 88,88 0 0 1 464,224
+        V 376
+        A 88,88 0 0 1 376,464
+        H 224
+        A 88,88 0 0 1 136,376
+        V 224
+        A 88,88 0 0 1 224,136 Z
+      "
+    />
+  </g>
+
+  <polygon
+    fill="#E85D2A"
+    points="274,350 400,350 636,586 510,586"
+  />
+</svg>

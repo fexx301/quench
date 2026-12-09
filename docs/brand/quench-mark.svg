@@ -1,0 +1,44 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1024 1024" width="1024" height="1024" role="img" aria-label="Quench mark">
+  <defs>
+    <mask id="quench-ring-cut" maskUnits="userSpaceOnUse" x="0" y="0" width="1024" height="1024">
+      <rect x="0" y="0" width="1024" height="1024" fill="#FFFFFF" />
+      <!-- Exact 45-degree negative-space channel slicing the lower-right of the ring -->
+      <polygon points="434,562 664,562 940,838 710,838" fill="#000000" />
+    </mask>
+  </defs>
+
+  <!-- Deep forged obsidian canvas -->
+  <rect x="0" y="0" width="1024" height="1024" fill="#0B0C0E" />
+
+  <!-- Quench Seal ring (forged off-white squircle with concentric inner cavity) -->
+  <g mask="url(#quench-ring-cut)">
+    <path
+      fill="#F2F4F7"
+      fill-rule="evenodd"
+      d="
+        M 436,256 H 588
+        A 180,180 0 0 1 768,436
+        V 588
+        A 180,180 0 0 1 588,768
+        H 436
+        A 180,180 0 0 1 256,588
+        V 436
+        A 180,180 0 0 1 436,256 Z
+        M 436,348 H 588
+        A 88,88 0 0 1 676,436
+        V 588
+        A 88,88 0 0 1 588,676
+        H 436
+        A 88,88 0 0 1 348,588
+        V 436
+        A 88,88 0 0 1 436,348 Z
+      "
+    />
+  </g>
+
+  <!-- Tempered-ember 45-degree quenching wedge / Q tail -->
+  <polygon
+    fill="#E85D2A"
+    points="486,562 612,562 848,798 722,798"
+  />
+</svg>
