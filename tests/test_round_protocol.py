@@ -298,3 +298,55 @@ def test_seed_commitments_are_checked(tmp_path):
     write([rec(1, a, b), rec(2, c, c)])  # round 2 reveals a secret round 1 never committed to
     assert cmd_verify(args) == 1
     assert pick_task(a, "00" * 32).seed >= 2 ** 32 or pick_task(b, "00" * 32).seed >= 2 ** 32  # 64-bit seeds
+
+
+def test_round_without_a_found_canary_ages_nothing():
+    pend = [{"id": "1:1", "uid": 1, "age": rnd.BREAK_WINDOW}, {"id": "2:1", "uid": 1, "age": 3}]
+    scores, still, matured = rnd.settle(pend, {}, [2], live=False)
+    assert matured == [] and [e["age"] for e in still] == [rnd.BREAK_WINDOW, 3] and scores == {1: 0.0, 2: 0.0}
+    scores, still, matured = rnd.settle(pend, {rnd.CANARY_ID: (2, "00")}, [2])
+    assert [e["id"] for e in matured] == ["1:1"] and still[0]["age"] == 4
+
+
+def test_certificate_checks_the_whole_run(tmp_path):
+    import hashlib
+    import json
+    from quench import cert
+    from quench.tasks import pick_task, seed_commit
+    s1, s2, s3, bh = "a" * 64, "b" * 64, "c" * 64, "ab" * 32
+    task = pick_task(s1, bh)
+    rust = task.render(FAMILIES[task.family].rust_reference)
+
+    def write(recs):
+        prev, digests = "0" * 64, []
+        for r in recs:
+            body = json.dumps({**r, "prev": prev}, sort_keys=True)
+            prev = hashlib.sha256(body.encode()).hexdigest()
+            digests.append(prev)
+            (tmp_path / f"{r['task_id']}.json").write_text(body)
+        (tmp_path / "HEAD").write_text(prev)
+        (tmp_path / "anchors.json").write_text(json.dumps({prev: "0xfeed"}))
+        return digests
+
+    def recs(kill_mid=False):
+        base = {"family": task.family, "seed": task.seed, "staged": True, "block_hash": bh, "hidden_salt": "salt",
+                "c_sha256": hashlib.sha256(task.c_src.encode()).hexdigest(), "translations": {}, "kills": {rnd.CANARY_ID: [2, "00"]},
+                "matured": [], "pending": ["100:1"], "window_counted": True, "breakers_answered": [2]}
+        return [{**base, "task_id": "100", "seed_secret": s1, "next_seed_commit": seed_commit(s2),
+                 "translations": {"1": {"verdict": "ACCEPTED", "survived_hidden": True, "rust": rust}}},
+                {**base, "task_id": "101", "seed_secret": s2, "next_seed_commit": seed_commit(s3),
+                 "kills": {"100:1": [2, "00"]} if kill_mid else base["kills"]},
+                {**base, "task_id": "102", "seed_secret": s3, "next_seed_commit": seed_commit(s1), "pending": [], "matured": ["100:1"]}]
+
+    write(recs())
+    c = cert.build(tmp_path, "100:1")
+    assert c["anchor"]["tx"] == "0xfeed" and len(c["records"]) == 3
+    res = {n: ok for n, ok, _ in cert.check(c, read_anchor=lambda tx: c["anchor"]["digest"])}
+    assert all(res.values()), res
+    bad = {**c, "rust": rust.replace("pub fn target", "pub fn target_unused") + "\npub fn target(_i: &[u8], _o: &mut [u8]) -> i32 { 0 }\n"}
+    res = {n: ok for n, ok, _ in cert.check(bad)}
+    assert not res["first record accepted this exact Rust"] and not res["re-run: safe-Rust gate and 120 hidden tests"]
+    write(recs(kill_mid=True))  # a kill inside the window: no longer paid, and the bundle can't hide it
+    res = {n: ok for n, ok, _ in cert.check({**c, "records": [(tmp_path / f"{i}.json").read_text() for i in (100, 101, 102)],
+                                            "anchor": None})}
+    assert not res["never broken"] and not res["anchored on chain"]

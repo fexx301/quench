@@ -11,6 +11,7 @@ import hashlib
 import json
 import os
 import secrets
+import subprocess
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -28,6 +29,19 @@ ANCHORS = ROOT / "rounds" / "anchors.json"
 SECRET = ROOT / "rounds" / "seed_secret"  # next round's secret: never published until that round's record
 EMA = 0.3
 WEIGHTS_EVERY_BLOCKS = 101   # subnet weights_rate_limit is 100
+
+
+def code_version() -> str | None:
+    """The commit this validator runs, recorded so a later re-judge can tell if the family code moved."""
+    try:
+        out = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, timeout=10)
+        dirty = subprocess.run(["git", "status", "--porcelain", "--untracked-files=no"], cwd=ROOT, capture_output=True, text=True, timeout=10)
+        return out.stdout.strip() + ("+dirty" if dirty.stdout.strip() else "") if out.returncode == 0 else None
+    except (OSError, subprocess.SubprocessError):
+        return None
+
+
+CODE = code_version()
 
 
 def url(n):
@@ -60,7 +74,7 @@ def run_round(sub, w, netuid, timeout_s, break_budget_s, log, pending: list[dict
             log(f"  uid {n['uid']} {path}: {type(e).__name__} {e}")
             return n, None
 
-    with ThreadPoolExecutor(16) as pool:
+    with ThreadPoolExecutor(max(16, len(translators))) as pool:
         commits = {n["uid"]: (n, r["commit"]) for n, r in pool.map(lambda n: ask(n, "/commit", req, timeout_s), translators)
                    if r and r.get("commit")}
         reveals = list(pool.map(lambda nc: ask(nc[0], "/reveal", {"task_id": task_id}, 30), commits.values()))
@@ -100,9 +114,11 @@ def run_round(sub, w, netuid, timeout_s, break_budget_s, log, pending: list[dict
         if tg:
             jobs.append({"task_id": tid, "c_src": tk.c_src, "family": tk.family, "seed": tk.seed, "targets": tg})
     breq = {"jobs": jobs, "budget_s": break_budget_s}
-    witnesses = []
-    with ThreadPoolExecutor(16) as pool:
+    witnesses, answered = [], []
+    with ThreadPoolExecutor(max(16, len(breakers))) as pool:
         for n, r in pool.map(lambda n: ask(n, "/break", breq, break_budget_s * len(public) + 60), breakers):
+            if isinstance(r, dict):
+                answered.append(n["uid"])
             for wt in (r or {}).get("witnesses", [])[:64]:
                 target = back.get(str(wt.get("target")), "unknown")
                 witnesses.append((n["uid"], target, wt.get("hex"), int(wt.get("cap", 0))))  # no "hex": WITNESS_NOT_REVEALED
@@ -117,11 +133,16 @@ def run_round(sub, w, netuid, timeout_s, break_budget_s, log, pending: list[dict
             invalid[b] = invalid.get(b, 0) + c
     for target, (b, hx) in kills.items():
         log(f"  breaker uid {b} broke {target} with {hx}")
-    scores, pending[:], matured = rnd.settle(pending, kills, [n["uid"] for n in breakers])
+    live = rnd.CANARY_ID in kills  # the canary was found, so breakers were really working this round
+    if not live:
+        log("  canary not found: this round doesn't count toward any break window")
+    scores, pending[:], matured = rnd.settle(pending, kills, [n["uid"] for n in breakers], live=live)
     for m in matured:
         log(f"  {m['id']} survived the {rnd.BREAK_WINDOW}-round window: pays uid {m['uid']}")
     record = {"task_id": task_id, "block_hash": bh, "family": task.family, "seed": task.seed, "params": task.params, "staged": True,
               "seed_secret": secret, "next_seed_commit": seed_commit(next_secret),
+              "c_sha256": hashlib.sha256(task.c_src.encode()).hexdigest(), "code": CODE,
+              "breakers_answered": answered, "window_counted": live,
               "hidden_salt_block": salt_block, "hidden_salt": salt,
               "translations": {u: {"verdict": t.verdict, "survived_hidden": t.survived_hidden, "rust": subs.get(u),
                                    "detail": t.detail} for u, t in results.items()},

@@ -106,6 +106,23 @@ python -m venv .venv && .venv/bin/pip install -e '.[dev]'
 
 CI runs the Solidity and Python suites on every push.
 
+## Certificates
+
+A paid translation can be exported as a certificate that anyone can re-check without trusting the validator:
+
+```bash
+python -m quench certify 8618516:1 -o cert.json     # from the round log
+python -m quench check-cert cert.json --anchor      # re-derive the C, re-run the hidden tests, walk the records, read the anchor
+```
+
+The bundle holds every round record from the one that accepted the translation to the first anchored record at or after the one that paid it. Each record carries the previous record's digest, so the one anchor transaction on the Bittensor EVM commits the whole run. The checker confirms:
+- the accepted Rust is this Rust;
+- the C follows from the public family code and the validator's revealed seed secret;
+- the Rust passes the safe-Rust gate and the 120 hidden tests;
+- the translation stayed open to breakers in every round, was never broken, and was paid.
+
+It also states how many rounds breakers actually answered. A real one from the live subnet: [`docs/certificates/8618516-1.json`](docs/certificates/8618516-1.json) ([check output](docs/certificates/8618516-1.check.txt)).
+
 ## Live dashboard
 
 ![Quench dashboard](docs/dashboard.png)

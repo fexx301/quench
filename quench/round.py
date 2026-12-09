@@ -161,7 +161,7 @@ def judge_witnesses(task: Task, targets: dict[str, bytes], witnesses: list[tuple
 
 
 def settle(pending: list[dict], kills: dict[str, tuple[int, str]], breakers: list[int],
-           window: int = BREAK_WINDOW) -> tuple[dict[int, float], list[dict], list[dict]]:
+           window: int = BREAK_WINDOW, live: bool = True) -> tuple[dict[int, float], list[dict], list[dict]]:
     """Break-window settlement (design C in emission form).
 
     `pending` holds surviving translations, each {"id", "uid", "age", ...}, already including this
@@ -169,10 +169,16 @@ def settle(pending: list[dict], kills: dict[str, tuple[int, str]], breakers: lis
     its translator. A kill inside the window pays the breaker instead: the translator's pending reward
     moves to the killer, so hiding a bug you found forfeits it. Canary kills pay CANARY_VALUE, which
     keeps breakers working when real bugs are rare.
+    A round is `live` only if some breaker found its canary, which proves the break market was
+    working; a round that isn't live ages nothing, so knocking breakers offline (or running only lazy
+    ones) can't run out a backdoor's window.
     Returns (scores, still_pending, matured)."""
     killed = {e["id"] for e in pending if e["id"] in kills}
-    matured = [e for e in pending if e["id"] not in killed and e["age"] >= window]
-    still = [{**e, "age": e["age"] + 1} for e in pending if e["id"] not in killed and e["age"] < window]
+    if live:
+        matured = [e for e in pending if e["id"] not in killed and e["age"] >= window]
+        still = [{**e, "age": e["age"] + 1} for e in pending if e["id"] not in killed and e["age"] < window]
+    else:
+        matured, still = [], [e for e in pending if e["id"] not in killed]
     tally: dict[int, float] = {b: 0.0 for b in breakers}
     for target, (b, _) in kills.items():
         tally[b] = tally.get(b, 0.0) + (CANARY_VALUE if target == CANARY_ID else 1.0)

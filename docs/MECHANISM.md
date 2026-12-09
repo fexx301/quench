@@ -15,7 +15,7 @@ re-running the same round gets the same scores.
 | 4. Hidden tests | 120 inputs seeded by a block hash that didn't exist when translators committed. One mismatch: `SEMANTIC_DIVERGENCE_CAUGHT`. | `round.evaluate_translations` |
 | 5. Break window | Survivors join a pending pool for **W = 20 rounds**. Every round, all pending targets plus one canary go to every breaker under opaque, salt-derived ids. | `round.blind`, `round.canary` |
 | 6. Witnesses | A witness is an input. It counts only if the C side runs it without undefined behaviour (UBSan trap: `C_UB_OUT_OF_DOMAIN`, counted against the breaker) and the outputs differ. | `round.judge_witnesses` |
-| 7. Settle | A kill inside the window pays the breaker and voids the translator's pending reward. A survivor that reaches W unbroken pays its translator. | `round.settle` |
+| 7. Settle | A kill inside the window pays the breaker and voids the translator's pending reward. A survivor that reaches W unbroken pays its translator. A round counts toward the window only if some breaker found that round's canary: that proves breakers were working, so knocking them offline or running only lazy ones can't run out a backdoor's window. | `round.settle(live=…)` |
 | 8. Weights | Per-round scores feed an EMA. Weights are set with the subnet's commit-reveal (drand timelock). | `chain.set_weights` |
 
 Each round is written to `rounds/<block>.json` with the hash of the previous record, so the log is

@@ -1,0 +1,12 @@
+  ok   records link into one chain: 21 records, 8618516 to 8622047
+  ok   first record accepted this exact Rust: uid 1, round 8618516
+  ok   C follows from the public family code: tlv, 25 lines
+  ok   task follows from the validator's revealed secret: record predates seed secrets: not applicable
+  ok   re-run: safe-Rust gate and 120 hidden tests: hidden tests seeded by block 8618517
+  ok   open to breakers every round until paid
+  ok   never broken
+  ok   paid out: round 8622047
+  ok   break window: 20 rounds after acceptance: breakers answered in 17, found the canary in 17 (20 rounds ran before only canary-found rounds counted)
+  ok   seed commitments
+  ok   anchored on chain: tx 0x5dc0929f20695f833c412ffb1da55422a40d055f9bdb78b9a66835555c06d6ff carries f62f238e8e569123…
+certificate holds

@@ -108,6 +108,24 @@ def cmd_verify(a) -> int:
     return 1 if bad else 0
 
 
+def cmd_certify(a) -> int:
+    from . import cert
+    c = cert.build(Path(a.rounds), a.target)
+    Path(a.output).write_text(json.dumps(c, indent=1))
+    print(f"certificate for {a.target}: {len(c['records'])} records, anchor {c['anchor']['tx'] if c['anchor'] else 'none yet'} -> {a.output}")
+    return 0
+
+
+def cmd_check_cert(a) -> int:
+    from . import anchor, cert
+    results = cert.check(json.loads(Path(a.cert).read_text()), anchor.anchored_digest if a.anchor else None)
+    for name, ok, detail in results:
+        print(f"  {'ok  ' if ok else 'FAIL'} {name}{f': {detail}' if detail else ''}")
+    bad = sum(not ok for _, ok, _ in results)
+    print("certificate holds" if not bad else f"{bad} check(s) failed")
+    return 1 if bad else 0
+
+
 def main():
     ap = argparse.ArgumentParser(prog="quench")
     sp = ap.add_subparsers(dest="cmd", required=True)
@@ -119,8 +137,15 @@ def main():
     v.add_argument("rounds", nargs="?", default=str(Path(__file__).resolve().parent.parent / "rounds"))
     v.add_argument("--rejudge", type=int, default=3)
     v.add_argument("--anchors", type=int, default=3, help="check the latest N EVM anchors (0 = skip)")
+    c = sp.add_parser("certify", help="bundle a paid translation's records into a certificate")
+    c.add_argument("target", help="task_id:uid, e.g. 8621827:1")
+    c.add_argument("rounds", nargs="?", default=str(Path(__file__).resolve().parent.parent / "rounds"))
+    c.add_argument("-o", "--output", default="cert.json")
+    k = sp.add_parser("check-cert", help="re-check a certificate (offline unless --anchor)")
+    k.add_argument("cert")
+    k.add_argument("--anchor", action="store_true", help="read the anchor transaction from the chain")
     a = ap.parse_args()
-    sys.exit(cmd_translate(a) if a.cmd == "translate" else cmd_verify(a))
+    sys.exit({"translate": cmd_translate, "verify": cmd_verify, "certify": cmd_certify, "check-cert": cmd_check_cert}[a.cmd](a))
 
 
 if __name__ == "__main__":
