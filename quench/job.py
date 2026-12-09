@@ -15,7 +15,9 @@ import re
 
 from . import build, fuzz, judge, round as rnd, sandbox
 
-HIDDEN_TESTS = rnd.HIDDEN_TESTS
+# A job has no structure-aware generator, so it gets more tests than a family's 120. On fnmatch, 400 lift the
+# mutation score from 104/200 to 110/200 (1000: 111/200); most mutants left are equivalent or need deeper search.
+HIDDEN_TESTS = 400
 
 
 def load_examples(text: str) -> list[tuple[bytes, int]]:
