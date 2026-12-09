@@ -87,7 +87,7 @@ python -m quench translate examples/base64_decode.c   # LLM translation + local 
 python -m quench verify                               # re-check the validator's round log
 ```
 
-Go-to-market pitch: [`docs/PITCH.md`](docs/PITCH.md). Economics and unit costs: [`docs/ECONOMICS.md`](docs/ECONOMICS.md).
+Go-to-market pitch: [`docs/PITCH.md`](docs/PITCH.md). Next to c2rust: its output matches the C on our hidden tests but is `unsafe`, so the gate refuses it ([`docs/c2rust.md`](docs/c2rust.md)). Economics and unit costs: [`docs/ECONOMICS.md`](docs/ECONOMICS.md).
 
 ## Quick start
 

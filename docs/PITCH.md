@@ -9,7 +9,7 @@ length-prefixed formats, decompressors, URL and config parsers. US agencies have
 memory-safe languages since 2022 (NSA, then CISA, then the White House ONCD), and DARPA's TRACTOR
 program funds automated C-to-Rust translation. But teams still face two bad options:
 
-- **Transpilers** (c2rust) keep the C's behaviour by keeping its `unsafe`.
+- **Transpilers** (c2rust) keep the C's behaviour by keeping its `unsafe`. On four of our tasks, c2rust's output matched the C on 120/120 hidden tests, and our safe-Rust gate refused all four ([c2rust.md](c2rust.md)).
 - **An LLM** gives safe-looking Rust with no evidence that it behaves like the C. Someone still has to
   review every line, and review is the bottleneck.
 
