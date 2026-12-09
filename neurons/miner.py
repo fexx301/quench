@@ -34,12 +34,16 @@ class ValidatorGate:
             return hotkey in self.allowed
 
 
-def translator_routes(hotkey: str):
+def llm_translate(task_id: str, c_src: str) -> str | None:
+    return translate.translate(c_src, log=lambda m: print(f"[translate {task_id}] {m}", flush=True))
+
+
+def translator_routes(hotkey: str, make_rust=llm_translate):
     store: dict[str, str] = {}
 
     def commit(caller, req):
         task_id, c_src = str(req["task_id"]), req["c_src"]  # translators get the C only, never family or seed
-        rust = translate.translate(c_src, log=lambda m: print(f"[translate {task_id}] {m}", flush=True))
+        rust = make_rust(task_id, c_src)
         if rust is None:
             return {"commit": None}
         store[task_id] = rust
