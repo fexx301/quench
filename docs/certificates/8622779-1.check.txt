@@ -1,0 +1,12 @@
+  ok   records link into one chain: 24 records, 8622779 to 8624481
+  ok   first record accepted this exact Rust: uid 1, round 8622779
+  ok   C follows from the public family code: dn_expand, 78 lines, code 62f3342f7a78
+  ok   task follows from the validator's revealed secret
+  ok   re-run: safe-Rust gate and 120 hidden tests: hidden tests seeded by block 8622796
+  ok   open to breakers every round until paid
+  ok   never broken
+  ok   paid out: round 8624481
+  ok   break window: 23 rounds after acceptance: breakers answered in 23, found the canary in 20
+  ok   seed commitments
+  ok   anchored on chain: tx 0x367fcd2ec62020ad4c5914d3f1fbb604d75c03ecf7d3322c77a5494d923376b9 carries 2d6b65f6d8705948…
+certificate holds
