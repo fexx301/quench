@@ -140,7 +140,10 @@ def run_round(sub, w, netuid, timeout_s, break_budget_s, log, pending: list[dict
     live = rnd.CANARY_ID in kills  # the canary was found, so breakers were really working this round
     if not live:
         log("  canary not found: this round doesn't count toward any break window")
-    scores, pending[:], matured = rnd.settle(pending, kills, [n["uid"] for n in breakers], live=live)
+    audited = rnd.audit(rnd.due(pending, kills, live), tasks, salt)  # due survivors, checked by this validator before they pay
+    for target, (hx, _) in audited.items():
+        log(f"  audit broke {target} with {hx}: it pays nobody")
+    scores, pending[:], matured = rnd.settle(pending, kills, [n["uid"] for n in breakers], live=live, audited=set(audited))
     for m in matured:
         log(f"  {m['id']} survived the {rnd.BREAK_WINDOW}-round window: pays uid {m['uid']}")
     record = {"task_id": task_id, "block_hash": bh, "family": task.family, "seed": task.seed, "params": task.params, "staged": True,
@@ -150,7 +153,7 @@ def run_round(sub, w, netuid, timeout_s, break_budget_s, log, pending: list[dict
               "hidden_salt_block": salt_block, "hidden_salt": salt,
               "translations": {u: {"verdict": t.verdict, "survived_hidden": t.survived_hidden, "rust": subs.get(u),
                                    "detail": t.detail} for u, t in results.items()},
-              "canary": canary_src, "witnesses": witnesses, "kills": kills, "invalid_witnesses": invalid,
+              "canary": canary_src, "witnesses": witnesses, "kills": kills, "audit_kills": audited, "invalid_witnesses": invalid,
               "matured": [m["id"] for m in matured], "pending": [p["id"] for p in pending], "scores": scores}
     return block, record
 

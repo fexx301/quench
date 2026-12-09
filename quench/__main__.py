@@ -95,6 +95,25 @@ def cmd_verify(a) -> int:
             ok = digest in linked and anchor.anchored_digest(tx) == digest
             bad += not ok
             print(f"  anchor {digest[:16]}… tx {tx[:12]}…: {'on chain and in the log' if ok else 'MISMATCH'}")
+    # pre-payout audit kills: each witness must break the recorded translation against its task's C
+    by_task = {str(r["task_id"]): r for _, r in chain}
+    audits = audit_bad = 0
+    for name, rec in chain:
+        for tid, (hx, cap) in (rec.get("audit_kills") or {}).items():
+            src = by_task.get(tid.rsplit(":", 1)[0])
+            rust = src and src["translations"].get(tid.rsplit(":", 1)[1], {}).get("rust")
+            ok = False
+            if rust:
+                task = make_task(src["family"], int(src["seed"]), staged=src.get("staged", False))
+                _, wasm = judge.admit_translation(rust)
+                ok = wasm is not None and judge.check_witness(build.compile_c(task.c_src), wasm, bytes.fromhex(hx),
+                                                              int(cap)).code == judge.SEMANTIC_DIVERGENCE_CAUGHT
+            audits += 1
+            audit_bad += not ok
+            if not ok:
+                print(f"  {name}: audit kill {tid} does not reproduce MISMATCH")
+    bad += audit_bad
+    print(f"  audit kills: {audits} replayed, {audits - audit_bad} reproduce")
     for name, rec in chain[:a.rejudge]:
         task = make_task(rec["family"], int(rec["seed"]), staged=rec.get("staged", False))
         subs = {int(u): t["rust"] for u, t in rec["translations"].items() if t.get("rust")}

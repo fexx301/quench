@@ -403,3 +403,30 @@ def test_break_targets_are_shared_until_the_cap_then_sharded_with_full_coverage(
     assert set().union(*big.values()) == set(pids)  # 3 x 11 >= 30: every target still covered this round
     assert big == rnd.assign_targets(pids, back, [6, 2, 5], "salt", per_target=10, round_s=120)
     assert big != rnd.assign_targets(pids, back, [2, 5, 6], "salt2", per_target=10, round_s=120)
+
+
+def test_verify_replays_audit_kills(tmp_path):
+    """Anyone can confirm an audit kill from the log alone; a witness that doesn't break the recorded translation fails."""
+    import hashlib, json, random
+    from argparse import Namespace
+    from quench import backdoors
+    from quench.__main__ import cmd_verify
+    task = make_task("leb128", 70)
+    bad = backdoors.plant(task.render(FAMILIES["leb128"].rust_reference), backdoors.heldout2(random.Random("audit"))[0][1])
+    found = rnd.audit([{"id": "1:1", "task_id": "1", "rust": bad}], {"1": task}, salt="s")
+
+    def write(kills):
+        prev = "0" * 64
+        recs = [{"task_id": "1", "family": "leb128", "seed": 70, "staged": True, "translations": {"1": {"rust": bad}}},
+                {"task_id": "2", "translations": {}, "audit_kills": kills}]
+        for i, r in enumerate(recs):
+            body = json.dumps({**r, "prev": prev}, sort_keys=True)
+            prev = hashlib.sha256(body.encode()).hexdigest()
+            (tmp_path / f"{i}.json").write_text(body)
+        (tmp_path / "HEAD").write_text(prev)
+
+    args = Namespace(rounds=str(tmp_path), anchors=0, rejudge=0)
+    write(found)
+    assert found and cmd_verify(args) == 0
+    write({"1:1": ["00", 64]})
+    assert cmd_verify(args) == 1
