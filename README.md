@@ -87,7 +87,7 @@ python -m quench translate examples/base64_decode.c   # LLM translation + local 
 python -m quench verify                               # re-check the validator's round log
 ```
 
-Economics and go-to-market: [`docs/ECONOMICS.md`](docs/ECONOMICS.md).
+Go-to-market pitch: [`docs/PITCH.md`](docs/PITCH.md). Economics and unit costs: [`docs/ECONOMICS.md`](docs/ECONOMICS.md).
 
 ## Quick start
 
