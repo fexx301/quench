@@ -2,7 +2,7 @@
 
 The coalition owns translator T and breaker B; B has found x* against T. It can report (T dies) or
 withhold (T survives until an outside breaker finds x*, probability q per round). All values are
-the coalition's total, in units of T's pay. Three designs:
+the coalition's total, in units of T's pay. Designs:
 
   A  Gemini's note: T paid s=1 every round, no vesting; a kill pays the breaker gamma=0.4 of T's
      share from emissions.            report = 0.4           withhold = (1-q)/q
@@ -20,6 +20,7 @@ import random, sys
 
 GAMMA = 0.4
 QS = [0.01, 0.02, 0.05, 0.1, 0.2, 0.3, 0.5]
+AUDIT_RNG = random.Random(20261209)
 
 
 def first_kill(q, rng, horizon=4000):
@@ -43,6 +44,12 @@ DESIGNS = {
     # A coalition reporting its own bug earns K; withholding earns 1 only if no outsider finds it in W rounds.
     "Q-emission": ("W, K", [(3, 0.67), (10, 0.67), (20, 0.67)], lambda p: p[1],
                    lambda q, p: (1 - q) ** p[0], lambda k, p: 1.0 if k >= p[0] else 0.0),
+    # Q-emission plus the pre-payout audit (quench/round.py audit): before T pays, the validator searches it
+    # itself and catches the coalition's bug with probability a. a = 0 is a bug the coalition tested against
+    # the public auditor and saw it miss; hiding still pays for such bugs when outside discovery q is low.
+    "Q-audit": ("W, K, a", [(20, 0.67, 0.0), (20, 0.67, 0.33), (20, 0.67, 0.5), (20, 0.67, 0.9)], lambda p: p[1],
+                lambda q, p: (1 - q) ** p[0] * (1 - p[2]),
+                lambda k, p: 1.0 if k >= p[0] and AUDIT_RNG.random() >= p[2] else 0.0),
     # Probus (aryarakshit/Probus, Sept 2026): paid every round (EMA weights), kill pays 0.5 of T's score.
     "Probus": ("-", [None], lambda p: 0.5, lambda q, p: (1 - q) / q, lambda k, p: k),
 }
@@ -59,9 +66,9 @@ def main():
                     print("closed form wrong:", name, p, q, sim, cf); sys.exit(1)
     for name, (label, params, report, closed, _) in DESIGNS.items():
         print(f"\nDesign {name}: withhold minus report (> 0 means hiding pays)")
-        print(f"{label:>10} | " + " ".join(f"q={q:<5}" for q in QS))
+        print(f"{label:>16} | " + " ".join(f"q={q:<5}" for q in QS))
         for p in params:
-            print(f"{str(p):>10} | " + " ".join(f"{closed(q, p) - report(p):+7.2f}" for q in QS))
+            print(f"{str(p):>16} | " + " ".join(f"{closed(q, p) - report(p):+7.2f}" for q in QS))
 
 
 if __name__ == "__main__":
