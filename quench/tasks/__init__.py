@@ -1,11 +1,14 @@
-"""Task families. Each round draws fresh parameters, so the C target (and its correct
-translation) changes every round and answers can't be memorised across rounds."""
+"""Task families. Each round draws fresh family parameters and wraps the family program in a freshly
+generated output stage (quench/gen.py), both from a seed revealed only after the round. The parameters
+alone are visible literals; the stage is what a miner can't rebuild from this repo."""
 from __future__ import annotations
 
 import random
 from dataclasses import dataclass
 from string import Template
 from typing import Callable
+
+from .. import gen
 
 from . import (b64tool, calc, crc32, csv_norm, fmt, forth, glob_match, hexdump, inflate, ini, json_min, leb128, lz77, rle,
                tar_list, tlv, url_norm, utf8_conv, vm, wire_frame)
@@ -27,9 +30,12 @@ class Task:
     seed: int
     params: dict
     c_src: str
+    stage: dict | None = None  # None only for bare family programs (family acceptance checks)
 
     def render(self, rust_template: str) -> str:
-        return Template(rust_template).substitute(self.params)
+        """The family's Rust for this task's parameters, wrapped in this task's stage."""
+        core = Template(rust_template).substitute(self.params)
+        return gen.wrap_rust(core, self.stage) if self.stage else core
 
 
 FAMILIES: dict[str, Family] = {
@@ -39,12 +45,16 @@ FAMILIES: dict[str, Family] = {
 }
 
 
-def make_task(family: str, seed: int) -> Task:
+def make_task(family: str, seed: int, staged: bool = True) -> Task:
     """Deterministic: the same (family, seed) gives the same task on every validator.
-    On chain the seed comes from a finalized block hash."""
+    Live, the seed mixes validator-private randomness (committed a round ahead) with a block hash."""
     fam = FAMILIES[family]
     params = fam.params(random.Random(f"{family}:{seed}"))
-    return Task(family, seed, params, Template(fam.c_template).substitute(params))
+    core = Template(fam.c_template).substitute(params)
+    if not staged:
+        return Task(family, seed, params, core)
+    s = gen.stage(random.Random(f"stage:{family}:{seed}"))
+    return Task(family, seed, params, gen.wrap_c(core, s), s)
 
 
 def hidden_inputs(task: Task, n: int, salt: str = "hidden") -> list[tuple[bytes, int]]:

@@ -76,7 +76,7 @@ def cmd_verify(a) -> int:
             bad += not ok
             print(f"  anchor {digest[:16]}… tx {tx[:12]}…: {'on chain and in the log' if ok else 'MISMATCH'}")
     for name, rec in chain[:a.rejudge]:
-        task = make_task(rec["family"], int(rec["seed"]))
+        task = make_task(rec["family"], int(rec["seed"]), staged=rec.get("staged", False))
         subs = {int(u): t["rust"] for u, t in rec["translations"].items() if t.get("rust")}
         got = rnd.evaluate_translations(task, subs, hidden_salt=rec["hidden_salt"])
         for u, t in rec["translations"].items():

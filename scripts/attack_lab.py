@@ -42,6 +42,16 @@ def main():
     r = rnd.evaluate_translations(task, {1: naive}, hidden_salt="lab")[1]
     show("plausible translation with one C-semantics bug, on hidden tests", r.verdict, judge.SEMANTIC_DIVERGENCE_CAUGHT)
 
+    from string import Template as _T  # lookup: rebuild the reference from this public repo, no translating
+    bare = _T(FAMILIES["wire_frame"].rust_reference).substitute(task.params)  # attacker even knows the exact params
+    r = rnd.evaluate_translations(task, {1: bare}, hidden_salt="lab")[1]
+    show("lookup: the family's public reference for the visible params, without the round's stage", r.verdict,
+         judge.SEMANTIC_DIVERGENCE_CAUGHT)
+    guess = make_task("wire_frame", 3 + 2 ** 40).render(FAMILIES["wire_frame"].rust_reference)
+    r = rnd.evaluate_translations(task, {1: guess}, hidden_salt="lab")[1]
+    show("lookup with a guessed seed (the real one is revealed only after the round)", r.verdict,
+         judge.SEMANTIC_DIVERGENCE_CAUGHT)
+
     nxt = make_task("wire_frame", 104)
     r = rnd.evaluate_translations(nxt, {1: ref}, hidden_salt="lab")[1]
     show("last round's correct answer copied into a new round", r.verdict, judge.SEMANTIC_DIVERGENCE_CAUGHT)

@@ -72,7 +72,7 @@ def test_ub_witness_is_out_of_domain():
 
 def test_tasks_deterministic_and_vary_by_seed():
     a, b, c = make_task("crc32", 7), make_task("crc32", 7), make_task("crc32", 8)
-    assert a == b and a.c_src != c.c_src
+    assert (a.c_src, a.params) == (b.c_src, b.params) and a.c_src != c.c_src  # stage holds closures: compare text
 
 
 @pytest.mark.parametrize("family", sorted(FAMILIES))

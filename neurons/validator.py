@@ -46,7 +46,7 @@ def run_round(sub, w, netuid, timeout_s, break_budget_s, log, pending: list[dict
     block, bh = chain.block_hash(sub)
     task, task_id = pick_task(bh), str(block)
     log(f"round {task_id}: task {task.family} seed {task.seed}; {len(translators)} translators, {len(breakers)} breakers")
-    req = {"task_id": task_id, "c_src": task.c_src, "family": task.family, "seed": task.seed}
+    req = {"task_id": task_id, "c_src": task.c_src}  # translators get the C only: family and seed would allow lookup
     kp = w.hotkey
 
     def ask(n, path, payload, t):
@@ -78,11 +78,12 @@ def run_round(sub, w, netuid, timeout_s, break_budget_s, log, pending: list[dict
     for u, t in results.items():
         if t.survived_hidden:
             pending.append({"id": f"{task_id}:{u}", "uid": u, "age": 0, "task_id": task_id,
-                            "family": task.family, "seed": task.seed, "rust": subs[u]})
+                            "family": task.family, "seed": task.seed, "staged": True, "rust": subs[u]})
     by_task: dict[str, list[dict]] = {}
     for p in pending:
         by_task.setdefault(p["task_id"], []).append(p)
-    tasks = {tid: make_task(ps[0]["family"], ps[0]["seed"]) for tid, ps in by_task.items()}
+    tasks = {tid: make_task(ps[0]["family"], ps[0]["seed"], staged=ps[0].get("staged", False))  # pre-stage targets stay bare
+             for tid, ps in by_task.items()}
     tasks[task_id] = task
     sources = {p["id"]: p["rust"] for p in pending}
     canary_src, canary_wasm = rnd.canary(task, salt, base_src=next((subs[u] for u, r in results.items() if r.survived_hidden), None))
@@ -115,7 +116,7 @@ def run_round(sub, w, netuid, timeout_s, break_budget_s, log, pending: list[dict
     scores, pending[:], matured = rnd.settle(pending, kills, [n["uid"] for n in breakers])
     for m in matured:
         log(f"  {m['id']} survived the {rnd.BREAK_WINDOW}-round window: pays uid {m['uid']}")
-    record = {"task_id": task_id, "block_hash": bh, "family": task.family, "seed": task.seed, "params": task.params,
+    record = {"task_id": task_id, "block_hash": bh, "family": task.family, "seed": task.seed, "params": task.params, "staged": True,
               "hidden_salt_block": salt_block, "hidden_salt": salt,
               "translations": {u: {"verdict": t.verdict, "survived_hidden": t.survived_hidden, "rust": subs.get(u),
                                    "detail": t.detail} for u, t in results.items()},

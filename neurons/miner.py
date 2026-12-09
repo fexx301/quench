@@ -34,17 +34,12 @@ class ValidatorGate:
             return hotkey in self.allowed
 
 
-def translator_routes(hotkey: str, fixture: str | None):
+def translator_routes(hotkey: str):
     store: dict[str, str] = {}
 
     def commit(caller, req):
-        task_id, c_src = str(req["task_id"]), req["c_src"]
-        if fixture:  # test fixture only: submits the family's reference or known-wrong translation
-            fam = FAMILIES[req["family"]]
-            rust = make_task(req["family"], int(req["seed"])).render(
-                fam.rust_reference if fixture == "reference" else fam.rust_naive)
-        else:
-            rust = translate.translate(c_src, log=lambda m: print(f"[translate {task_id}] {m}", flush=True))
+        task_id, c_src = str(req["task_id"]), req["c_src"]  # translators get the C only, never family or seed
+        rust = translate.translate(c_src, log=lambda m: print(f"[translate {task_id}] {m}", flush=True))
         if rust is None:
             return {"commit": None}
         store[task_id] = rust
@@ -92,7 +87,6 @@ def main():
     ap.add_argument("--port", type=int, required=True)
     ap.add_argument("--ip", default=None, help="address published on chain (default: LAN address)")
     ap.add_argument("--no-serve", action="store_true", help="don't (re)publish the endpoint on chain")
-    ap.add_argument("--fixture", choices=["reference", "naive"], help="translator test fixture instead of the LLM")
     a = ap.parse_args()
 
     sub = chain.connect(a.network)
@@ -102,7 +96,7 @@ def main():
     if not a.no_serve:
         chain.serve(sub, w, a.netuid, a.ip, a.port, role)
         print(f"published {a.ip}:{a.port} role={a.role} on netuid {a.netuid}", flush=True)
-    routes = translator_routes(w.hotkey.ss58_address, a.fixture) if a.role == "translator" else breaker_routes()
+    routes = translator_routes(w.hotkey.ss58_address) if a.role == "translator" else breaker_routes()
     srv = protocol.serve(a.port, w.hotkey, routes, ValidatorGate(sub, a.netuid))
     print(f"{a.role} {w.hotkey.ss58_address} listening on :{a.port}", flush=True)
     srv.serve_forever()
