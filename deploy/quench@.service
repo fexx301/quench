@@ -1,0 +1,22 @@
+# Template for every Quench process; /etc/quench/<name>.env (written by setup.sh from neurons.conf)
+# holds SCRIPT and ARGS. A crash restarts in 5 s, with no limit on restarts.
+[Unit]
+Description=Quench %i (Bittensor testnet subnet 692)
+After=network-online.target
+Wants=network-online.target
+StartLimitIntervalSec=0
+
+[Service]
+User=quench
+WorkingDirectory=/opt/quench
+EnvironmentFile=/etc/quench/%i.env
+EnvironmentFile=-/etc/quench/llm.env
+Environment=PATH=/home/quench/.cargo/bin:/home/quench/.foundry/bin:/usr/local/bin:/usr/bin:/bin
+ExecStart=/opt/quench/.venv/bin/python -u $SCRIPT $ARGS
+Restart=always
+RestartSec=5
+StandardOutput=append:/opt/quench/logs/%i.log
+StandardError=inherit
+
+[Install]
+WantedBy=multi-user.target
