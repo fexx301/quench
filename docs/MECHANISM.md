@@ -98,9 +98,9 @@ own translator loses for any outside discovery rate q ≥ 0.05.
   arithmetic triggers fall to both; two bytes far apart, exact length plus a value, and a hashed
   prefix mostly escape both. A source-level symbolic tier closes the gap: it executes the Rust with
   typed bit-vectors, follows loops and iterator chains, and asks Z3 for an input reaching each branch.
-  Over three held-out sets on all 16 families (the third, six loop and hash shapes, written before
-  the executor), it catches 256/256 planted backdoors, against 184/256 for plain fuzzing and 205/256
-  with the dictionary (`docs/breaker-tiers.md`). These shapes are ours, so a harder trigger can still
+  Over three held-out sets on 20 families, each wrapped in its generated output stage (the third
+  set, six loop and hash shapes, was written before the executor), it catches 320/320 planted
+  backdoors, against 231/320 for plain fuzzing and 254/320 with the dictionary (`docs/breaker-tiers.md`). These shapes are ours, so a harder trigger can still
   escape; breakers who handle it earn more, and canary backdoors draw from all shapes, so the floor
   pay rewards breadth.
 * **Escrow trust.** A kill, accept or reject executes once `quorum` distinct permitted validators attest
