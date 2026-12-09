@@ -164,7 +164,18 @@ def main():
         # a missing secret file means no commitment was published for this round: verify reports a restart
         secret = SECRET.read_text().strip() if SECRET.exists() else secrets.token_hex(32)
         next_secret = secrets.token_hex(32)
-        block, record = run_round(sub, w, a.netuid, a.timeout, a.break_budget, log, state["pending"], secret, next_secret)
+        pending = [dict(p) for p in state["pending"]]  # a failed round must leave the pending pool as it was
+        try:
+            block, record = run_round(sub, w, a.netuid, a.timeout, a.break_budget, log, pending, secret, next_secret)
+        except Exception as e:  # network blip: skip the round; the secret was never revealed, so it is reused
+            log(f"round failed: {type(e).__name__} {e}; retrying in 60 s")
+            time.sleep(60)
+            try:
+                sub = chain.connect(a.network)
+            except Exception as e2:
+                log(f"  reconnect failed: {type(e2).__name__} {e2}")
+            continue
+        state["pending"] = pending
         save_secret(next_secret)  # before the record: a crash in between must never reuse a revealed secret
         digest = append_record(record)
         if not a.no_anchor:
