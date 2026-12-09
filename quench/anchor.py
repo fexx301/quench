@@ -18,10 +18,16 @@ KEYS = Path.home() / ".bittensor/quench-evm/keys.json"
 
 def anchor(digest: str, role: str = "validator") -> str:
     k = json.loads(KEYS.read_text())[role]
-    out = subprocess.check_output(["cast", "send", k["address"], "0x" + digest, "--rpc-url", RPC, "--private-key",
-                                   k["private_key"], "--legacy", "--json"], text=True, timeout=120,
-                                  stderr=subprocess.DEVNULL)
-    return json.loads(out)["transactionHash"]
+    # never raise the command itself: it holds the key, and errors land in the validator log
+    # shortcut: the key is still in argv (visible to local `ps`); a keystore + --password-file would hide it
+    try:
+        r = subprocess.run(["cast", "send", k["address"], "0x" + digest, "--rpc-url", RPC, "--private-key",
+                            k["private_key"], "--legacy", "--json"], capture_output=True, text=True, timeout=120)
+    except subprocess.TimeoutExpired:
+        raise RuntimeError("cast send timed out after 120 s") from None
+    if r.returncode:
+        raise RuntimeError(f"cast send exited {r.returncode}: {r.stderr.strip().splitlines()[-1:] or ''}")
+    return json.loads(r.stdout)["transactionHash"]
 
 
 def anchored_digest(tx: str) -> str:
