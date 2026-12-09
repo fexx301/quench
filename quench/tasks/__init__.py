@@ -3,6 +3,7 @@ generated output stage (quench/gen.py), both from a seed revealed only after the
 alone are visible literals; the stage is what a miner can't rebuild from this repo."""
 from __future__ import annotations
 
+import hashlib
 import random
 from dataclasses import dataclass
 from string import Template
@@ -55,6 +56,20 @@ def make_task(family: str, seed: int, staged: bool = True) -> Task:
         return Task(family, seed, params, core)
     s = gen.stage(random.Random(f"stage:{family}:{seed}"))
     return Task(family, seed, params, gen.wrap_c(core, s), s)
+
+
+def seed_commit(secret: str) -> str:
+    """What record n publishes about the secret round n+1 will use."""
+    return hashlib.sha256(f"quench-seed|{secret}".encode()).hexdigest()
+
+
+def pick_task(secret: str, block_hash: str) -> Task:
+    """The round's task: the validator's secret (committed a round earlier, revealed in this round's record)
+    mixed with the round's block hash, so neither miners (no secret) nor the validator (no block hash when
+    it committed) can choose or foresee it. 64-bit seeds: too many to search for one whose stage matches."""
+    h = int.from_bytes(hashlib.sha256(f"quench-task|{secret}|{block_hash}".encode()).digest(), "big")
+    fams = sorted(FAMILIES)
+    return make_task(fams[h % len(fams)], h >> 64 & (2 ** 64 - 1))
 
 
 def hidden_inputs(task: Task, n: int, salt: str = "hidden") -> list[tuple[bytes, int]]:

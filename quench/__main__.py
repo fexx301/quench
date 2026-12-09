@@ -67,6 +67,26 @@ def cmd_verify(a) -> int:
         cur = rec["prev"]
     print(f"chain ok: {len(chain)} records from HEAD {head[:16]}…")
     bad = 0
+    # seeds: record n commits to the secret round n+1 reveals, and the task must follow from secret + block hash
+    from .tasks import pick_task, seed_commit
+    kept = restarts = legacy = 0
+    for i, (name, rec) in enumerate(chain):
+        if "seed_secret" not in rec:
+            legacy += 1
+            continue
+        t = pick_task(rec["seed_secret"], rec["block_hash"])
+        if (t.family, t.seed) != (rec["family"], int(rec["seed"])):
+            bad += 1
+            print(f"  {name}: task does not follow from its revealed secret and block hash MISMATCH")
+        older = chain[i + 1][1] if i + 1 < len(chain) else {}
+        if "next_seed_commit" not in older:
+            restarts += 1
+        elif older["next_seed_commit"] == seed_commit(rec["seed_secret"]):
+            kept += 1
+        else:
+            bad += 1
+            print(f"  {name}: revealed secret does not match the commitment in the record before it MISMATCH")
+    print(f"  seeds: {kept} commitments kept, {restarts} validator restarts (no prior commitment), {legacy} older records without seed secrets")
     anchors = json.loads((d / "anchors.json").read_text()) if (d / "anchors.json").exists() else {}
     if anchors and a.anchors:
         from . import anchor

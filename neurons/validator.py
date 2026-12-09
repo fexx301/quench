@@ -9,6 +9,8 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
+import secrets
 import sys
 import time
 from concurrent.futures import ThreadPoolExecutor
@@ -17,12 +19,13 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from quench import anchor, chain, protocol, round as rnd  # noqa: E402
-from quench.tasks import FAMILIES, make_task  # noqa: E402
+from quench.tasks import make_task, pick_task, seed_commit  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 ROUNDS = ROOT / "rounds"
 STATE = ROOT / "rounds" / "state.json"
 ANCHORS = ROOT / "rounds" / "anchors.json"
+SECRET = ROOT / "rounds" / "seed_secret"  # next round's secret: never published until that round's record
 EMA = 0.3
 WEIGHTS_EVERY_BLOCKS = 101   # subnet weights_rate_limit is 100
 
@@ -33,18 +36,19 @@ def url(n):
     return f"http://{ip}:{n['port']}"
 
 
-def pick_task(block_hash: str):
-    fams = sorted(FAMILIES)
-    h = int(block_hash, 16)
-    return make_task(fams[h % len(fams)], h >> 8 & 0xFFFFFFFF)
+def save_secret(secret: str):
+    SECRET.parent.mkdir(exist_ok=True)
+    fd = os.open(SECRET, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
+    with os.fdopen(fd, "w") as f:
+        f.write(secret)
 
 
-def run_round(sub, w, netuid, timeout_s, break_budget_s, log, pending: list[dict]):
+def run_round(sub, w, netuid, timeout_s, break_budget_s, log, pending: list[dict], secret: str, next_secret: str):
     nodes = chain.neurons(sub, netuid)
     translators = [n for n in nodes if n["role"] == chain.ROLE_TRANSLATOR and n["ip"]]
     breakers = [n for n in nodes if n["role"] == chain.ROLE_BREAKER and n["ip"]]
     block, bh = chain.block_hash(sub)
-    task, task_id = pick_task(bh), str(block)
+    task, task_id = pick_task(secret, bh), str(block)
     log(f"round {task_id}: task {task.family} seed {task.seed}; {len(translators)} translators, {len(breakers)} breakers")
     req = {"task_id": task_id, "c_src": task.c_src}  # translators get the C only: family and seed would allow lookup
     kp = w.hotkey
@@ -117,6 +121,7 @@ def run_round(sub, w, netuid, timeout_s, break_budget_s, log, pending: list[dict
     for m in matured:
         log(f"  {m['id']} survived the {rnd.BREAK_WINDOW}-round window: pays uid {m['uid']}")
     record = {"task_id": task_id, "block_hash": bh, "family": task.family, "seed": task.seed, "params": task.params, "staged": True,
+              "seed_secret": secret, "next_seed_commit": seed_commit(next_secret),
               "hidden_salt_block": salt_block, "hidden_salt": salt,
               "translations": {u: {"verdict": t.verdict, "survived_hidden": t.survived_hidden, "rust": subs.get(u),
                                    "detail": t.detail} for u, t in results.items()},
@@ -156,7 +161,11 @@ def main():
     done = 0
     while True:
         state.setdefault("pending", [])
-        block, record = run_round(sub, w, a.netuid, a.timeout, a.break_budget, log, state["pending"])
+        # a missing secret file means no commitment was published for this round: verify reports a restart
+        secret = SECRET.read_text().strip() if SECRET.exists() else secrets.token_hex(32)
+        next_secret = secrets.token_hex(32)
+        block, record = run_round(sub, w, a.netuid, a.timeout, a.break_budget, log, state["pending"], secret, next_secret)
+        save_secret(next_secret)  # before the record: a crash in between must never reuse a revealed secret
         digest = append_record(record)
         if not a.no_anchor:
             try:

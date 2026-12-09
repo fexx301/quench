@@ -254,3 +254,33 @@ def test_published_detail_drops_quoted_source():
     from quench import judge
     log = "error: expected item, found `{`\n --> /secret/path.json:1:1\n  |\n1 | {\"secretSeed\": \"0xS\"}\n  | ^\n"
     assert judge.public_detail(log) == "error: expected item, found `{`"
+
+
+def test_seed_commitments_are_checked(tmp_path):
+    """Record n commits to the secret round n+1 reveals; verify fails a round whose secret was never committed."""
+    import hashlib
+    import json
+    from argparse import Namespace
+    from quench.__main__ import cmd_verify
+    from quench.tasks import pick_task, seed_commit
+
+    def write(recs):
+        prev = "0" * 64
+        for i, r in enumerate(recs):
+            body = json.dumps({**r, "prev": prev}, sort_keys=True, default=str)
+            prev = hashlib.sha256(body.encode()).hexdigest()
+            (tmp_path / f"{i}.json").write_text(body)
+        (tmp_path / "HEAD").write_text(prev)
+
+    def rec(i, secret, nxt):
+        t = pick_task(secret, f"{i:064x}")
+        return {"task_id": str(i), "block_hash": f"{i:064x}", "family": t.family, "seed": t.seed, "translations": {},
+                "seed_secret": secret, "next_seed_commit": seed_commit(nxt)}
+
+    a, b, c = "a" * 64, "b" * 64, "c" * 64
+    args = Namespace(rounds=str(tmp_path), anchors=0, rejudge=0)
+    write([rec(1, a, b), rec(2, b, c)])
+    assert cmd_verify(args) == 0
+    write([rec(1, a, b), rec(2, c, c)])  # round 2 reveals a secret round 1 never committed to
+    assert cmd_verify(args) == 1
+    assert pick_task(a, "00" * 32).seed >= 2 ** 32 or pick_task(b, "00" * 32).seed >= 2 ** 32  # 64-bit seeds

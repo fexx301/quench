@@ -92,7 +92,7 @@ class Log:
                 canary = r.get("canary") or ""
                 kind = None if not canary else ("backdoor" if str(BACKDOOR_RETURN) in canary else "mutant")
                 rust_lines = max((len((t.get("rust") or "").splitlines()) for t in r.get("translations", {}).values()), default=0)
-                rounds.append({"block": block, "time": mtime, "family": r.get("family"), "seed": r.get("seed"),
+                rounds.append({"block": block, "time": mtime, "family": r.get("family"), "seed": str(r.get("seed")),
                                "canary_kind": kind, "rust_lines": rust_lines,
                                "params": r.get("params", {}), "translations": tr, "kills": kills,
                                "has_canary": bool(r.get("canary")), "matured": r.get("matured", []),
@@ -118,7 +118,8 @@ class Log:
         body = f.read_bytes()
         digest = hashlib.sha256(body).hexdigest()
         r = json.loads(body)
-        return {**r, "digest": digest, "anchor": self._json("anchors.json", {}).get(digest), "time": f.stat().st_mtime,
+        return {**r, "seed": str(r.get("seed")), "digest": digest,  # 64-bit seeds: JS numbers would round them
+                "anchor": self._json("anchors.json", {}).get(digest), "time": f.stat().st_mtime,
                 "explorer": EXPLORER}
 
 
