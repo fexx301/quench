@@ -10,8 +10,10 @@ QuenchEscrow for customer jobs, not here.
 from __future__ import annotations
 
 import hashlib
+import os
 import random
 import re
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
 from . import backdoors, build, judge
@@ -45,8 +47,10 @@ def evaluate_translations(task: Task, subs: dict[int, str], hidden_salt: str) ->
     c_wasm = build.compile_c(task.c_src)
     cases = hidden_inputs(task, HIDDEN_TESTS, salt=hidden_salt)
     out: dict[int, TranslationResult] = {}
+    with ThreadPoolExecutor(max(1, min(len(subs), os.cpu_count() or 4))) as pool:  # each compile is its own rustc process
+        admitted = dict(zip(subs, pool.map(judge.admit_translation, subs.values())))
     for uid, src in subs.items():
-        v, wasm = judge.admit_translation(src)
+        v, wasm = admitted[uid]
         if wasm is None:
             out[uid] = TranslationResult(v.code, detail=judge.public_detail(v.detail))
             continue
@@ -158,6 +162,20 @@ def judge_witnesses(task: Task, targets: dict[str, bytes], witnesses: list[tuple
         elif v.code == judge.C_UB_OUT_OF_DOMAIN:
             invalid[breaker] = invalid.get(breaker, 0) + 1
     return kills, invalid
+
+
+def assign_targets(pids: list[str], back: dict[str, str], breakers: list[int], salt: str, per_target: float,
+                   round_s: float) -> dict[int, set[str]]:
+    """Which blinded targets each breaker gets this round. Everyone gets everything while it fits in
+    `round_s` at `per_target` seconds each. Beyond that, a salt-ordered rotation gives each breaker an
+    equal slice and the canary goes to all, so every target is covered whenever breakers x slice >= targets."""
+    canary = [p for p in pids if back.get(p) == CANARY_ID]
+    rest = sorted((p for p in pids if back.get(p) != CANARY_ID), key=lambda p: hashlib.sha256(f"{salt}|{p}".encode()).digest())
+    k = max(1, int(round_s // per_target) - len(canary))
+    if len(rest) <= k:
+        return {b: set(pids) for b in breakers}
+    order = sorted(breakers, key=lambda b: hashlib.sha256(f"{salt}|breaker{b}".encode()).digest())
+    return {b: set(canary) | {rest[(j * k + i) % len(rest)] for i in range(k)} for j, b in enumerate(order)}
 
 
 def settle(pending: list[dict], kills: dict[str, tuple[int, str]], breakers: list[int],

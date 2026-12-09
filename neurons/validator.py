@@ -57,7 +57,8 @@ def save_secret(secret: str):
         f.write(secret)
 
 
-def run_round(sub, w, netuid, timeout_s, break_budget_s, log, pending: list[dict], secret: str, next_secret: str):
+def run_round(sub, w, netuid, timeout_s, break_budget_s, log, pending: list[dict], secret: str, next_secret: str,
+              break_round_s: float = 240):
     nodes = chain.neurons(sub, netuid)
     translators = [n for n in nodes if n["role"] == chain.ROLE_TRANSLATOR and n["ip"]]
     breakers = [n for n in nodes if n["role"] == chain.ROLE_BREAKER and n["ip"]]
@@ -108,15 +109,18 @@ def run_round(sub, w, netuid, timeout_s, break_budget_s, log, pending: list[dict
     sources[rnd.CANARY_ID] = canary_src
     public, back = rnd.blind(sources, salt)
     owner = {p["id"]: p["task_id"] for p in pending} | {rnd.CANARY_ID: task_id}
-    jobs = []
-    for tid, tk in tasks.items():
-        tg = {pid: src for pid, src in public.items() if owner[back[pid]] == tid}
-        if tg:
-            jobs.append({"task_id": tid, "c_src": tk.c_src, "family": tk.family, "seed": tk.seed, "targets": tg})
-    breq = {"jobs": jobs, "budget_s": break_budget_s}
+    # a round's break phase is capped: per-target time shrinks as the pool grows, and past the cap targets are sharded
+    per_target = max(1.0, min(break_budget_s, break_round_s / max(1, len(public))))
+    slices = rnd.assign_targets(list(public), back, [n["uid"] for n in breakers], salt, per_target, break_round_s)
+
+    def breq(uid):
+        jobs = [{"task_id": tid, "c_src": tk.c_src, "family": tk.family, "seed": tk.seed,
+                 "targets": {pid: src for pid, src in public.items() if owner[back[pid]] == tid and pid in slices[uid]}}
+                for tid, tk in tasks.items()]
+        return {"jobs": [j for j in jobs if j["targets"]], "budget_s": per_target}
     witnesses, answered = [], []
     with ThreadPoolExecutor(max(16, len(breakers))) as pool:
-        for n, r in pool.map(lambda n: ask(n, "/break", breq, break_budget_s * len(public) + 60), breakers):
+        for n, r in pool.map(lambda n: ask(n, "/break", breq(n["uid"]), per_target * len(slices[n["uid"]]) + 60), breakers):
             if isinstance(r, dict):
                 answered.append(n["uid"])
             for wt in (r or {}).get("witnesses", [])[:64]:
@@ -171,7 +175,8 @@ def main():
     ap.add_argument("--rounds", type=int, default=0, help="0 = run forever")
     ap.add_argument("--interval", type=int, default=300, help="seconds between rounds")
     ap.add_argument("--timeout", type=int, default=300, help="translator commit timeout (s)")
-    ap.add_argument("--break-budget", type=float, default=15, help="breaker seconds per target")
+    ap.add_argument("--break-budget", type=float, default=15, help="most breaker seconds per target")
+    ap.add_argument("--break-round", type=float, default=240, help="breaker seconds per round, split across targets")
     ap.add_argument("--no-weights", action="store_true")
     ap.add_argument("--no-anchor", action="store_true", help="don't anchor record digests on the EVM")
     a = ap.parse_args()
@@ -187,7 +192,7 @@ def main():
         next_secret = secrets.token_hex(32)
         pending = [dict(p) for p in state["pending"]]  # a failed round must leave the pending pool as it was
         try:
-            block, record = run_round(sub, w, a.netuid, a.timeout, a.break_budget, log, pending, secret, next_secret)
+            block, record = run_round(sub, w, a.netuid, a.timeout, a.break_budget, log, pending, secret, next_secret, a.break_round)
         except Exception as e:  # network blip: skip the round; the secret was never revealed, so it is reused
             log(f"round failed: {type(e).__name__} {e}; retrying in 60 s")
             time.sleep(60)

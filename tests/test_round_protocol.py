@@ -350,3 +350,15 @@ def test_certificate_checks_the_whole_run(tmp_path):
     res = {n: ok for n, ok, _ in cert.check({**c, "records": [(tmp_path / f"{i}.json").read_text() for i in (100, 101, 102)],
                                             "anchor": None})}
     assert not res["never broken"] and not res["anchored on chain"]
+
+
+def test_break_targets_are_shared_until_the_cap_then_sharded_with_full_coverage():
+    back = {f"p{i}": f"{i}:1" for i in range(30)} | {"c": rnd.CANARY_ID}
+    pids = list(back)
+    small = rnd.assign_targets(pids, back, [2, 5, 6], "salt", per_target=10, round_s=400)
+    assert all(s == set(pids) for s in small.values())  # 31 targets x 10 s fits in 400 s: everyone sees everything
+    big = rnd.assign_targets(pids, back, [2, 5, 6], "salt", per_target=10, round_s=120)  # 12 slots: canary + 11
+    assert all("c" in s and len(s) == 12 for s in big.values())
+    assert set().union(*big.values()) == set(pids)  # 3 x 11 >= 30: every target still covered this round
+    assert big == rnd.assign_targets(pids, back, [6, 2, 5], "salt", per_target=10, round_s=120)
+    assert big != rnd.assign_targets(pids, back, [2, 5, 6], "salt2", per_target=10, round_s=120)

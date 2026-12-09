@@ -14,6 +14,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import threading
 from functools import lru_cache
 from pathlib import Path
 
@@ -118,7 +119,9 @@ def _cached(kind: str, src: str, make) -> bytes:
         return path.read_bytes()
     wasm = make()
     CACHE.mkdir(parents=True, exist_ok=True)
-    path.write_bytes(wasm)
+    tmp = path.with_suffix(f".{os.getpid()}.{threading.get_ident()}.tmp")
+    tmp.write_bytes(wasm)
+    os.replace(tmp, path)  # atomic: parallel compiles of the same source never see a half-written file
     return wasm
 
 

@@ -36,11 +36,21 @@ so customer volume supports the subnet token directly rather than through a trea
 | Validator judging, per translation | under 0.3 s including compile; 0.02 s for 120 hidden tests on a compiled module | `leb128` and the 200-line `calc` interpreter |
 | Witness check | one WASM run of each side, fuel-metered | deterministic, so every validator gets the same answer |
 | Escrow gas | about 0.0005 τ per customer job, all steps | from the testnet run (`docs/escrow-run.md`) |
+| Breaker search over the window | 600 CPU-seconds (20 rounds x 10 s x 3 breakers) | the largest cost, and the one that buys the guarantee |
+| **All-in, per certified function** | **about $0.004 plus gas** at an assumed $0.02 per vCPU-hour | [`docs/throughput.md`](throughput.md), measured cold on recorded live translations |
 
 Validation is cheap because no model is asked for an opinion: a verdict is two deterministic
 WebAssembly runs, compared byte for byte. That's what lets the subnet scale. Adding validators means
 more people re-running the same checks (`python -m quench verify` re-judges logged rounds), not more
 judgment calls to reconcile.
+
+Judging also scales with cores: each compile is its own `rustc` process, and 14 translations judge
+in 0.4 s against 1.9 s one at a time. Breaker time is capped per round; past the cap, targets are
+sharded so each still meets a breaker every round ([`docs/throughput.md`](throughput.md)).
+
+**Beyond emissions:** any fee above the all-in cost pays the translator and breakers for the work
+itself, before emissions, and 10% of it buys the subnet's own token. At a few dollars per function,
+the fee covers miner cost several hundred times over.
 
 ## Pricing (proposal, not tested with buyers)
 
