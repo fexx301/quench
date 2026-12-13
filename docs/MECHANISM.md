@@ -145,7 +145,9 @@ own translator loses for any outside discovery rate q ≥ 0.05.
   backdoors over 20 families, against 231/320 for plain fuzzing and 254/320 with the dictionary (and
   368/368 over all 23 families on the current executor) (`docs/breaker-tiers.md`). These shapes are ours, so a harder trigger can still
   escape; breakers who handle it earn more, and canary backdoors draw from all shapes, so the floor
-  pay rewards breadth.
+  pay rewards breadth. On the live targets the methods split the other way too: run alone over 241
+  canaries and staged backdoors from 161 rounds, the symbolic tier finds 152/152 backdoors but 9/89
+  mutants, and the fuzzer 89/89 mutants but 119/152 backdoors (`docs/breaker-split.md`).
 * **Escrow trust.** A kill, accept or reject executes once `quorum` distinct permitted validators attest
   to the same action; the testnet deployment uses quorum 1 because only one of NetUID 692's two validators (uid 0) has an
   EVM key linked to vote. With
