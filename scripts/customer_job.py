@@ -302,7 +302,7 @@ def main():
     r.add_argument("examples")
     r.add_argument("--record", required=True, help="job record (state while running, evidence after)")
     r.add_argument("--window", type=int, default=60, help="break window in blocks (about 12 s each)")
-    r.add_argument("--escrow", default=ESCROW_V3, help=f"escrow for a new job (v3 quorum 2: {job.ESCROW_V3_Q2}); a record resumes on its own")
+    r.add_argument("--escrow", default=job.ESCROW_V3_Q2, help=f"escrow for a new job (default v3 quorum 2; v3 quorum 1: {ESCROW_V3}); a record resumes on its own")
     rp = sub.add_parser("report")
     rp.add_argument("record")
     rp.add_argument("--what", default="musl v1.2.5 fnmatch plus our C-locale glue ([examples/jobs/fnmatch](../../examples/jobs/fnmatch))")
