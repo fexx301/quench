@@ -92,6 +92,13 @@ def run(a) -> int:
     if "job" not in st:
         if bal("customer") < FEE / 1e18 + 0.002:
             raise SystemExit("customer key can't pay the fee: top it up first")
+        # After a stop longer than the subnet's activity_cutoff, the chain marks the validator inactive
+        # until the next epoch, and every accept/kill/audit vote reverts NotAValidator: don't bond into that.
+        try:
+            call("validatorUid(address)(uint16)", KEYS["validator"]["address"])
+        except subprocess.CalledProcessError:
+            raise SystemExit("the escrow doesn't see an active validator yet (inactive until the next epoch "
+                             "after it sets weights): run this again then")
         code = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
         job_id = int(call("jobCount()(uint256)").split()[0])
         st.update(kind="job", escrow=escrow_job.ESCROW, job=job_id, window=a.window, audit_window=AUDIT_WINDOW,
