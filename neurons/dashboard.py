@@ -273,6 +273,12 @@ class Log:
             self.at = time.time()
             return self.cache
 
+    def replay(self, block: str):
+        from quench.replay import bundle
+        with self.lock:
+            return bundle(self._records(), self._json("anchors.json", {}), block,
+                          lambda n: (self.d / f"{n}.json").read_text())
+
     def round(self, block: str):
         f = self.d / f"{block}.json"
         if not f.exists():
@@ -320,6 +326,13 @@ def handler(log: Log, page: Path):
                 return self._send(200, (page.parent / "fonts" / m.group(1)).read_bytes(), "font/woff2")
             if path == "/api/summary":
                 return self._send(200, json.dumps(log.summary()).encode(), "application/json")
+            m = re.fullmatch(r"/api/replay/(latest|[0-9]{1,12})", path)
+            if m:
+                try:
+                    result = log.replay(m[1])
+                except (ValueError, LookupError) as e:
+                    result = {"error": str(e)}
+                return self._send(200, json.dumps(result).encode(), "application/json")
             m = re.fullmatch(r"/api/round/(\d{1,12})", path)
             if m:
                 r = log.round(m.group(1))

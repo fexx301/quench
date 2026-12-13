@@ -64,6 +64,19 @@ def _kill_cap(rec: dict, target: str, entry) -> int:
     return 4096
 
 
+def cmd_replay(a) -> int:
+    from . import replay
+    try:
+        lines = replay.run(a.block)
+    except (OSError, RuntimeError, ValueError, TypeError, LookupError, build.CompileError) as e:
+        print(f"replay failed: {e}", file=sys.stderr)
+        return 1
+    for line in lines:
+        print(f"  ok   {line}")
+    print("round replay passed")
+    return 0
+
+
 def cmd_verify(a) -> int:
     d = Path(a.rounds)
     head = (d / "HEAD").read_text().strip()
@@ -201,6 +214,8 @@ def main():
     t.add_argument("file")
     t.add_argument("-o", "--output")
     t.add_argument("--break-seconds", type=float, default=30)
+    r = sp.add_parser("replay", help="download and rejudge a public round against its testnet anchor")
+    r.add_argument("--block", type=int, help="round start block (default: latest anchored round)")
     v = sp.add_parser("verify")
     v.add_argument("rounds", nargs="?", default=str(Path(__file__).resolve().parent.parent / "rounds"))
     v.add_argument("--rejudge", type=int, default=3)
@@ -216,7 +231,7 @@ def main():
     k.add_argument("--anchor", action="store_true", help="read the anchor transaction from the chain")
     k.add_argument("--validator-address", default=None, help="require anchor tx to come from this EVM address")
     a = ap.parse_args()
-    sys.exit({"translate": cmd_translate, "verify": cmd_verify, "certify": cmd_certify, "check-cert": cmd_check_cert}[a.cmd](a))
+    sys.exit({"replay": cmd_replay, "translate": cmd_translate, "verify": cmd_verify, "certify": cmd_certify, "check-cert": cmd_check_cert}[a.cmd](a))
 
 
 if __name__ == "__main__":

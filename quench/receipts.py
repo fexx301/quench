@@ -2,10 +2,8 @@
 from __future__ import annotations
 
 import re
-import time
 from collections import Counter, defaultdict
 from decimal import Decimal
-from urllib.error import HTTPError
 
 from eth_abi import decode
 from eth_utils import keccak
@@ -32,13 +30,7 @@ for signature in (
 
 
 def read_receipt(tx):
-    for attempt in range(4):
-        try:
-            return anchor._rpc("eth_getTransactionReceipt", [tx])
-        except HTTPError as exc:
-            if exc.code != 429 or attempt == 3:
-                raise
-            time.sleep(2 ** attempt)
+    return anchor.read_transaction(tx, receipt=True)
 
 
 def _require(condition, reason):

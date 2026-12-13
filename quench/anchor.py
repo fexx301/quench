@@ -6,6 +6,7 @@ import json
 import os
 import time
 import urllib.request
+from urllib.error import HTTPError
 from pathlib import Path
 
 RPC = os.environ.get("QUENCH_EVM_RPC", "https://test.chain.opentensor.ai")
@@ -60,14 +61,26 @@ def anchor(digest: str, role: str = "validator", rpc_url: str | None = None) -> 
     return tx_hash
 
 
+def read_transaction(tx: str, *, receipt: bool = False, rpc_url: str | None = None):
+    """Back off on rate-limited public reads. Never retry a send here."""
+    method = "eth_getTransactionReceipt" if receipt else "eth_getTransactionByHash"
+    for attempt in range(4):
+        try:
+            return _rpc(method, [tx], rpc_url, timeout=30)
+        except HTTPError as exc:
+            if exc.code != 429 or attempt == 3:
+                raise
+            time.sleep(2 ** attempt)
+
+
 def verify_anchor(tx: str, expected_from: str | None = None, rpc_url: str | None = None) -> tuple[str, str | None, bool]:
     """Read an anchor tx and its receipt from EVM RPC.
     Returns (digest_hex, sender_address, valid) where `valid` requires receipt status == 0x1
     and (when `expected_from` is given) matching sender address."""
-    tx_obj = _rpc("eth_getTransactionByHash", [tx], rpc_url, timeout=30)
+    tx_obj = read_transaction(tx, rpc_url=rpc_url)
     if not tx_obj:
         return "", None, False
-    rec = _rpc("eth_getTransactionReceipt", [tx], rpc_url, timeout=30)
+    rec = read_transaction(tx, receipt=True, rpc_url=rpc_url)
     if not rec or rec.get("status") != "0x1":
         return "", tx_obj.get("from"), False
     sender = tx_obj.get("from")
