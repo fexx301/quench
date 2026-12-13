@@ -168,7 +168,7 @@ contract QuenchEscrowTest is Test {
         vm.prank(v3); e2.accept(id, idx);
         // Breaker posts witness on chain; all validators attest the canonical claimId 0.
         vm.prank(breaker);
-        uint256 claimId = e2.submitWitness(id, idx, breaker, witness, 64);
+        uint256 claimId = e2.submitWitness(id, idx, witness, 64);
         assertEq(claimId, 0);
         vm.prank(v0); e2.attestKill(id, idx, claimId, witness);
         assertEq(e2.claimable(breaker), 0);
@@ -215,7 +215,7 @@ contract QuenchEscrowTest is Test {
         assertEq(accounted, 1 ether + 7 + 0.3 ether);
     }
 
-    function test_auditWindowAndAuditKillPayCustomerNotBreaker() public {
+    function test_auditWindowAndAuditKillBurnTheBond() public {
         vm.prank(customer);
         uint256 id = esc.postJobWithAudit{value: 1 ether}(keccak256("c"), 10, 5, 1000);
         uint256 idx = _bond(esc, translator, id);
@@ -228,10 +228,35 @@ contract QuenchEscrowTest is Test {
         esc.kill(id, idx, breaker, witness, 0);
         vm.expectRevert(QuenchEscrow.WindowOpen.selector);
         esc.close(id);
+        uint256 burnedBefore = esc.BURN().balance;
         vm.prank(v0);
         esc.auditKill(id, idx, witness, 64);
         assertEq(esc.claimable(breaker), 0);
-        assertEq(esc.claimable(customer), 0.1 ether);
+        assertEq(esc.claimable(customer), 0);
+        assertEq(esc.BURN().balance - burnedBefore, 0.1 ether);
+        vm.roll(block.number + 5);
+        vm.expectRevert(QuenchEscrow.WindowOpen.selector);
+        esc.close(id);  // no survivor and the job hasn't expired: the fee waits for the deadline
+        vm.roll(block.number + 1000);
+        esc.close(id);
+        assertEq(esc.claimable(customer), 1 ether);  // the fee comes back; the burned bond doesn't
+    }
+
+    function test_witnessClaimNamesItsSenderAndJunkClaimsCantCrowdItOut() public {
+        uint256 id = _job(esc);
+        uint256 idx = _bond(esc, translator, id);
+        vm.prank(v0); esc.accept(id, idx);
+        for (uint256 i = 0; i < 40; i++) {  // more than any fixed cap
+            vm.prank(address(0xBAD)); esc.submitWitness(id, idx, hex"00", 1);
+        }
+        vm.prank(breaker);
+        uint256 claimId = esc.submitWitness(id, idx, witness, 64);
+        (address who,,) = esc.claims(id, idx, claimId);
+        assertEq(who, breaker);
+        (address junk,,) = esc.claims(id, idx, 0);
+        assertEq(junk, address(0xBAD));  // a copier can only name itself; validators attest the protocol's winner
+        vm.prank(v0); esc.attestKill(id, idx, claimId, witness);
+        assertEq(_withdraw(esc, breaker), 0.1 ether);
     }
 
     function test_revertingTranslatorCannotBrickClose() public {

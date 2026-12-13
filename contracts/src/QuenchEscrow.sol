@@ -26,9 +26,11 @@ interface IStakingV2 {
 /// - Pull-over-push withdrawals (`claimable` + `withdraw`) eliminate push-payment fund-locking DoS.
 /// - Reentrancy guard + checks-effects-interactions prevent cross-job drain in `close`.
 /// - On-chain witness claims (`submitWitness` + `attestKill`) prevent quorum vote splits when
-///   multiple breakers find valid witnesses in the same round.
+///   multiple breakers find valid witnesses in the same round. A claim names its sender as the
+///   breaker; validators attest only the claim whose breaker won the off-chain commit-reveal.
 /// - Dedicated post-window `auditWindow` + `auditKill` lets validators execute pre-payout audits
-///   without racing the break window; an audit kill returns the translator's bond to the customer.
+///   without racing the break window; an audit kill burns the translator's bond, so it pays nobody
+///   (neither a breaker nor the customer gains from it).
 /// - `activeBonds` tracks live slots so rejected junk bonds cannot permanently exhaust `MAX_BONDS`.
 /// - Exact rao accounting + dust refund leaves zero wei stranded in escrow.
 contract QuenchEscrow {
@@ -45,7 +47,7 @@ contract QuenchEscrow {
     uint256 public constant MAX_TOTAL_BONDS = 64; // hard gas bound for close() loop
     uint256 public constant MAX_WITNESS_BYTES = 4096;
     uint32 public constant MAX_CAP = 4096;
-    uint256 public constant MAX_CLAIMS_PER_BOND = 16;
+    address public constant BURN = 0x000000000000000000000000000000000000dEaD;
 
     enum State { Bonded, Accepted, Rejected, Killed, Survived, Expired }
 
@@ -90,7 +92,7 @@ contract QuenchEscrow {
     event Rejected(uint256 indexed jobId, uint256 idx);
     event WitnessSubmitted(uint256 indexed jobId, uint256 indexed idx, uint256 claimId, address breaker, bytes witness, uint32 cap);
     event Killed(uint256 indexed jobId, uint256 idx, address breaker, bytes witness, uint32 cap);
-    event AuditKilled(uint256 indexed jobId, uint256 idx, bytes witness, uint32 cap);
+    event AuditKilled(uint256 indexed jobId, uint256 idx, bytes witness, uint32 cap, uint256 burned);
     event Closed(uint256 indexed jobId, uint256 survivors, uint256 feeShare, uint256 staked);
     event Credited(address indexed to, uint256 amount);
     event Withdrawn(address indexed to, uint256 amount);
@@ -211,21 +213,22 @@ contract QuenchEscrow {
         _credit(jobs[jobId].customer, b.amount);
     }
 
-    /// Permissionlessly register a candidate witness on chain so all validators can replay and attest
-    /// the same `claimId` without splitting quorum votes across competing breakers.
-    function submitWitness(uint256 jobId, uint256 idx, address breaker, bytes calldata witness, uint32 cap)
+    /// Register a candidate witness on chain, with the sender as its breaker, so all validators can replay
+    /// and attest the same `claimId` without splitting quorum votes across competing breakers. Nothing
+    /// iterates over claims, so their number is unbounded (each costs its sender gas): junk claims can't
+    /// crowd out a real one.
+    function submitWitness(uint256 jobId, uint256 idx, bytes calldata witness, uint32 cap)
         public
         returns (uint256 claimId)
     {
-        if (breaker == address(0) || witness.length > MAX_WITNESS_BYTES || cap > MAX_CAP) revert InvalidParams();
+        if (witness.length > MAX_WITNESS_BYTES || cap > MAX_CAP) revert InvalidParams();
         Bond storage b = bonds[jobId][idx];
         if (b.state != State.Accepted) revert BadState();
         if (block.number >= b.acceptedAt + jobs[jobId].window) revert WindowClosed();
         WitnessClaim[] storage list = claims[jobId][idx];
-        if (list.length >= MAX_CLAIMS_PER_BOND) revert TooManyBonds();
         claimId = list.length;
-        list.push(WitnessClaim(breaker, keccak256(witness), cap));
-        emit WitnessSubmitted(jobId, idx, claimId, breaker, witness, cap);
+        list.push(WitnessClaim(msg.sender, keccak256(witness), cap));
+        emit WitnessSubmitted(jobId, idx, claimId, msg.sender, witness, cap);
     }
 
     /// Attest to an on-chain witness claim by `claimId` (prevents multi-validator vote splits).
@@ -255,8 +258,9 @@ contract QuenchEscrow {
         _credit(breaker, b.amount);
     }
 
-    /// Pre-payout validator audit kill: allowed through `window + auditWindow`.
-    /// Pays no breaker (prevents self-kill coalition profit); returns the slashed bond to the customer.
+    /// Pre-payout validator audit kill: allowed through `window + auditWindow`. The bond is burned: paying
+    /// a breaker would reward a self-kill coalition, and paying the customer would reward a customer who
+    /// also runs a validator for killing translations it has already seen.
     function auditKill(uint256 jobId, uint256 idx, bytes calldata witness, uint32 cap) external {
         if (witness.length > MAX_WITNESS_BYTES || cap > MAX_CAP) revert InvalidParams();
         Bond storage b = bonds[jobId][idx];
@@ -266,8 +270,9 @@ contract QuenchEscrow {
         if (!_attest(keccak256(abi.encode("auditKill", jobId, idx, keccak256(witness), cap)))) return;
         b.state = State.Killed;
         activeBonds[jobId] -= 1;
-        emit AuditKilled(jobId, idx, witness, cap);
-        _credit(j.customer, b.amount);
+        emit AuditKilled(jobId, idx, witness, cap, b.amount);
+        (bool ok,) = payable(BURN).call{value: b.amount}("");  // BURN has no code, so this can't revert
+        require(ok, "burn failed");
     }
 
     /// Anyone may close a job once no translation is still open (including its audit window).
