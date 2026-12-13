@@ -236,6 +236,12 @@ def append_record(record: dict) -> str:
     return digest
 
 
+def until_slot(period: float, offset: float, now: float) -> float:
+    """Seconds to the next round start at offset + k * period. A fixed sleep after rounds of varying length lets
+    two validators drift into each other's break phase; fixed slots keep them `offset` apart for good."""
+    return (offset - now) % period
+
+
 def main():
     global ROUNDS, STATE, ANCHORS, SECRET
     ap = argparse.ArgumentParser()
@@ -244,7 +250,9 @@ def main():
     ap.add_argument("--network", default="test")
     ap.add_argument("--netuid", type=int, default=692)
     ap.add_argument("--rounds", type=int, default=0, help="0 = run forever")
-    ap.add_argument("--interval", type=int, default=300, help="seconds between rounds")
+    ap.add_argument("--interval", type=int, default=300, help="seconds between rounds (when --slot-period is 0)")
+    ap.add_argument("--slot-period", type=int, default=0, help="start rounds on a fixed clock: every N seconds (0 = off)")
+    ap.add_argument("--slot-offset", type=int, default=0, help="seconds after each period boundary this validator starts")
     ap.add_argument("--timeout", type=int, default=300, help="translator commit timeout (s)")
     ap.add_argument("--break-budget", type=float, default=15, help="most breaker seconds per target")
     ap.add_argument("--break-round", type=float, default=240, help="breaker seconds per round, split across targets")
@@ -262,6 +270,10 @@ def main():
     sub, w = chain.connect(a.network), chain.wallet(a.wallet, a.hotkey)
     state = json.loads(STATE.read_text()) if STATE.exists() else {"ema": {}, "last_weights_block": 0}
     done = 0
+    if a.slot_period:  # a restart waits for its slot, so two validators restarted together still alternate
+        wait = until_slot(a.slot_period, a.slot_offset, time.time())
+        log(f"first round in {wait:.0f} s (slot every {a.slot_period} s at offset {a.slot_offset} s)")
+        time.sleep(wait)
     while True:
         state.setdefault("pending", [])
         # a missing secret file means no commitment was published for this round: verify reports a restart
@@ -310,7 +322,7 @@ def main():
         done += 1
         if a.rounds and done >= a.rounds:
             return
-        time.sleep(a.interval)
+        time.sleep(until_slot(a.slot_period, a.slot_offset, time.time()) if a.slot_period else a.interval)
 
 
 if __name__ == "__main__":

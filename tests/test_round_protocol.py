@@ -453,3 +453,16 @@ def test_breaker_answers_concurrent_callers(workers):
     finally:
         pool.shutdown(wait=False)  # a hung call must fail the test, not hang it
     assert all(len(o["witnesses"]) == 2 for o in outs)
+
+
+def test_validator_slots_stay_apart():
+    """Rounds of any length: two validators at offsets 0 and 450 of a 900 s period never start closer than 450 s."""
+    import random
+    from neurons.validator import until_slot
+    rng = random.Random(7)
+    for _ in range(200):
+        now = rng.uniform(0, 10 ** 7)
+        a, b = now + until_slot(900, 0, now), now + until_slot(900, 450, now)
+        assert 0 <= a - now < 900 and 0 <= b - now < 900
+        assert a % 900 == 0 and (b - 450) % 900 == 0
+        assert abs(a - b) == 450

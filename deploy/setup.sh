@@ -36,10 +36,9 @@ while IFS='|' read -r name script args; do
   [[ -z "$name" || "$name" == \#* ]] && continue
   printf 'SCRIPT=%s\nARGS=%s\n' "$script" "$args" > "/etc/quench/$name.env"
 done < /opt/quench/deploy/neurons.conf
-# both validators sleep a fixed interval after each ~5-minute round, so started together they stay in lockstep
-# and their break phases fight over the CPUs; B starts 7 minutes after A so the busy phases alternate
-install -d /etc/systemd/system/quench@validator_b.service.d
-printf '[Service]\nExecStartPre=/bin/sleep 420\nTimeoutStartSec=infinity\n' > /etc/systemd/system/quench@validator_b.service.d/stagger.conf
+# the validators start rounds on fixed clock slots 450 s apart (neurons.conf), so no start delay is needed;
+# remove the old one (a 7-minute ExecStartPre) where an earlier setup installed it
+rm -f /etc/systemd/system/quench@validator_b.service.d/stagger.conf
 systemctl daemon-reload
 # the compiler runs inside bubblewrap; Ubuntu's AppArmor userns rule must let the quench user use it
 sudo -u quench bwrap --ro-bind / / --unshare-all --die-with-parent true && echo "sandbox: bwrap works for the quench user" \
