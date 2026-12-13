@@ -21,7 +21,9 @@ NoNewPrivileges=true
 ProtectSystem=strict
 ReadWritePaths=/opt/quench /home/quench/.bittensor /tmp
 PrivateTmp=true
-MemoryMax=4G
+# peaks seen on the 3.7 GB server: 65-250 MB per unit; these stop one runaway from swapping out the rest
+MemoryHigh=1G
+MemoryMax=1536M
 TasksMax=256
 
 [Install]

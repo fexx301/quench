@@ -18,6 +18,11 @@ cat >/etc/logrotate.d/quench <<'ROTATE'
 }
 ROTATE
 chown -R quench:quench /opt/quench && install -d -o quench -g quench /opt/quench/logs
+# swap only under real pressure
+echo 'vm.swappiness=10' > /etc/sysctl.d/90-quench.conf && sysctl -q -p /etc/sysctl.d/90-quench.conf
+# keys only over SSH; 00- sorts before cloud-init's drop-in, and sshd keeps the first value it reads
+printf 'PasswordAuthentication no\nKbdInteractiveAuthentication no\n' > /etc/ssh/sshd_config.d/00-quench.conf
+sshd -t && systemctl try-reload-or-restart ssh
 sudo -iu quench bash -s <<'USER'
 set -euo pipefail
 command -v ~/.local/bin/uv >/dev/null || curl -LsSf https://astral.sh/uv/install.sh | sh
