@@ -16,17 +16,17 @@ $SSH "$HOST" 'bash /opt/quench/deploy/setup.sh'
 $SSH "$HOST" 'install -d -m 700 -o quench -g quench /home/quench/.bittensor /home/quench/.bittensor/wallets /home/quench/.bittensor/quench-evm'
 
 W=$HOME/.bittensor/wallets
-for w in quench quench-ops; do
-  rsync -a -e "$SSH" --chmod=D700,F600 --include coldkeypub.txt --include 'hotkeys/' --include 'hotkeys/**' --exclude '*' \
-    "$W/$w/" "$HOST:/home/quench/.bittensor/wallets/$w/"
+for w in quench quench-ops; do  # macOS rsync has no --chmod: tar exactly these two paths, permissions set there
+  COPYFILE_DISABLE=1 tar -C "$W/$w" -cf - coldkeypub.txt hotkeys | \
+    $SSH "$HOST" "umask 077 && install -d -m 700 /home/quench/.bittensor/wallets/$w && tar -C /home/quench/.bittensor/wallets/$w -xf -"
 done
 $SSH "$HOST" 'for w in quench quench-ops; do test ! -e /home/quench/.bittensor/wallets/$w/coldkey || { echo "a coldkey reached the server: $w"; exit 1; }; done'
 
 tmp=$(mktemp); trap 'rm -f "$tmp"' EXIT
 python3 -c 'import json,sys; k=json.load(open(sys.argv[1])); json.dump({"validator": k["validator"]}, open(sys.argv[2], "w"))' \
   "$HOME/.bittensor/quench-evm/keys.json" "$tmp"   # the anchoring key only, not the escrow test keys
-rsync -a -e "$SSH" --chmod=F600 "$tmp" "$HOST:/home/quench/.bittensor/quench-evm/keys.json"
-rsync -a -e "$SSH" --chmod=F640 "$HOME/.config/quench/llm.env" "$HOST:/etc/quench/llm.env"
+$SSH "$HOST" 'umask 077 && cat > /home/quench/.bittensor/quench-evm/keys.json' < "$tmp"
+$SSH "$HOST" 'umask 027 && cat > /etc/quench/llm.env' < "$HOME/.config/quench/llm.env"
 $SSH "$HOST" 'chown root:quench /etc/quench/llm.env && chown -R quench:quench /home/quench/.bittensor && chmod 700 /home/quench/.bittensor'
 
 # acceptance: the suite, and the same scoring bytes as the committed macOS run
