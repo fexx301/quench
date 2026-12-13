@@ -1,0 +1,64 @@
+name: Verify Quench certificate
+description: Re-verify a Quench translation certificate or escrow job record (safe-Rust gate, hidden tests, pre-payout audit, and optional on-chain anchor check).
+
+inputs:
+  certificate:
+    description: Path to a Quench certificate JSON (from `quench certify` or `scripts/customer_job.py`).
+    required: true
+  anchor:
+    description: Check the on-chain anchor transaction or escrow contract via the EVM RPC (`--anchor`).
+    required: false
+    default: "false"
+  validator-address:
+    description: Optional validator EVM address required as the anchor sender (`--validator-address`, round certificates only).
+    required: false
+    default: ""
+  evm-rpc:
+    description: Optional EVM JSON-RPC URL (`QUENCH_EVM_RPC`) used when `anchor` is true.
+    required: false
+    default: ""
+  python-version:
+    description: Python version to install (requires >= 3.11).
+    required: false
+    default: "3.13"
+
+runs:
+  using: composite
+  steps:
+    - name: Set up Python
+      uses: actions/setup-python@v5
+      with:
+        python-version: ${{ inputs.python-version }}
+
+    - name: Install pinned Rust toolchain (wasm32 target + rust-lld)
+      shell: bash
+      working-directory: ${{ github.action_path }}
+      run: rustup show
+
+    - name: Install Foundry (cast) for escrow anchor checks
+      if: inputs.anchor == 'true'
+      uses: foundry-rs/foundry-toolchain@v1
+
+    - name: Install Quench
+      shell: bash
+      run: pip install --quiet -e "${{ github.action_path }}"
+
+    - name: Run check-cert
+      shell: bash
+      env:
+        CERT_PATH: ${{ inputs.certificate }}
+        CHECK_ANCHOR: ${{ inputs.anchor }}
+        VALIDATOR_ADDRESS: ${{ inputs.validator-address }}
+        QUENCH_EVM_RPC: ${{ inputs.evm-rpc }}
+      run: |
+        args=("$CERT_PATH")
+        if [ "$CHECK_ANCHOR" = "true" ]; then
+          args+=("--anchor")
+        fi
+        if [ -n "$VALIDATOR_ADDRESS" ]; then
+          args+=("--validator-address" "$VALIDATOR_ADDRESS")
+        fi
+        if [ -z "$QUENCH_EVM_RPC" ]; then
+          unset QUENCH_EVM_RPC
+        fi
+        python -m quench check-cert "${args[@]}"
