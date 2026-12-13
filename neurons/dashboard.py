@@ -321,6 +321,13 @@ def handler(log: Log, page: Path):
             path = self.path.split("?", 1)[0]
             if path in ("/", "/index.html"):
                 return self._send(200, page.read_bytes(), "text/html; charset=utf-8")
+            if path in ("/playground", "/play/runner.js"):
+                name, kind = ("playground.html", "text/html") if path == "/playground" else ("play/runner.js", "text/javascript")
+                return self._send(200, (page.parent / name).read_bytes(), kind + "; charset=utf-8")
+            m = re.fullmatch(r"/(play|records)/(ns_parse|dns_parse|dn_comp-q2|fnmatch-v3)\.json", path)
+            if m:
+                folder = page.parent / "play" if m[1] == "play" else ROOT / "docs" / "jobs"
+                return self._send(200, (folder / (m[2] + ".json")).read_bytes(), "application/json")
             m = re.fullmatch(r"/fonts/([A-Za-z0-9-]{1,40}\.woff2)", path)
             if m and (page.parent / "fonts" / m.group(1)).is_file():
                 return self._send(200, (page.parent / "fonts" / m.group(1)).read_bytes(), "font/woff2")
