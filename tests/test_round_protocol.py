@@ -55,6 +55,22 @@ def test_signed_protocol_roundtrip_and_rejections():
         srv.shutdown()
 
 
+def test_handler_error_is_logged_not_sent(capsys):
+    validator, miner = _kp("//QuenchValidator"), _kp("//QuenchMiner")
+    def boom(caller, req):
+        raise KeyError("secret detail")
+    srv = protocol.serve(0, miner, {"/boom": boom}, allowed=lambda hk: hk == validator.ss58_address, host="127.0.0.1")
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        with pytest.raises(Exception) as e:
+            protocol.call(f"http://127.0.0.1:{srv.server_address[1]}", "/boom", {}, validator, miner.ss58_address)
+        assert "500" in str(e.value) and "secret detail" not in str(e.value)
+    finally:
+        srv.shutdown()
+    out = capsys.readouterr().out
+    assert "/boom: internal error" in out and "KeyError: 'secret detail'" in out
+
+
 def test_commitment_binds_payload_hotkey_task():
     c = protocol.commitment("fn x", "5Abc", "100")
     assert c != protocol.commitment("fn y", "5Abc", "100") != protocol.commitment("fn x", "5Abd", "100")

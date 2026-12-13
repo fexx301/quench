@@ -10,6 +10,7 @@ import hashlib
 import json
 import threading
 import time
+import traceback
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Callable
@@ -120,7 +121,8 @@ def serve(port: int, keypair, routes: dict[str, Callable[[str, dict], dict]],
                 except ValueError as e:
                     self.send_error(401, str(e))
                     return
-                except Exception:
+                except Exception:  # the caller gets a bare 500; the trace goes to this process's log
+                    print(f"{time.strftime('%H:%M:%S')} {self.path}: internal error\n{traceback.format_exc()}", flush=True)
                     self.send_error(500, "internal error")
                     return
                 self.send_response(200)
