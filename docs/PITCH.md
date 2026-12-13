@@ -86,12 +86,12 @@ has more at stake than a breaker needs to justify searching.
 ## Why Bittensor
 
 The guarantee comes from outsiders who are paid to break the code. That needs an open market of
-independent breakers, which a single company's test suite can't supply. We measured why on the live
-targets: run alone, the symbolic tier catches every backdoor (152/152) but only 9 of 89 mutants, and the
-fuzzer catches every mutant but misses 33 backdoors. Neither catches all 241; together they do
-([breaker-split.md](breaker-split.md)). A fixed method in one company's pipeline is one column of that
-table, and a translator can rehearse against it. Paying per kill rewards whichever method finds what the
-others miss. Bittensor provides:
+independent breakers, which a single company's test suite can't supply. On the live targets, no one
+method is enough: run alone, the symbolic tier catches every backdoor (152/152) but only 9 of 89 mutants,
+and the fuzzer catches every mutant but misses 33 backdoors ([breaker-split.md](breaker-split.md)). One
+company could run both, and our reference breaker does. What it can't do is keep adding methods nobody
+has written yet, or stay unknown to translators: a fixed pipeline can be rehearsed against until it
+finds nothing. Paying per kill rewards whichever method finds what the others miss. Bittensor provides:
 
 - Open registration, so anyone can join as a translator or a breaker.
 - Yuma consensus over deterministic verdicts, so validators agree byte for byte (CI replays rounds on
