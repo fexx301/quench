@@ -77,8 +77,10 @@ def run(a) -> int:
     examples = job.load_examples(Path(a.examples).read_text())
     rec_path = Path(a.record)
     st = json.loads(rec_path.read_text()) if rec_path.exists() else {}
-    escrow_job.ESCROW = st.get("escrow", ESCROW_V3)  # send() and call() read this module global
-    v3 = escrow_job.ESCROW.lower() == ESCROW_V3.lower()
+    escrow_job.ESCROW = st.get("escrow", a.escrow)  # send() and call() read this module global
+    v3 = escrow_job.ESCROW.lower() in job.V3_ESCROWS
+    st["quorum"] = int(call("quorum()(uint8)").split()[0]) if v3 else 1
+    voters = ["validator", "validator_b"][:st["quorum"]]  # one test EVM key per validator, each linked to its hotkey
 
     def save():
         rec_path.parent.mkdir(parents=True, exist_ok=True)
@@ -89,13 +91,20 @@ def run(a) -> int:
         save()
         note(f"{what}: {tx}")
 
+    def attest(what, sig, *args):
+        """Every validator votes; the escrow acts on the vote that reaches its quorum. A re-sent vote is a no-op."""
+        for i, r in enumerate(voters):
+            uid = call("validatorUid(address)(uint16)", KEYS[r]["address"]).split()[0]
+            step(what if len(voters) == 1 else f"{what} (validator uid {uid}, vote {i + 1} of {len(voters)})", send(r, sig, *args))
+
     if "job" not in st:
         if bal("customer") < FEE / 1e18 + 0.002:
             raise SystemExit("customer key can't pay the fee: top it up first")
         # After a stop longer than the subnet's activity_cutoff, the chain marks the validator inactive
         # until the next epoch, and every accept/kill/audit vote reverts NotAValidator: don't bond into that.
         try:
-            call("validatorUid(address)(uint16)", KEYS["validator"]["address"])
+            for r in voters:
+                call("validatorUid(address)(uint16)", KEYS[r]["address"])
         except subprocess.CalledProcessError:
             raise SystemExit("the escrow doesn't see an active validator yet (inactive until the next epoch "
                              "after it sets weights): run this again then")
@@ -154,11 +163,12 @@ def run(a) -> int:
     for uid, b in st["bonds"].items():
         if "verdict" not in b:
             v, fail = job.run_tests(c_src, st["translations"][uid], tests)
-            b["verdict"] = judge.SEMANTIC_DIVERGENCE_CAUGHT if fail else v.code
-            ok = b["verdict"] == judge.ACCEPTED
-            step(f"Validator: uid {uid}'s Rust {'passes the safe-Rust gate and ' + str(len(tests)) + ' hidden tests' if ok else b['verdict']}; "
-                 f"{'accept opens its window' if ok else 'reject'}",
-                 send("validator", "accept(uint256,uint256)" if ok else "reject(uint256,uint256)", job_id, b["idx"]))
+            verdict = judge.SEMANTIC_DIVERGENCE_CAUGHT if fail else v.code
+            ok = verdict == judge.ACCEPTED
+            attest(f"Validator: uid {uid}'s Rust {'passes the safe-Rust gate and ' + str(len(tests)) + ' hidden tests' if ok else verdict}; "
+                   f"{'accept opens its window' if ok else 'reject'}",
+                   "accept(uint256,uint256)" if ok else "reject(uint256,uint256)", job_id, b["idx"])
+            b["verdict"] = verdict  # recorded after every vote, so a resumed run re-sends the missing ones
 
     live = {u: b for u, b in st["bonds"].items() if b["verdict"] == judge.ACCEPTED}
     if not live:
@@ -195,10 +205,10 @@ def run(a) -> int:
                 v = judge.check_witness(c_wasm, judge.admit_translation(st["translations"][u])[1], data, cap)
                 if v.code != judge.SEMANTIC_DIVERGENCE_CAUGHT:
                     continue
+                attest(f"Breaker uid {buid} finds `{wt['hex']}` (cap {cap}) against uid {u}'s Rust; validator replays it "
+                       f"({v.detail[:70]}) and attests the kill: the breaker takes the bond",
+                       "kill(uint256,uint256,address,bytes,uint32)", job_id, live[u]["idx"], KEYS["breaker"]["address"], "0x" + wt["hex"], cap)
                 live[u]["killed"] = {"by": f"breaker uid {buid}", "hex": wt["hex"], "cap": cap, "round": r_no}
-                step(f"Breaker uid {buid} finds `{wt['hex']}` (cap {cap}) against uid {u}'s Rust; validator replays it "
-                     f"({v.detail[:70]}) and attests the kill: the breaker takes the bond",
-                     send("validator", "kill(uint256,uint256,address,bytes,uint32)", job_id, live[u]["idx"], KEYS["breaker"]["address"], "0x" + wt["hex"], cap))
         save()
         note(f"break round {r_no}: {sum(len(w) for _, w in answers)} witnesses from {len(answers)} breakers; block {block()}, kills until {kill_end}")
         time.sleep(20)
@@ -211,10 +221,12 @@ def run(a) -> int:
             u = eid.split(":")[1]
             if block() >= (audit_end if v3 else kill_end):
                 raise SystemExit(f"audit broke uid {u} too late to attest; the job must not be closed")
+            what = f"Pre-payout audit breaks uid {u}'s Rust with `{hx}`; validator attests the kill and the bond is burned"
+            if v3:
+                attest(what, "auditKill(uint256,uint256,bytes,uint32)", job_id, live[u]["idx"], "0x" + hx, cap)
+            else:
+                step(what, send("validator", "kill(uint256,uint256,address,bytes,uint32)", job_id, live[u]["idx"], DEAD, "0x" + hx, cap))
             live[u]["killed"] = {"by": "audit", "hex": hx, "cap": cap}
-            step(f"Pre-payout audit breaks uid {u}'s Rust with `{hx}`; validator attests the kill and the bond is burned",
-                 send("validator", "auditKill(uint256,uint256,bytes,uint32)", job_id, live[u]["idx"], "0x" + hx, cap) if v3 else
-                 send("validator", "kill(uint256,uint256,address,bytes,uint32)", job_id, live[u]["idx"], DEAD, "0x" + hx, cap))
         st["audited"] = {"survivors": survivors, "broke": sorted(found)}
         save()
         note(f"audit: {len(survivors)} survivors checked, broke {sorted(found) or 'none'}")
@@ -254,7 +266,7 @@ def report(a) -> int:
     out("How it ran: `scripts/customer_job.py` plays the customer and drives the escrow. The Rust came from the live translator "
         "miners over the subnet protocol (commit, then reveal), and the live breaker miners attacked it during the window. The miners are the subnet's reference neurons, all under one test coldkey (quench-ops): uid 1 is the LLM translator (`neurons/miner.py`); uid 4 is a staged backdoor adversary (`neurons/adversary.py`) that translates honestly, then plants a guard that returns a wrong value on a narrow input set; uid 7 is a staged lookup adversary that only submits the repo's reference when the C matches a family template. One test "
         "EVM key per role (customer, translator, breaker, validator) signed and received on behalf of the miners; the escrow runs "
-        "with quorum 1. The translator miner caches model responses by prompt, so its model call here replayed the response recorded "
+        f"with quorum {st.get('quorum', 1)}" + (" (validators uid 0 and uid 3 each vote with their own linked EVM key; both belong to the subnet owner)" if st.get("quorum", 1) > 1 else "") + ". The translator miner caches model responses by prompt, so its model call here replayed the response recorded "
         "when the same file was checked offline first.\n")
     out("| Step | Transaction |\n|---|---|")
     for what, tx in st["txs"]:
@@ -290,6 +302,7 @@ def main():
     r.add_argument("examples")
     r.add_argument("--record", required=True, help="job record (state while running, evidence after)")
     r.add_argument("--window", type=int, default=60, help="break window in blocks (about 12 s each)")
+    r.add_argument("--escrow", default=ESCROW_V3, help=f"escrow for a new job (v3 quorum 2: {job.ESCROW_V3_Q2}); a record resumes on its own")
     rp = sub.add_parser("report")
     rp.add_argument("record")
     rp.add_argument("--what", default="musl v1.2.5 fnmatch plus our C-locale glue ([examples/jobs/fnmatch](../../examples/jobs/fnmatch))")

@@ -24,7 +24,9 @@ from . import build, fuzz, judge, round as rnd, sandbox
 # mutation score from 104/200 to 110/200 (1000: 111/200); most mutants left are equivalent or need deeper search.
 HIDDEN_TESTS = 400
 ESCROW_V2 = "0x1Fde4C1FD9Aa3b909be00620883280CeCd9277DA"  # jobs 0-2 (docs/escrow-deployments.md)
-ESCROW_V3 = "0x62501B4843fA9Add2D9a3D96182CD10304B86522"  # new jobs
+ESCROW_V3 = "0x62501B4843fA9Add2D9a3D96182CD10304B86522"  # quorum 1 (job 3)
+ESCROW_V3_Q2 = "0x3bFfFeC4Ed50104E5c32dD737220fa3CBAf018Bd"  # same v3 code, quorum 2: validators uid 0 and uid 3
+V3_ESCROWS = {ESCROW_V3.lower(), ESCROW_V3_Q2.lower()}
 
 
 def load_examples(text: str) -> list[tuple[bytes, int]]:
@@ -127,7 +129,7 @@ def check(rec: dict, read_chain=None) -> list[tuple[str, bool, str]]:
     tests = hidden_tests(c_src, ex, salt)
     add("job record", rec.get("kind") == "job", f"job {rec['job']} on {rec['escrow']}, code {str(rec.get('code'))[:12]}")
     if read_chain:
-        v3 = rec["escrow"].lower() == ESCROW_V3.lower()  # v3's Job struct adds auditWindow before deadline
+        v3 = rec["escrow"].lower() in V3_ESCROWS  # v3's Job struct adds auditWindow before deadline
         sig = "jobs(uint256)(address,bytes32,uint256,uint32,uint32,uint64,bool)" if v3 else "jobs(uint256)(address,bytes32,uint256,uint32,uint64,bool)"
         got = read_chain(rec["escrow"], sig, rec["job"]).split("\n")
         add("C is the job's on-chain C", got[1].split()[0] == "0x" + hashlib.sha256(c_src.encode()).hexdigest(),

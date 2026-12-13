@@ -77,6 +77,7 @@ class Roster:
 
 EXPLORER = "https://evm-testscan.dev.opentensor.ai"
 ESCROW = "0x1Fde4C1FD9Aa3b909be00620883280CeCd9277DA"
+ESCROW_V3_Q2 = "0x3bFfFeC4Ed50104E5c32dD737220fa3CBAf018Bd"  # quench/job.py
 ESCROW_JOB = {  # fallback job summary (v2 testnet run)
     "title": "Job 0 · leb128 · fee 0.03 τ · 40-block window",
     "steps": [
@@ -108,7 +109,7 @@ def _load_customer_jobs(jobs_dir: Path) -> list[dict]:
                        else "Accepted" if "accept" in label.lower() else "Bonded" if "bond" in label.lower()
                        else "Posted")
                 steps.append([tag, label, tx])
-            ver = "v2" if rec.get("escrow", ESCROW).lower() == ESCROW.lower() else "v3"
+            ver = {ESCROW.lower(): "v2", ESCROW_V3_Q2.lower(): "v3 (quorum 2)"}.get(rec.get("escrow", ESCROW).lower(), "v3")
             aw = f" + {rec['audit_window']}-block audit window" if rec.get("audit_window") else ""
             out.append({
                 "job": rec.get("job"),
