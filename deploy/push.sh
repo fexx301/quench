@@ -11,7 +11,7 @@ cd "$(dirname "$0")/.."
 
 $SSH "$HOST" 'install -d /opt/quench'
 rsync -az --delete -e "$SSH" --exclude .venv --exclude .cache --exclude logs --exclude rounds --exclude rounds-b \
-  --exclude __pycache__ --exclude 'contracts/out' --exclude 'contracts/cache' ./ "$HOST:/opt/quench/"
+  --exclude __pycache__ --exclude 'engine/target' --exclude 'contracts/out' --exclude 'contracts/cache' ./ "$HOST:/opt/quench/"
 $SSH "$HOST" 'bash /opt/quench/deploy/setup.sh'
 $SSH "$HOST" 'install -d -m 700 -o quench -g quench /home/quench/.bittensor /home/quench/.bittensor/wallets /home/quench/.bittensor/quench-evm'
 

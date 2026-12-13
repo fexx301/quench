@@ -2,6 +2,9 @@
 # Prepare an Ubuntu server for Quench (run as root by deploy/push.sh; safe to rerun). Starts nothing.
 set -euo pipefail
 id quench >/dev/null 2>&1 || useradd --create-home --shell /bin/bash quench
+# 4 GB of swap: nine processes plus rustc and z3 on a 4 GB server
+[ -f /swapfile ] || { fallocate -l 4G /swapfile && chmod 600 /swapfile && mkswap -q /swapfile && echo '/swapfile none swap sw 0 0' >> /etc/fstab; }
+swapon --show | grep -q /swapfile || swapon /swapfile
 apt-get update -q && DEBIAN_FRONTEND=noninteractive apt-get install -yq curl git rsync build-essential bubblewrap logrotate
 install -d -m 750 -o root -g quench /etc/quench
 cat >/etc/logrotate.d/quench <<'ROTATE'
@@ -34,4 +37,7 @@ while IFS='|' read -r name script args; do
   printf 'SCRIPT=%s\nARGS=%s\n' "$script" "$args" > "/etc/quench/$name.env"
 done < /opt/quench/deploy/neurons.conf
 systemctl daemon-reload
+# the compiler runs inside bubblewrap; Ubuntu's AppArmor userns rule must let the quench user use it
+sudo -u quench bwrap --ro-bind / / --unshare-all --die-with-parent true && echo "sandbox: bwrap works for the quench user" \
+  || echo "sandbox: bwrap FAILED for the quench user (builds would run unsandboxed)"
 echo "setup done; units installed, none started"
