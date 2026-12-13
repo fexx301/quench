@@ -10,9 +10,11 @@
       attack it through the window. One test EVM key per role (customer, translator, breaker,
       validator) signs and receives on behalf of the miners. Steps: post the job; ask every
       translator miner (commit, then reveal); bond each translation; salt the hidden tests with a
-      block after the bonds; accept or reject; send breaker rounds until AUDIT_MARGIN blocks before
-      the window ends, attesting every replayed witness; run the pre-payout audit (a kill sends the
-      bond to a burn address); close the job after the window. Resumable: rerun the same command.
+      block after the bonds; accept or reject; send breaker rounds through the break window, attesting
+      every replayed witness; run the pre-payout audit in the job's audit window (an audit kill burns
+      the bond); close the job after it; each payee withdraws what it was credited (v3 pays by
+      withdrawal). New jobs go to QuenchEscrow v3; a record from a v2 job resumes on v2. Resumable:
+      rerun the same command.
 
   python scripts/customer_job.py report docs/jobs/<name>.json > docs/jobs/<name>.md
 """
@@ -29,11 +31,15 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from quench import build, chain, job, judge, protocol, round as rnd, sandbox  # noqa: E402
-from escrow_job import ESCROW, EXPLORER, KEYS, RPC, bal, block, call, h, send  # noqa: E402
+import escrow_job  # noqa: E402
+from escrow_job import EXPLORER, KEYS, RPC, bal, block, call, h, send  # noqa: E402
 
 FEE, BOND = 30_000_000_000_000_000, 10_000_000_000_000_000   # 0.03 and 0.01 TAO
-DEAD = "0x000000000000000000000000000000000000dEaD"          # an audit kill's bond goes here: it pays nobody
-AUDIT_MARGIN = 10                                            # blocks before the window ends: the audit kill must land inside it
+ESCROW_V3 = job.ESCROW_V3                                    # docs/escrow-deployments.md
+DEAD = "0x000000000000000000000000000000000000dEaD"          # v2 only: an audit kill's bond went here (v3's auditKill burns it)
+AUDIT_MARGIN = 10                                            # v2 only: the audit kill had to land inside the break window
+AUDIT_WINDOW = 20                                            # v3: blocks after the break window for the pre-payout audit
+KILL_MARGIN = 3                                              # stop break rounds this many blocks before kills close
 
 
 def check(a) -> int:
@@ -71,6 +77,8 @@ def run(a) -> int:
     examples = job.load_examples(Path(a.examples).read_text())
     rec_path = Path(a.record)
     st = json.loads(rec_path.read_text()) if rec_path.exists() else {}
+    escrow_job.ESCROW = st.get("escrow", ESCROW_V3)  # send() and call() read this module global
+    v3 = escrow_job.ESCROW.lower() == ESCROW_V3.lower()
 
     def save():
         rec_path.parent.mkdir(parents=True, exist_ok=True)
@@ -86,10 +94,11 @@ def run(a) -> int:
             raise SystemExit("customer key can't pay the fee: top it up first")
         code = subprocess.run(["git", "rev-parse", "HEAD"], capture_output=True, text=True).stdout.strip()
         job_id = int(call("jobCount()(uint256)").split()[0])
-        st.update(kind="job", escrow=ESCROW, job=job_id, window=a.window, code=code, c_src=c_src,
-                  examples=[[d.hex(), cap] for d, cap in examples], bonds={})
-        step(f"Customer posts job {job_id}: C sha256 {hashlib.sha256(c_src.encode()).hexdigest()[:16]}…, fee 0.03 τ, window {a.window} blocks",
-             send("customer", "postJob(bytes32,uint32,uint64)", h(c_src.encode()), a.window, 5000, value=FEE))
+        st.update(kind="job", escrow=escrow_job.ESCROW, job=job_id, window=a.window, audit_window=AUDIT_WINDOW,
+                  code=code, c_src=c_src, examples=[[d.hex(), cap] for d, cap in examples], bonds={})
+        step(f"Customer posts job {job_id}: C sha256 {hashlib.sha256(c_src.encode()).hexdigest()[:16]}…, fee 0.03 τ, "
+             f"break window {a.window} blocks, then an audit window of {AUDIT_WINDOW}",
+             send("customer", "postJobWithAudit(bytes32,uint32,uint32,uint64)", h(c_src.encode()), a.window, AUDIT_WINDOW, 5000, value=FEE))
     job_id, tid = st["job"], f"job{st['job']}"
     sub = chain.connect("test")
     kp = chain.wallet("quench-ops", "validator").hotkey
@@ -149,8 +158,10 @@ def run(a) -> int:
         raise SystemExit("no translation was accepted; nothing to break")
     opened = [int(bond_field(job_id, b["idx"], 3)) for b in live.values()]
     kill_end, end = min(opened) + st["window"], max(opened) + st["window"]  # kills only before the first window closes
+    aw = st.get("audit_window", 0) if v3 else 0
+    audit_end, end = kill_end + aw, end + aw  # v3: auditKill until window + auditWindow; close after it
     c_wasm = build.compile_c(c_src)
-    while not st.get("audited") and block() < kill_end - AUDIT_MARGIN:
+    while not st.get("audited") and block() < kill_end - (KILL_MARGIN if v3 else AUDIT_MARGIN):
         targets = {f"{job_id}:{u}": st["translations"][u] for u, b in live.items() if "killed" not in b}
         if not targets:
             break
@@ -191,10 +202,11 @@ def run(a) -> int:
                           {tid: types.SimpleNamespace(c_src=c_src)}, salt, corpus=examples)
         for eid, (hx, cap) in found.items():
             u = eid.split(":")[1]
-            if block() >= kill_end:
+            if block() >= (audit_end if v3 else kill_end):
                 raise SystemExit(f"audit broke uid {u} too late to attest; the job must not be closed")
             live[u]["killed"] = {"by": "audit", "hex": hx, "cap": cap}
             step(f"Pre-payout audit breaks uid {u}'s Rust with `{hx}`; validator attests the kill and the bond is burned",
+                 send("validator", "auditKill(uint256,uint256,bytes,uint32)", job_id, live[u]["idx"], "0x" + hx, cap) if v3 else
                  send("validator", "kill(uint256,uint256,address,bytes,uint32)", job_id, live[u]["idx"], DEAD, "0x" + hx, cap))
         st["audited"] = {"survivors": survivors, "broke": sorted(found)}
         save()
@@ -204,9 +216,15 @@ def run(a) -> int:
         time.sleep(6)
     if not st.get("closed"):
         assert st.get("audited"), "never close before the audit"
-        step("Window closes; the job is closed: survivors get their bonds back and split the fee, 10% of the fee is staked into NetUID 692",
+        step("Window closes; the job is closed: survivors get their bonds back and split the fee, 10% of the fee is staked into NetUID 692"
+             + (" (credited; each payee withdraws)" if v3 else ""),
              send("customer", "close(uint256)", job_id))
         st["closed"] = True
+    if v3:  # pull payments: every role collects what close(), kill() or reject() credited it
+        for role in ("translator", "breaker", "customer"):
+            owed = int(call("claimable(address)(uint256)", KEYS[role]["address"]).split()[0])
+            if owed:
+                step(f"{role.capitalize()} key withdraws {owed / 1e18:.4f} τ", send(role, "withdraw()"))
     for u, b in st["bonds"].items():
         b["state"] = ["Bonded", "Accepted", "Rejected", "Killed", "Survived", "Expired"][int(bond_field(job_id, b["idx"], 4))]
     save()
