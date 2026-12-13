@@ -151,14 +151,14 @@ h1 .hot { color: var(--ember-2); font-style: italic; }
 .sw { width: 9px; height: 9px; border-radius: 2px; }
 .fine { color: var(--ink-3); font-size: 12.5px; margin: 14px 0 0; }
 .steps { list-style: none; margin: 0; padding: 0; }
-.steps li { display: grid; grid-template-columns: 18px 1fr auto; gap: 12px; position: relative; padding: 0 0 14px; }
+.steps li { display: grid; grid-template-columns: 18px minmax(0, 1fr) auto; gap: 12px; position: relative; padding: 0 0 14px; }
 .steps li:last-child { padding-bottom: 0; }
 .steps li::before { content: ""; position: absolute; left: 8.25px; top: 15px; bottom: -1px; width: 1.5px; background: var(--line); }
 .steps li:last-child::before { display: none; }
 .steps .node { width: 10px; height: 10px; border-radius: 50%; margin: 5px 0 0 4px; background: var(--steel); position: relative; z-index: 1; }
 .steps li.kill .node { background: var(--ember); box-shadow: 0 0 10px var(--ember-glow); }
 .steps b { font-weight: 500; font-size: 13.5px; }
-.steps p { margin: 1px 0 0; font-size: 12.5px; color: var(--ink-3); }
+.steps p { margin: 1px 0 0; font-size: 12.5px; color: var(--ink-3); overflow-wrap: anywhere; }
 .steps a { font: 12px var(--mono); color: var(--steel); text-decoration: none; padding-top: 2px; white-space: nowrap; }
 .steps a:hover { text-decoration: underline; }
 .jobtitle { font-size: 13px; color: var(--ink-2); margin: 0 0 14px; }
