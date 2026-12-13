@@ -150,7 +150,7 @@ own translator loses for any outside discovery rate q ≥ 0.05.
   mutants, and the fuzzer 89/89 mutants but 119/152 backdoors (`docs/breaker-split.md`).
 * **Escrow trust.** A kill, accept or reject executes once `quorum` distinct permitted validators attest
   to the same action. The current testnet deployment uses quorum 2: both of NetUID 692's validators
-  (uid 0 and uid 3) have linked EVM keys, and its first job took two votes for each accept and kill
+  (uid 0 and uid 3) have linked EVM keys, and its three test jobs took two votes for each accept and kill
   (`docs/escrow-deployments.md`). Both validators have one owner here, so on testnet this shows the
   mechanism, not independence. With
   quorum 1, a validator colluding with a breaker could take an honest bond, but the witness bytes are on

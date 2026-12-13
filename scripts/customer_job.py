@@ -173,7 +173,8 @@ def run(a) -> int:
     live = {u: b for u, b in st["bonds"].items() if b["verdict"] == judge.ACCEPTED}
     if not live:
         raise SystemExit("no translation was accepted; nothing to break")
-    opened = [int(bond_field(job_id, b["idx"], 3)) for b in live.values()]
+    unkilled = [b for b in live.values() if "killed" not in b]
+    opened = [int(bond_field(job_id, b["idx"], 3)) for b in (unkilled or live.values())]
     kill_end, end = min(opened) + st["window"], max(opened) + st["window"]  # kills only before the first window closes
     aw = st.get("audit_window", 0) if v3 else 0
     audit_end, end = kill_end + aw, end + aw  # v3: auditKill until window + auditWindow; close after it

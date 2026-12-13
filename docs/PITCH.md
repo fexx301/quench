@@ -65,17 +65,18 @@ open-source maintainers under memory-safety pressure. These functions fit Quench
 JSON, UTF-8, DEFLATE, a tar lister and a Forth interpreter. Three families are upstream code taken verbatim: musl libc's DNS name decoder (`dn_expand`) and address parser (`inet_pton`), and the SipHash reference.
 
 **Wedge:** run Quench over well-known open-source C decoders and publish the certificates and the
-kills. Six pieces of upstream code have already run on the live subnet (musl's `fnmatch`, `dn_comp`,
-`dns_parse`, `dn_expand` and `inet_pton`, and the SipHash reference); the next ones, `ns_parse.c`
-first, are named in [ECONOMICS.md](ECONOMICS.md#go-to-market). A public kill of plausible-looking translated code is the clearest demo. From there, a CLI (`python -m quench translate file.c`) and a GitHub Action ([`action.yml`](../action.yml), running in [`.github/workflows/verify-cert.yml`](../.github/workflows/verify-cert.yml)) so migrating teams can verify certificates as a CI step.
+kills. Seven pieces of upstream code have already run on the live subnet (musl's `fnmatch`, `dn_comp`,
+`dns_parse`, `ns_parse` with `dn_skipname`, `dn_expand` and `inet_pton`, plus the SipHash reference);
+the next ones (`inet_aton.c`, `inet_ntop.c`, `ether.c`, `strverscmp.c`) are named in
+[ECONOMICS.md](ECONOMICS.md#go-to-market). A public kill of plausible-looking translated code is the clearest demo. From there, a CLI (`python -m quench translate file.c`) and a GitHub Action ([`action.yml`](../action.yml), running in [`.github/workflows/verify-cert.yml`](../.github/workflows/verify-cert.yml)) so migrating teams can verify certificates as a CI step.
 
 ## How it makes money
 
-A customer posts the C and a fee to `QuenchEscrow` on the Bittensor EVM. Six escrow jobs have run end
-to end on testnet, the last five with live miners. Job 3 ran on escrow v3 with an audit window
-([job 3](jobs/fnmatch-v3.md)), and the last two on a v3 deployment with quorum 2, where each accept
+A customer posts the C and a fee to `QuenchEscrow` on the Bittensor EVM. Seven escrow jobs have run
+end to end on testnet, the last six with live miners. Job 3 ran on escrow v3 with an audit window
+([job 3](jobs/fnmatch-v3.md)), and the last three on a v3 deployment with quorum 2, where each accept
 and kill took two validators' votes ([dn_comp-q2](jobs/dn_comp-q2.md),
-[dns_parse](jobs/dns_parse.md)). Each step below is a contract call:
+[dns_parse](jobs/dns_parse.md), [ns_parse](jobs/ns_parse.md)). Each step below is a contract call:
 
 - Translators post a **bond** with their translation. A breaker's kill pays the bond to the breaker.
 - Translations that survive the window split the **fee**.
@@ -97,7 +98,7 @@ before ~0.0005 τ escrow gas):
 | Tier | Proposed fee | Break window | Min translator bond | Measured variable cost (before gas) | Jobs/month to cover 50 miners' servers | Fit |
 |---|---|---|---|---|---|---|
 | **Standard** | **$5** / function | 20 break rounds (600 CPU-s) | 1× fee ($5 in TAO) | ~$0.004 | 79 | Small self-contained helpers and codecs |
-| **Parser** | **$20** / function | 60 break rounds (1,800 CPU-s) | 1× fee ($20 in TAO) | ~$0.011 | 20 | Untrusted-input parsers and decoders (e.g. `fnmatch`, `dn_comp`, `dns_parse`) |
+| **Parser** | **$20** / function | 60 break rounds (1,800 CPU-s) | 1× fee ($20 in TAO) | ~$0.011 | 20 | Untrusted-input parsers and decoders (e.g. `fnmatch`, `dn_comp`, `dns_parse`, `ns_parse`) |
 | **High-assurance** | **$50** / function | 180 break rounds (5,400 CPU-s) | 2× fee ($100 in TAO) | ~$0.031 | 8 | Security-critical parsers, or re-opens when new breaker tools land |
 
 Every tier stakes 10% of the paid fee into the subnet (0x805), leaving 90% for miners; the 1×–2×
@@ -130,7 +131,7 @@ Target dates are plans; the status column is what exists today.
 | Stage | Target | What ships | Status |
 |---|---|---|---|
 | 1. Testnet | done | Live subnet with staged adversaries, certificates, anchored round log, escrow, seed commitments | live on NetUID 692 since Dec 8, 2026, on a hosted server since Dec 13 |
-| 2. Pre-mainnet hardening | Dec 2026 | OS sandbox around the compiler on a Linux host, a public dashboard, an escrow quorum of 2 or more validators, more upstream C | sandbox and public dashboard live since Dec 13; escrow with quorum 2 ran two test jobs on Dec 13 (`dn_comp` and `dns_parse`, owner's two validators); six upstream pieces run. Done when an outside validator re-judges the round log and agrees |
+| 2. Pre-mainnet hardening | Dec 2026 | OS sandbox around the compiler on a Linux host, a public dashboard, an escrow quorum of 2 or more validators, more upstream C | sandbox and public dashboard live since Dec 13; escrow with quorum 2 ran three test jobs on Dec 13 (`dn_comp`, `dns_parse` and `ns_parse`, owner's two validators); seven upstream pieces run. Done when an outside validator re-judges the round log and agrees |
 | 3. Mainnet registration | Q1 2027 | Register the subnet (current mainnet registration cost: **192.40 τ**, dynamic — exact `192.399998289 τ`, queried via `btcli subnets create-cost --network finney` on Dec 13, 2026 at 13:44 UTC / 14:44 WAT; funded by an incubation program or validator/launch partner, not self-funded). Emissions run the rotating task families so translators and breakers compete from day one | done when outside breakers find canaries every round |
 | 4. First paid jobs | Q2 2027 | Open-source parser certificates published. Escrow on EVM mainnet. Design-partner pilots with teams migrating decoders | done when a first customer fee closes on chain with a buyback |
 | 5. Scale | H2 2027 | Function extraction from multi-file C, libc shims, longer windows sold as higher-assurance tiers | a multi-file library certified function by function, plus a breaker share of fees ([ECONOMICS.md](ECONOMICS.md#when-fees-can-replace-emissions)) |

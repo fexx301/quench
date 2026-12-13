@@ -29,3 +29,13 @@ jobs:
         with:
           certificate: docs/jobs/dn_comp-q2.json
           anchor: ${{ inputs.anchor == true }}
+      - name: Verify committed escrow job certificate (docs/jobs/dns_parse.json)
+        uses: ./
+        with:
+          certificate: docs/jobs/dns_parse.json
+          anchor: ${{ inputs.anchor == true }}
+      - name: Verify committed escrow job certificate (docs/jobs/ns_parse.json)
+        uses: ./
+        with:
+          certificate: docs/jobs/ns_parse.json
+          anchor: ${{ inputs.anchor == true }}
