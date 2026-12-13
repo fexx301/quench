@@ -100,7 +100,7 @@ def _break_one_target(args: tuple) -> tuple[str, str, str, int, list[tuple[bytes
 
 def breaker_routes(workers: int | None = None, hotkey: str = ""):
     max_workers = max(1, workers or min(8, os.cpu_count() or 1))
-    # Persistent cross-round seed cache keyed by sha256(c_src + rust)
+    # per target (C hash + Rust hash): how many rounds it has been attacked, so each round gets a fresh seed
     corpus_cache: OrderedDict[str, list[tuple[bytes, int]]] = OrderedDict()
     cache_lock = threading.Lock()
 
@@ -136,7 +136,7 @@ def breaker_routes(workers: int | None = None, hotkey: str = ""):
                 with cache_lock:
                     prev = corpus_cache.get(tkey)
                     round_idx = len(prev) if prev else 0
-                    # Vary fuzz seed deterministically per round on the same target so 20 rounds explore 20x deeper
+                    # a new seed each round, so a target pending for its 20-round window isn't fuzzed with one stream 20 times
                     corpus_cache[tkey] = (prev or []) + [(b"", round_idx)]
                     corpus_cache.move_to_end(tkey)
                     while len(corpus_cache) > MAX_CORPUS_TARGETS:
