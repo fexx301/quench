@@ -7,7 +7,15 @@
 The functions that cause memory-safety CVEs are the ones that parse and decode untrusted bytes:
 length-prefixed formats, decompressors, URL and config parsers. US agencies have pushed a move to
 memory-safe languages since 2022 (NSA, then CISA, then the White House ONCD), and DARPA's TRACTOR
-program funds automated C-to-Rust translation. But teams still face two bad options:
+program funds automated C-to-Rust translation. How large the problem is, from primary sources (read December 13, 2026):
+
+- **Microsoft:** "~70% of the vulnerabilities Microsoft assigns a CVE each year continue to be memory safety issues" ([MSRC, July 16, 2019](https://www.microsoft.com/en-us/msrc/blog/2019/07/a-proactive-approach-to-more-secure-code)).
+- **Chromium:** "Around 70% of our high severity security bugs are memory unsafety problems", over 912 high or critical bugs since 2015 ([chromium.org](https://www.chromium.org/Home/chromium-security/memory-safety/)).
+- **Android:** memory-safety issues "accounted for 76% of Android vulnerabilities in 2019, and are currently 24% in 2024" as development shifted to memory-safe languages ([Google Security Blog, September 25, 2024](https://security.googleblog.com/2024/09/eliminating-memory-safety-vulnerabilities-Android.html)). Google's point is that most of that drop came from writing *new* code in safe languages; old code gets safer with age. Quench is for the old C that teams still decide to move: the untrusted-input parsers below.
+- **CISA:** manufacturers "should publish a memory safety roadmap by the end of 2025" for existing products ([Product Security Bad Practices v2.0, January 17, 2025](https://www.cisa.gov/resources-tools/resources/product-security-bad-practices); non-binding guidance).
+- **DARPA:** TRACTOR "aims to automate the translation of legacy C code to Rust" ([darpa.mil](https://www.darpa.mil/research/programs/translating-all-c-to-rust)).
+
+But teams still face two bad options:
 
 - **Transpilers** (c2rust) keep the C's behaviour by keeping its `unsafe`. On four of our tasks, c2rust's output matched the C on 120/120 hidden tests, and our safe-Rust gate refused all four ([c2rust.md](c2rust.md)).
 - **An LLM** gives safe-looking Rust with no evidence that it behaves like the C. Someone still has to
