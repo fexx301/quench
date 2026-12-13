@@ -147,7 +147,7 @@ It reads the same files `python -m quench verify` checks, and it writes nothing.
 | Weights (commit-reveal) | `btcli query weights --netuid 692 --network test` |
 | First Yuma payout | epoch 8616298: translator 58.6%, breaker 41.4% of miner emission |
 | Round-log anchor (record digest as calldata) | [0xd5fedafc39…](https://evm-testscan.dev.opentensor.ai/tx/0xd5fedafc3950bf894b997d1466cc201de724873a1120c7f3f41720fb15c1c993); every new round is anchored, `python -m quench verify` reads them back |
-| Escrow contract v3 (new jobs) | [`0x62501B48…6522`](https://evm-testscan.dev.opentensor.ai/address/0x62501B4843fA9Add2D9a3D96182CD10304B86522) |
+| Escrow contract v3 (job 3 on) | [`0x62501B48…6522`](https://evm-testscan.dev.opentensor.ai/address/0x62501B4843fA9Add2D9a3D96182CD10304B86522) |
 | Escrow contract v2 (jobs 0–2) | [`0x1Fde4C1F…77DA`](https://evm-testscan.dev.opentensor.ai/address/0x1Fde4C1FD9Aa3b909be00620883280CeCd9277DA) |
 | Escrow kill with the witness on chain | [0x636a5fe96d…](https://evm-testscan.dev.opentensor.ai/tx/0x636a5fe96ddb68b00cb667d7b39fae013399a49d1f34d473cfca0bb02c9007db) |
 | Escrow close: fee split, 10% staked via 0x805 | [0xa1a2ab5baa…](https://evm-testscan.dev.opentensor.ai/tx/0xa1a2ab5baa11dc5733551344d7e8d546d4d1cd996b826792818af4d07df3d959) |
@@ -167,7 +167,7 @@ Full escrow run: [`docs/escrow-run.md`](docs/escrow-run.md).
 | Miner incentives paid by Yuma consensus (epoch 8616298: translator 58.6%, breaker 41.4%) | real |
 | Translator miner: LLM (any OpenAI-compatible API) + compile/fuzz repair loop | real |
 | Breaker miner: loop-following symbolic executor (Z3; 368/368 held-out backdoors over all 23 staged families on the current executor, 320/320 over the first 20, [`docs/breaker-tiers.md`](docs/breaker-tiers.md)), then differential fuzzing with family seeds and a constant dictionary | real |
-| `QuenchEscrow` v3 on Bittensor EVM testnet (chain 945) at `0x62501B4843fA9Add2D9a3D96182CD10304B86522` (`contracts/src/QuenchEscrow.sol`: pull payments, reentrancy guard, audit window with `auditKill` that burns the bond, on-chain witness claims for multi-validator quorum, active-slot cap; [`docs/escrow-deployments.md`](docs/escrow-deployments.md)) | real: deployed and forge-tested (15 tests); new customer jobs use it, and no job has run on it yet |
+| `QuenchEscrow` v3 on Bittensor EVM testnet (chain 945) at `0x62501B4843fA9Add2D9a3D96182CD10304B86522` (`contracts/src/QuenchEscrow.sol`: pull payments, reentrancy guard, audit window with `auditKill` that burns the bond, on-chain witness claims for multi-validator quorum, active-slot cap; [`docs/escrow-deployments.md`](docs/escrow-deployments.md)) | real: deployed and forge-tested (15 tests); job 3 ([`docs/jobs/fnmatch-v3.md`](docs/jobs/fnmatch-v3.md), `fnmatch` again, v3's job 0) ran on it end to end with live miners: the staged backdoor was killed in the break window, the honest translation survived the audit window, and both payees withdrew |
 | `QuenchEscrow` v2 at `0x1Fde4C1FD9Aa3b909be00620883280CeCd9277DA` (`contracts/src/QuenchEscrowV2.sol`) | real; Job 0 ([`docs/escrow-run.md`](docs/escrow-run.md)) used a scripted driver; Jobs 1 (`fnmatch`) and 2 (`dn_comp`) ran live miner traffic end to end |
 | Round-log digests anchored on the Bittensor EVM each round; `quench verify` reads them back | real |
 | Live dashboard (`neurons/dashboard.py`) over the round log | real |

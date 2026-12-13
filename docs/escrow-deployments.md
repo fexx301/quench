@@ -2,10 +2,10 @@
 
 | Version | Address | Source | Used by |
 |---|---|---|---|
-| v3 (current) | [`0x62501B4843fA9Add2D9a3D96182CD10304B86522`](https://evm-testscan.dev.opentensor.ai/address/0x62501B4843fA9Add2D9a3D96182CD10304B86522) | `contracts/src/QuenchEscrow.sol` | new customer jobs (`scripts/customer_job.py`) |
+| v3 (current) | [`0x62501B4843fA9Add2D9a3D96182CD10304B86522`](https://evm-testscan.dev.opentensor.ai/address/0x62501B4843fA9Add2D9a3D96182CD10304B86522) | `contracts/src/QuenchEscrow.sol` | job 3 on: [`jobs/fnmatch-v3.md`](jobs/fnmatch-v3.md) (v3's job 0) |
 | v2 | [`0x1Fde4C1FD9Aa3b909be00620883280CeCd9277DA`](https://evm-testscan.dev.opentensor.ai/address/0x1Fde4C1FD9Aa3b909be00620883280CeCd9277DA) | `contracts/src/QuenchEscrowV2.sol` | jobs 0–2: [`escrow-run.md`](escrow-run.md), [`jobs/fnmatch.md`](jobs/fnmatch.md), [`jobs/dn_comp.md`](jobs/dn_comp.md) |
 
-Both were deployed with netuid 692, a minimum bond of 0.01 τ, quorum 1 (NetUID 692 has one validator with a permit), and the same stake hotkey (`0x2e2f7ae2…472f7c68`) for the 10% buyback.
+Both were deployed with netuid 692, a minimum bond of 0.01 τ, quorum 1 (of NetUID 692's two validators, only uid 0 has an EVM key linked to vote on escrow actions), and the same stake hotkey (`0x2e2f7ae2…472f7c68`) for the 10% buyback.
 
 **v3** was deployed on 2026-12-13 in [tx `0x3c6b979a…5fb2a2266`](https://evm-testscan.dev.opentensor.ai/tx/0x3c6b979a915c32512882a0508e059b20262c60b8a3dbe5b152dcd275fb2a2266) (block 8648322, 3,742,680 gas). Its runtime code (16,992 bytes) matches `contracts/src/QuenchEscrow.sol` as of commit `a9fcd9d`, built with this repo's `foundry.toml`: 86 bytes differ from `forge inspect QuenchEscrow deployedBytecode`, and every one of them lies inside the 11 slots the compiler's `immutableReferences` reserves for the constructor's values (netuid ×5, minBond ×2, stakeHotkey ×2, quorum ×2), which are zeros in the build and filled in at deployment.
 

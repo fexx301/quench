@@ -147,7 +147,8 @@ own translator loses for any outside discovery rate q ≥ 0.05.
   escape; breakers who handle it earn more, and canary backdoors draw from all shapes, so the floor
   pay rewards breadth.
 * **Escrow trust.** A kill, accept or reject executes once `quorum` distinct permitted validators attest
-  to the same action; the testnet deployment uses quorum 1 because NetUID 692 has one validator. With
+  to the same action; the testnet deployment uses quorum 1 because only one of NetUID 692's two validators (uid 0) has an
+  EVM key linked to vote. With
   quorum 1, a validator colluding with a breaker could take an honest bond, but the witness bytes are on
   chain, so a false kill is publicly checkable after the fact. Mainnet needs quorum > 1. With several
   validators, v3's on-chain witness claims (`submitWitness`, then `attestKill` by claim id) keep their
