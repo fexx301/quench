@@ -3,8 +3,7 @@
 A family task has a structure-aware generator for its hidden tests. A customer's C has none, so a
 job's hidden tests are the customer's examples plus seeded mutations of them (byte inserts, deletes,
 overwrites, using bytes the examples contain), keeping only inputs on which the C is defined. They are
-a pure function of (C, examples, salt); the salt is a block hash from after the translations were
-bonded, so translators can't see them first and anyone can regenerate them. Generic tests are weaker
+a pure function of (C, examples, salt); new jobs use a block hash strictly after bonding, so translators can't see them first and anyone can regenerate them. Generic tests are weaker
 than a family's, which is why `mutation_score` measures them against the accepted translation.
 C's outcomes are computed once and reused; mutants compile in parallel.
 """
@@ -117,37 +116,75 @@ def escrow_call(escrow: str, sig: str, *args) -> str:
     return subprocess.check_output([cast, "call", escrow, sig, *map(str, args), "--rpc-url", RPC], text=True, timeout=60).strip()
 
 
-def check(rec: dict, read_chain=None) -> list[tuple[str, bool, str]]:
-    """Re-check a job record (scripts/customer_job.py run): every bond the record says survived.
-    Offline it regenerates the hidden tests from the record's salt and re-runs the gate, the tests and
-    the audit; `read_chain(escrow, sig, *args)` also reads the job's C hash, each bond's Rust hash and
-    final state from QuenchEscrow (v2 or v3, by the record's escrow address)."""
+def _replay_kill(c_src, rust, kill):
+    try:
+        data, cap = bytes.fromhex(kill["hex"]), kill["cap"]
+    except (KeyError, TypeError, ValueError):
+        return False
+    if len(data) > 4096 or type(cap) is not int or not 0 <= cap <= 4096:
+        return False
+    _, wasm = judge.admit_translation(rust)
+    return wasm is not None and judge.check_witness(
+        build.compile_c(c_src), wasm, data, cap
+    ).code == judge.SEMANTIC_DIVERGENCE_CAUGHT
+
+
+def check(rec: dict, read_chain=None, read_receipt=None) -> list[tuple[str, bool, str]]:
+    """Replay survivors and kills. With --anchor also verify the testnet settlement."""
     out = []
     add = lambda name, ok, detail="": out.append((name, bool(ok), detail))  # noqa: E731
     c_src, salt = rec["c_src"], rec["salt"]["hash"]
     ex = [(bytes.fromhex(hx), int(cap)) for hx, cap in rec["examples"]]
     tests = hidden_tests(c_src, ex, salt)
-    add("job record", rec.get("kind") == "job", f"job {rec['job']} on {rec['escrow']}, code {str(rec.get('code'))[:12]}")
-    if read_chain:
-        v3 = rec["escrow"].lower() in V3_ESCROWS  # v3's Job struct adds auditWindow before deadline
-        sig = "jobs(uint256)(address,bytes32,uint256,uint32,uint32,uint64,bool)" if v3 else "jobs(uint256)(address,bytes32,uint256,uint32,uint64,bool)"
-        got = read_chain(rec["escrow"], sig, rec["job"]).split("\n")
-        add("C is the job's on-chain C", got[1].split()[0] == "0x" + hashlib.sha256(c_src.encode()).hexdigest(),
-            f"sha256 {hashlib.sha256(c_src.encode()).hexdigest()[:16]}…, closed {got[-1].split()[0]}")
-    survived = [u for u, b in rec["bonds"].items() if b.get("state") == "Survived"]
+    escrow, jid, bonds = rec["escrow"], rec["job"], rec["bonds"]
+    add("job record", rec.get("kind") == "job", f"job {jid} on {escrow}, code {str(rec.get('code'))[:12]}")
+    add("complete hidden test set", len(tests) >= HIDDEN_TESTS, str(len(tests)))
+    indices = sorted(b["idx"] for b in bonds.values())
+    add("one translation per bond", indices == list(range(len(bonds))) and set(bonds) == set(rec["translations"]))
+    survived = [u for u, b in bonds.items() if b.get("state") == "Survived"]
     add("a translation survived", survived, f"uid {', '.join(survived)}" if survived else "none")
-    for u in survived:
-        b, rust = rec["bonds"][u], rec["translations"][u]
-        add(f"uid {u}: Rust is the bonded translation", hashlib.sha256(rust.encode()).hexdigest() == b["rust_sha256"])
+    for u, b in bonds.items():
+        rust = rec["translations"].get(u, "")
+        add(f"uid {u}: Rust matches bond hash", hashlib.sha256(rust.encode()).hexdigest() == b["rust_sha256"])
+        if b["state"] == "Killed":
+            add(f"uid {u}: kill witness reproduces", _replay_kill(c_src, rust, b.get("killed")))
+            continue
+        if u not in survived:
+            add(f"uid {u}: final state", b["state"] in ("Expired", "Rejected") and "killed" not in b)
+            continue
         v, fail = run_tests(c_src, rust, tests)
         add(f"uid {u}: re-run safe-Rust gate and {len(tests)} hidden tests", v.code == judge.ACCEPTED and not fail,
             f"salted by block {rec['salt']['block']}")
-        found = rnd.audit([{"id": f"{rec['job']}:{u}", "task_id": f"job{rec['job']}", "rust": rust}],
-                          {f"job{rec['job']}": type("T", (), {"c_src": c_src})}, salt, corpus=ex)
+        found = rnd.audit([{"id": f"{jid}:{u}", "task_id": f"job{jid}", "rust": rust}],
+                          {f"job{jid}": type("T", (), {"c_src": c_src})}, salt, corpus=ex)
         add(f"uid {u}: re-run pre-payout audit finds nothing", not found)
         add(f"uid {u}: never broken", "killed" not in b)
-        if read_chain:
-            got = read_chain(rec["escrow"], "bonds(uint256,uint256)(address,bytes32,uint256,uint64,uint8)", rec["job"], b["idx"]).split("\n")
-            add(f"uid {u}: on chain, bonded hash and Survived", got[1].split()[0] == "0x" + b["rust_sha256"] and got[4].split()[0] == "4",
-                f"bond {b['idx']}")
+
+    if not read_chain or not all(ok for _, ok, _ in out):
+        return out
+    from . import receipts
+    from .escrow_poller import BOND_STATES
+    v3 = escrow.lower() in V3_ESCROWS
+    if not (v3 or escrow.lower() == ESCROW_V2.lower()) or type(jid) is not int or jid < 0:
+        add("known testnet escrow and job ID", False)
+        return out
+    sig = ("jobs(uint256)(address,bytes32,uint256,uint32,uint32,uint64,bool)" if v3
+           else "jobs(uint256)(address,bytes32,uint256,uint32,uint64,bool)")
+    got = read_chain(escrow, sig, jid).splitlines()
+    add("C matches closed job", got[1].split()[0] == "0x" + hashlib.sha256(c_src.encode()).hexdigest()
+        and got[-1].strip() == "true" and rec.get("closed") is True)
+    add("break and audit windows", int(got[3].split()[0]) == rec["window"]
+        and (int(got[4].split()[0]) if v3 else 0) == rec.get("audit_window", 0))
+    add("validator quorum", int(read_chain(escrow, "quorum()(uint8)").split()[0]) == rec.get("quorum", 1))
+    add("all bonds present", int(read_chain(escrow, "bondCount(uint256)(uint256)", jid).split()[0]) == len(bonds))
+    for u, b in bonds.items():
+        got = read_chain(escrow, "bonds(uint256,uint256)(address,bytes32,uint256,uint64,uint8)", jid, b["idx"]).splitlines()
+        add(f"uid {u}: on-chain hash and {b['state']}", got[1].split()[0] == "0x" + b["rust_sha256"]
+            and int(got[4].split()[0]) == BOND_STATES.index(b["state"]), f"bond {b['idx']}")
+    try:
+        detail = receipts.verify(rec, v3=v3, read=read_receipt or receipts.read_receipt)
+    except (KeyError, TypeError, ValueError, OSError, RuntimeError) as e:
+        add("escrow receipts", False, str(e))
+    else:
+        add("escrow receipts", True, detail)
     return out

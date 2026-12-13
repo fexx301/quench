@@ -82,3 +82,14 @@ def test_salt_requires_a_strictly_later_block(monkeypatch):
     with pytest.raises(TimeoutError):
         chain.wait_next_block(None, 8, timeout_s=0)
     assert chain.wait_next_block(None, 7, timeout_s=0) == (8, "old")
+
+
+def test_kill_replay_rejects_missing_or_wrong_witness():
+    import json
+    rec = json.loads((JOB.parents[2] / "docs/jobs/ns_parse.json").read_text())
+    kill = rec["bonds"]["4"]["killed"]
+    c, rust = rec["c_src"], rec["translations"]["4"]
+    assert job._replay_kill(c, rust, kill)
+    assert not job._replay_kill(c, rec["translations"]["1"], kill)
+    for bad in [None, {}, dict(kill, hex="xx"), dict(kill, cap=-1), dict(kill, hex="00")]:
+        assert not job._replay_kill(c, rust, bad)
