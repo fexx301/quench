@@ -166,11 +166,12 @@ Full escrow run: [`docs/escrow-run.md`](docs/escrow-run.md).
 | Miner incentives paid by Yuma consensus (epoch 8616298: translator 58.6%, breaker 41.4%) | real |
 | Translator miner: LLM (any OpenAI-compatible API) + compile/fuzz repair loop | real |
 | Breaker miner: loop-following symbolic executor (Z3; 320/320 held-out backdoors over 20 staged families, [`docs/breaker-tiers.md`](docs/breaker-tiers.md)), then differential fuzzing with family seeds and a constant dictionary | real |
-| `QuenchEscrow` v2 on Bittensor EVM testnet (chain 945) at `0x1Fde4C1FD9Aa3b909be00620883280CeCd9277DA`: validator check via precompiles 0x806 + 0x802, quorum attestations (deployed with quorum 1, since NetUID 692 has one validator), buyback via 0x805 | real; the [run](docs/escrow-run.md) is a scripted driver (reference translation plus a generated backdoor), not miner traffic |
+| `QuenchEscrow` on Bittensor EVM testnet (chain 945) at `0x1Fde4C1FD9Aa3b909be00620883280CeCd9277DA` (hardened v3 in `contracts/src/QuenchEscrow.sol`: pull payments, reentrancy guard, on-chain witness claims for multi-validator quorum, post-window `auditWindow` + `auditKill`, active-slot cap) | real; Job 0 ([`docs/escrow-run.md`](docs/escrow-run.md)) used a scripted driver; Jobs 1 (`fnmatch`) and 2 (`dn_comp`) ran live miner traffic end to end |
 | Round-log digests anchored on the Bittensor EVM each round; `quench verify` reads them back | real |
 | Live dashboard (`neurons/dashboard.py`) over the round log | real |
 | Compiling untrusted code: source screen for host file/env access, empty environment, time limit, only error lines published | real |
-| OS sandbox around the compiler (read-only, no network) on the Linux server | planned |
+| OS sandbox around the compiler (Linux `bubblewrap` read-only, no network, secret dirs masked + `RLIMIT_CPU`/`RLIMIT_FSIZE`/`RLIMIT_AS`) | real (`quench/build.py` + `deploy/setup.sh`) |
+| Native coverage-guided + Redqueen CMP-log WASM differential fuzzer (`engine/`, zero external crates, >1M pair-exec/s across cores) | real |
 
 ## Prior work and independent origin
 

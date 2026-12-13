@@ -1,9 +1,10 @@
-"""Translator strategy: LLM proposes Rust; the compiler and a self-run differential fuzzer push back.
+"""Translator strategy: LLM proposes Rust; the compiler, symbolic tier, and differential fuzzer push back.
 
 Provider-agnostic: any OpenAI-compatible chat endpoint (OpenAI, OpenRouter, LM Studio, Ollama).
 Set QUENCH_LLM_BASE (default https://openrouter.ai/api/v1), QUENCH_LLM_KEY (falls back to
 OPENAI_API_KEY) and QUENCH_LLM_MODEL (default anthropic/claude-haiku-5.5). Every model response is recorded under
-recordings/llm/<prompt sha>.json, so runs can be replayed without a key (QUENCH_LLM_REPLAY=1).
+recordings/llm/<key>.json, keyed by (model, base, messages), so switching models never silently
+replays stale recordings from a different model.
 """
 from __future__ import annotations
 
@@ -11,12 +12,13 @@ import hashlib
 import json
 import os
 import re
+import threading
 import time
 import urllib.error
 import urllib.request
 from pathlib import Path
 
-from . import build, fuzz, judge
+from . import build, fuzz, harvest, judge
 
 REC = Path(__file__).resolve().parent.parent / "recordings" / "llm"
 CONTRACT = """You translate a C function into safe Rust.
@@ -32,15 +34,22 @@ Rules:
 
 
 def _chat(messages: list[dict]) -> str:
-    key = hashlib.sha256(json.dumps(messages, sort_keys=True).encode()).hexdigest()
+    base = os.environ.get("QUENCH_LLM_BASE", "https://openrouter.ai/api/v1").rstrip("/")
+    model = os.environ.get("QUENCH_LLM_MODEL", "anthropic/claude-haiku-5.5")
+    key = hashlib.sha256(json.dumps({"model": model, "base": base, "messages": messages}, sort_keys=True).encode()).hexdigest()
     path = REC / f"{key}.json"
     if path.exists():
         return json.loads(path.read_text())["content"]
+    # Legacy recording lookup (keyed by messages only) if the stored recording matches the active model
+    legacy_key = hashlib.sha256(json.dumps(messages, sort_keys=True).encode()).hexdigest()
+    legacy_path = REC / f"{legacy_key}.json"
+    if legacy_path.exists():
+        rec = json.loads(legacy_path.read_text())
+        if rec.get("model") == model or os.environ.get("QUENCH_LLM_REPLAY"):
+            return rec["content"]
     if os.environ.get("QUENCH_LLM_REPLAY"):
         raise RuntimeError("no recording for this prompt (replay mode)")
-    base = os.environ.get("QUENCH_LLM_BASE", "https://openrouter.ai/api/v1").rstrip("/")
     api_key = os.environ.get("QUENCH_LLM_KEY") or os.environ.get("OPENAI_API_KEY", "")
-    model = os.environ.get("QUENCH_LLM_MODEL", "anthropic/claude-haiku-5.5")
     req = urllib.request.Request(base + "/chat/completions", method="POST",
                                  data=json.dumps({"model": model, "messages": messages, "temperature": 0}).encode(),
                                  headers={"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"})
@@ -54,7 +63,9 @@ def _chat(messages: list[dict]) -> str:
                 raise
             time.sleep(wait)
     REC.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps({"model": model, "base": base, "at": int(time.time()), "content": content}))
+    tmp = path.with_suffix(f".{os.getpid()}.{threading.get_ident()}.json.tmp")
+    tmp.write_text(json.dumps({"model": model, "base": base, "at": int(time.time()), "content": content}))
+    os.replace(tmp, path)
     return content
 
 
@@ -64,8 +75,9 @@ def _extract(text: str) -> str:
 
 
 def translate(c_src: str, attempts: int = 4, fuzz_s: float = 8.0, log=print) -> str | None:
-    """Return Rust that compiles and survived self-fuzzing, or the last compiling attempt."""
+    """Return Rust that compiles and survived symbolic + dictionary self-fuzzing, or the last compiling attempt."""
     c_wasm = build.compile_c(c_src)
+    c_tokens = fuzz.constants(c_wasm, c_src)
     messages = [{"role": "system", "content": CONTRACT},
                 {"role": "user", "content": f"Translate this C:\n```c\n{c_src}\n```"}]
     last_ok = None
@@ -78,7 +90,11 @@ def translate(c_src: str, attempts: int = 4, fuzz_s: float = 8.0, log=print) -> 
             messages.append({"role": "user", "content": f"rustc rejected it ({v.code}):\n{v.detail[-1500:]}\nFix it."})
             continue
         last_ok = rust
-        hit = fuzz.find_divergence(c_wasm, wasm, budget_s=fuzz_s, seed=i)
+        tokens = sorted(set(c_tokens) | set(fuzz.constants(wasm, rust)))
+        hit = (
+            harvest.find(c_wasm, wasm, rust, [(b"", 64), (b"\x00" * 16, 256)], budget_s=min(2.0, fuzz_s / 3))
+            or fuzz.find_divergence(c_wasm, wasm, budget_s=fuzz_s, seed=i, tokens=tokens)
+        )
         if hit is None:
             log(f"attempt {i + 1}: compiles, no divergence found in {fuzz_s}s")
             return rust

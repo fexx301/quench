@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import threading
 import time
 import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -15,6 +16,8 @@ from typing import Callable
 
 MAX_SKEW_S = 120
 MAX_BODY = 2_000_000
+REQUEST_TIMEOUT_S = 30
+MAX_CONCURRENT_REQUESTS = 64
 
 
 def _msg(body: bytes, ts: str, path: str) -> bytes:
@@ -33,7 +36,12 @@ def verify(headers, body: bytes, path: str, keypair_cls) -> str:
         raise ValueError("unsigned")
     if abs(time.time() - int(ts)) > MAX_SKEW_S:
         raise ValueError("stale")
-    if not keypair_cls(ss58_address=hk).verify(_msg(body, ts, path), bytes.fromhex(sig)):
+    try:
+        kp = keypair_cls(ss58_address=hk)
+        sig_bytes = bytes.fromhex(sig)
+    except Exception as e:
+        raise ValueError(f"malformed credentials: {e}") from None
+    if not kp.verify(_msg(body, ts, path), sig_bytes):
         raise ValueError("bad signature")
     return hk
 
@@ -50,43 +58,81 @@ def call(url: str, path: str, payload: dict, keypair, expect_hotkey: str | None,
         signer = verify(r.headers, data, path, type(keypair))
     if expect_hotkey and signer != expect_hotkey:
         raise ValueError(f"response signed by {signer}, expected {expect_hotkey}")
-    return json.loads(data)
+    parsed = json.loads(data)
+    if not isinstance(parsed, dict):
+        raise ValueError("response JSON must be an object")
+    return parsed
+
+
+class _HardenedHTTPServer(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
 
 
 def serve(port: int, keypair, routes: dict[str, Callable[[str, dict], dict]],
           allowed: Callable[[str], bool], host: str = "0.0.0.0") -> ThreadingHTTPServer:
-    """Serve signed routes. `allowed(hotkey)` decides who may call (e.g. validators on the subnet)."""
+    """Serve signed routes with socket timeouts, strict Content-Length bounds, and concurrency capping."""
     kp_cls = type(keypair)
+    sem = threading.BoundedSemaphore(MAX_CONCURRENT_REQUESTS)
 
     class H(BaseHTTPRequestHandler):
+        def setup(self):
+            super().setup()
+            self.request.settimeout(REQUEST_TIMEOUT_S)
+
         def log_message(self, *a):
             pass
 
         def do_POST(self):
-            n = int(self.headers.get("Content-Length", 0))
-            if n > MAX_BODY or self.path not in routes:
-                self.send_error(413 if n > MAX_BODY else 404)
+            if not sem.acquire(blocking=False):
+                self.send_error(503, "server busy")
                 return
-            body = self.rfile.read(n)
             try:
-                caller = verify(self.headers, body, self.path, kp_cls)
-                if not allowed(caller):
-                    raise PermissionError(caller)
-                out = json.dumps(routes[self.path](caller, json.loads(body))).encode()
-            except PermissionError:
-                self.send_error(403)
-                return
-            except ValueError as e:
-                self.send_error(401, str(e))
-                return
-            self.send_response(200)
-            for k, v in {"Content-Type": "application/json", **sign_headers(keypair, out, self.path)}.items():
-                self.send_header(k, v)
-            self.send_header("Content-Length", str(len(out)))
-            self.end_headers()
-            self.wfile.write(out)
+                if self.path not in routes:
+                    self.send_error(404)
+                    return
+                try:
+                    n = int(self.headers.get("Content-Length", "0"))
+                except ValueError:
+                    self.send_error(400, "invalid Content-Length")
+                    return
+                if n < 0:
+                    self.send_error(400, "negative Content-Length")
+                    return
+                if n > MAX_BODY:
+                    self.send_error(413, "body too large")
+                    return
+                body = self.rfile.read(n)
+                if len(body) != n:
+                    self.send_error(400, "truncated body")
+                    return
+                try:
+                    caller = verify(self.headers, body, self.path, kp_cls)
+                    if not allowed(caller):
+                        raise PermissionError(caller)
+                    payload = json.loads(body)
+                    if not isinstance(payload, dict):
+                        raise ValueError("request body must be a JSON object")
+                    out = json.dumps(routes[self.path](caller, payload)).encode()
+                except PermissionError:
+                    self.send_error(403)
+                    return
+                except ValueError as e:
+                    self.send_error(401, str(e))
+                    return
+                except Exception:
+                    self.send_error(500, "internal error")
+                    return
+                self.send_response(200)
+                for k, v in {"Content-Type": "application/json", **sign_headers(keypair, out, self.path)}.items():
+                    self.send_header(k, v)
+                self.send_header("Content-Length", str(len(out)))
+                self.end_headers()
+                self.wfile.write(out)
+            finally:
+                sem.release()
 
-    return ThreadingHTTPServer((host, port), H)
+    return _HardenedHTTPServer((host, port), H)
 
 
 def commitment(payload: str, hotkey: str, task_id: str) -> str:

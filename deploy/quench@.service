@@ -17,6 +17,12 @@ Restart=always
 RestartSec=5
 StandardOutput=append:/opt/quench/logs/%i.log
 StandardError=inherit
+NoNewPrivileges=true
+ProtectSystem=strict
+ReadWritePaths=/opt/quench /home/quench/.bittensor /tmp
+PrivateTmp=true
+MemoryMax=4G
+TasksMax=256
 
 [Install]
 WantedBy=multi-user.target

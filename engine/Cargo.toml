@@ -1,0 +1,12 @@
+[package]
+name = "quench-fuzz"
+version = "0.1.0"
+edition = "2021"
+description = "Zero-dependency native Rust coverage-guided + Redqueen CMP-log WASM differential fuzzer for Quench"
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true

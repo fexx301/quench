@@ -95,8 +95,8 @@ own translator loses for any outside discovery rate q ≥ 0.05.
 * **Few outside breakers, bugs beyond the public tools.** The pre-payout audit removes the profit from
   hiding any bug the public symbolic tier or fuzzer finds. A coalition that owns a translator and a
   breaker can still hide a bug the auditor misses (tested locally first), and that pays if outside
-  breakers find it in fewer than about 2% of rounds (q ≤ 0.02; +0.34 at b = 1 in escrow jobs, which have
-  no audit yet). Those are exactly the bugs breakers are paid to out-search the auditor for.
+  breakers find it in fewer than about 2% of rounds (q ≤ 0.02; escrow jobs run the same pre-payout
+  audit and hardened `QuenchEscrow` v3 adds an explicit post-window `auditWindow` + `auditKill`). Those are exactly the bugs breakers are paid to out-search the auditor for.
 * **Detection ceiling.** A kill needs a breaker that out-searches the translator's own pre-submit
   check. Breakers get W rounds of attack time per target and family-aware seeds, while translators get
   one commit timeout. Even so, a target nobody can break pays its translator. That's the intended

@@ -46,8 +46,8 @@ def rounds(n: int) -> list[str]:
             if back[pid].endswith(":3"):
                 continue                                    # uid 3's coalition breaker withholds its find
             _, wasm = judge.admit_translation(src)
-            hit = harvest.find(c, wasm, src, corpus) or fuzz.find_divergence(c, wasm, budget_s=1e9, seed=7, corpus=corpus,
-                                                                            tokens=fuzz.constants(wasm, src), max_execs=3000)
+            hit = harvest.find(c, wasm, src, corpus, rlimit=rnd.AUDIT_RLIMIT) or fuzz.find_divergence(
+                c, wasm, budget_s=1e9, seed=7, corpus=corpus, tokens=fuzz.constants(wasm, src), max_execs=3000)
             if hit:
                 wits.append((9, back[pid], hit[0].hex(), hit[1]))
         wasm = {k: judge.admit_translation(s)[1] for k, s in sources.items()}

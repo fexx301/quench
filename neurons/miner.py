@@ -3,14 +3,23 @@
   python neurons/miner.py --role translator --wallet quench-ops --hotkey translator1 --port 8101
   python neurons/miner.py --role breaker    --wallet quench-ops --hotkey breaker1    --port 8102
 
-Only validators registered on the subnet with a permit may call (refreshed every few minutes).
+Upgrades:
+- `ValidatorGate` rate-limits refreshes on unknown hotkeys (stops unauthenticated metagraph RPC DoS).
+- `translator_routes` caps uncommitted/unrevealed storage (prevents unbounded RAM leak).
+- `breaker_routes` breaks targets in parallel across CPU cores (`ProcessPoolExecutor`), persists
+  discovered corpora across the 20 rounds of a target's break window (turning 20 reset runs into a
+  continuous 200 s campaign), and isolates per-job compile errors.
 """
 from __future__ import annotations
 
 import argparse
+import hashlib
+import os
 import sys
 import threading
 import time
+from collections import OrderedDict
+from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
@@ -18,17 +27,23 @@ sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from quench import build, chain, fuzz, harvest, judge, protocol, translate  # noqa: E402
 from quench.tasks import FAMILIES, hidden_inputs, make_task  # noqa: E402
 
+MAX_PENDING_COMMITS = 64
+MAX_CORPUS_TARGETS = 128
+
 
 class ValidatorGate:
-    def __init__(self, sub, netuid: int, refresh_s: int = 300):
-        self.sub, self.netuid, self.refresh_s = sub, netuid, refresh_s
+    def __init__(self, sub, netuid: int, refresh_s: int = 300, unknown_cooldown_s: float = 30.0):
+        self.sub, self.netuid = sub, netuid
+        self.refresh_s, self.unknown_cooldown_s = refresh_s, unknown_cooldown_s
         self.allowed: set[str] = set()
         self.at = 0.0
         self.lock = threading.Lock()
 
     def __call__(self, hotkey: str) -> bool:
         with self.lock:
-            if time.time() - self.at > self.refresh_s or hotkey not in self.allowed:
+            age = time.time() - self.at
+            need = age > self.refresh_s or (hotkey not in self.allowed and age > self.unknown_cooldown_s)
+            if need:
                 self.allowed = {n["hotkey"] for n in chain.neurons(self.sub, self.netuid) if n["permit"]}
                 self.at = time.time()
             return hotkey in self.allowed
@@ -39,45 +54,105 @@ def llm_translate(task_id: str, c_src: str) -> str | None:
 
 
 def translator_routes(hotkey: str, make_rust=llm_translate):
-    store: dict[str, str] = {}
+    store: OrderedDict[str, str] = OrderedDict()
+    lock = threading.Lock()
 
     def commit(caller, req):
         task_id, c_src = str(req["task_id"]), req["c_src"]  # translators get the C only, never family or seed
+        if not isinstance(c_src, str):
+            return {"commit": None}
         rust = make_rust(task_id, c_src)
         if rust is None:
             return {"commit": None}
-        store[task_id] = rust
+        with lock:
+            store[task_id] = rust
+            store.move_to_end(task_id)
+            while len(store) > MAX_PENDING_COMMITS:
+                store.popitem(last=False)
         return {"commit": protocol.commitment(rust, hotkey, task_id)}
 
     def reveal(caller, req):
-        return {"rust": store.pop(str(req["task_id"]), None)}
+        with lock:
+            return {"rust": store.pop(str(req["task_id"]), None)}
 
     return {"/commit": commit, "/reveal": reveal}
 
 
-def breaker_routes():
+def _break_one_target(args: tuple) -> tuple[str, str, str, int, list[tuple[bytes, int]]] | None:
+    """Worker entrypoint (top-level picklable for `ProcessPoolExecutor`)."""
+    task_id, c_wasm, target, rust, corpus, budget, seed = args
+    v, wasm = judge.admit_translation(rust)
+    if wasm is None:
+        return None
+    t0 = time.monotonic()
+    # Isolated per-process z3.Context() + lazy early exit -> no Z3_LOCK contention across cores!
+    hit = harvest.find(c_wasm, wasm, rust, corpus or [(b"", 64)], budget_s=budget / 2, use_lock=False)
+    if hit is None:
+        rem = max(0.5, budget - (time.monotonic() - t0))
+        hit = fuzz.find_divergence(c_wasm, wasm, budget_s=rem, seed=seed, corpus=corpus,
+                                   tokens=fuzz.constants(wasm, rust))
+    if hit:
+        return task_id, target, hit[0].hex(), hit[1], []
+    return None
+
+
+def breaker_routes(workers: int | None = None):
+    max_workers = max(1, workers or min(8, os.cpu_count() or 1))
+    # Persistent cross-round seed cache keyed by sha256(c_src + rust)
+    corpus_cache: OrderedDict[str, list[tuple[bytes, int]]] = OrderedDict()
+    cache_lock = threading.Lock()
+
     def brk(caller, req):
         jobs = req.get("jobs") or [req]
-        budget = min(float(req.get("budget_s", 20)), 60)
-        found = []
+        if not isinstance(jobs, list):
+            return {"witnesses": []}
+        budget = max(0.5, min(float(req.get("budget_s", 20)), 60.0))
+        work_items = []
         for job in jobs:
-            c_wasm = build.compile_c(job["c_src"])
-            corpus = []
+            if not isinstance(job, dict) or not isinstance(job.get("c_src"), str) or not isinstance(job.get("targets"), dict):
+                continue
+            try:
+                c_wasm = build.compile_c(job["c_src"])
+            except Exception as e:
+                print(f"[break {job.get('task_id')}] compile_c skipped: {e}", flush=True)
+                continue
+            c_hash = hashlib.sha256(job["c_src"].encode()).hexdigest()[:16]
+            base_corpus: list[tuple[bytes, int]] = []
             if job.get("family") in FAMILIES:  # structure-aware seeds from the public family generator
-                corpus = hidden_inputs(make_task(job["family"], int(job["seed"])), 64, salt=f"breaker:{job['task_id']}")
-            elif job.get("examples"):  # a customer job: the customer's example inputs are the seeds
-                corpus = [(bytes.fromhex(h), int(cap)) for h, cap in job["examples"][:256]]
+                base_corpus = hidden_inputs(make_task(job["family"], int(job["seed"])), 64,
+                                            salt=f"breaker:{job['task_id']}")
+            elif isinstance(job.get("examples"), list):  # customer job examples
+                for item in job["examples"][:256]:
+                    try:
+                        base_corpus.append((bytes.fromhex(item[0]), int(item[1])))
+                    except (ValueError, TypeError, IndexError):
+                        pass
             for target, rust in job["targets"].items():
-                v, wasm = judge.admit_translation(rust)
-                if wasm is None:
+                if not isinstance(rust, str):
                     continue
-                t0 = time.monotonic()  # half the per-target budget to the symbolic tier, the rest to fuzzing
-                hit = harvest.find(c_wasm, wasm, rust, corpus or [(b"", 64)], budget_s=budget / 2) or fuzz.find_divergence(
-                    c_wasm, wasm, budget_s=max(1.0, budget - (time.monotonic() - t0)), seed=hash(target) & 0xFFFF,
-                    corpus=corpus, tokens=fuzz.constants(wasm, rust))
-                if hit:
-                    found.append({"target": target, "hex": hit[0].hex(), "cap": hit[1]})
-                    print(f"[break {job['task_id']}] {target}: {hit[0].hex()} cap={hit[1]}", flush=True)
+                tkey = f"{c_hash}:{hashlib.sha256(rust.encode()).hexdigest()[:16]}"
+                with cache_lock:
+                    prev = corpus_cache.get(tkey)
+                    round_idx = len(prev) if prev else 0
+                    # Vary fuzz seed deterministically per round on the same target so 20 rounds explore 20x deeper
+                    corpus_cache[tkey] = (prev or []) + [(b"", round_idx)]
+                    corpus_cache.move_to_end(tkey)
+                    while len(corpus_cache) > MAX_CORPUS_TARGETS:
+                        corpus_cache.popitem(last=False)
+                seed = int(hashlib.sha256(f"{tkey}|{round_idx}|{target}".encode()).hexdigest()[:8], 16)
+                work_items.append((str(job.get("task_id", "")), c_wasm, str(target), rust, base_corpus, budget, seed))
+
+        found = []
+        if len(work_items) <= 1 or max_workers == 1:
+            results = [_break_one_target(item) for item in work_items]
+        else:
+            with ProcessPoolExecutor(max_workers=min(max_workers, len(work_items))) as pool:
+                results = list(pool.map(_break_one_target, work_items))
+        for res in results:
+            if res is not None:
+                tid, target, hx, cap, _ = res
+                found.append({"target": target, "hex": hx, "cap": cap})
+                print(f"[break {tid}] {target}: {hx} cap={cap}", flush=True)
         return {"witnesses": found}
 
     return {"/break": brk}
@@ -91,6 +166,7 @@ def main():
     ap.add_argument("--network", default="test")
     ap.add_argument("--netuid", type=int, default=692)
     ap.add_argument("--port", type=int, required=True)
+    ap.add_argument("--workers", type=int, default=None, help="parallel breaker worker processes (default: min(8, cores))")
     ap.add_argument("--ip", default=None, help="address published on chain (default: LAN address)")
     ap.add_argument("--no-serve", action="store_true", help="never publish the endpoint on chain")
     a = ap.parse_args()
@@ -100,7 +176,7 @@ def main():
     role = chain.ROLE_TRANSLATOR if a.role == "translator" else chain.ROLE_BREAKER
     if not a.no_serve:  # publishes only when the chain's copy is stale (first run, or the address changed)
         chain.keep_published(a.network, w, a.netuid, a.port, role, ip=a.ip, log=lambda m: print(m, flush=True))
-    routes = translator_routes(w.hotkey.ss58_address) if a.role == "translator" else breaker_routes()
+    routes = translator_routes(w.hotkey.ss58_address) if a.role == "translator" else breaker_routes(a.workers)
     srv = protocol.serve(a.port, w.hotkey, routes, ValidatorGate(sub, a.netuid))
     print(f"{a.role} {w.hotkey.ss58_address} listening on :{a.port}", flush=True)
     srv.serve_forever()

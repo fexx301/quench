@@ -27,6 +27,43 @@ contract MockStaking {
     function addStake(bytes32, uint256 amount, uint256) external payable { total += amount; }
 }
 
+/// Malicious contract that reverts whenever receiving ETH/TAO (tests push-payment DoS immunity).
+contract RevertingTranslator {
+    function bond(QuenchEscrow esc, uint256 jobId, bytes32 h) external payable returns (uint256) {
+        return esc.bond{value: msg.value}(jobId, h);
+    }
+    receive() external payable { revert("no eth"); }
+}
+
+/// Malicious contract that attempts to re-enter close() or withdraw() on receiving payout.
+contract ReentrantAttacker {
+    QuenchEscrow public esc;
+    uint256 public jobId;
+    bool public tried;
+
+    constructor(QuenchEscrow _esc) { esc = _esc; }
+
+    function post(uint32 w, uint64 ttl) external payable returns (uint256) {
+        jobId = esc.postJob{value: msg.value}(keccak256("c"), w, ttl);
+        return jobId;
+    }
+
+    function bond(uint256 id, bytes32 h) external payable returns (uint256) {
+        return esc.bond{value: msg.value}(id, h);
+    }
+
+    function attackClose() external { esc.close(jobId); }
+    function attackWithdraw() external { esc.withdraw(); }
+
+    receive() external payable {
+        if (!tried) {
+            tried = true;
+            try esc.close(jobId) {} catch {}
+            try esc.withdraw() {} catch {}
+        }
+    }
+}
+
 contract QuenchEscrowTest is Test {
     QuenchEscrow esc;
     address customer = address(0xC0);
@@ -50,8 +87,8 @@ contract QuenchEscrowTest is Test {
         MockUidLookup(address(0x806)).set(minerKey, 1);
         esc = new QuenchEscrow(692, 0.01 ether, bytes32(uint256(1)), 1);
         vm.deal(customer, 10 ether);
-        vm.deal(translator, 1 ether);
-        vm.deal(other, 1 ether);
+        vm.deal(translator, 5 ether);
+        vm.deal(other, 5 ether);
     }
 
     function _job(QuenchEscrow e) internal returns (uint256 id) {
@@ -60,8 +97,16 @@ contract QuenchEscrowTest is Test {
     }
 
     function _bond(QuenchEscrow e, address who, uint256 id) internal returns (uint256) {
+        bytes32 h = keccak256(abi.encode(who, block.number, e.bondCount(id)));
         vm.prank(who);
-        return e.bond{value: 0.1 ether}(id, keccak256(abi.encode(who)));
+        return e.bond{value: 0.1 ether}(id, h);
+    }
+
+    function _withdraw(QuenchEscrow e, address who) internal returns (uint256 gained) {
+        uint256 before = who.balance;
+        vm.prank(who);
+        e.withdraw();
+        return who.balance - before;
     }
 
     function test_killPaysBreakerAndPutsWitnessOnChain() public {
@@ -73,7 +118,9 @@ contract QuenchEscrowTest is Test {
         emit QuenchEscrow.Killed(id, idx, breaker, witness, 0);
         vm.prank(v0);
         esc.kill(id, idx, breaker, witness, 0);
-        assertEq(breaker.balance, 0.1 ether);
+        assertEq(esc.claimable(breaker), 0.1 ether);
+        assertEq(_withdraw(esc, breaker), 0.1 ether);
+        assertEq(esc.claimable(breaker), 0);
     }
 
     function test_quorumOfTwo() public {
@@ -94,10 +141,11 @@ contract QuenchEscrowTest is Test {
         assertEq(uint8(s), uint8(QuenchEscrow.State.Accepted));
         vm.prank(v0); // a lone validator can't take the bond either
         e2.kill(id, idx, breaker, witness, 0);
-        assertEq(breaker.balance, 0);
+        assertEq(e2.claimable(breaker), 0);
         vm.prank(v3);
         e2.kill(id, idx, breaker, witness, 0);
-        assertEq(breaker.balance, 0.1 ether);
+        assertEq(e2.claimable(breaker), 0.1 ether);
+        assertEq(_withdraw(e2, breaker), 0.1 ether);
     }
 
     function test_quorumVotesMustMatchTheSameWitnessAndBreaker() public {
@@ -108,8 +156,25 @@ contract QuenchEscrowTest is Test {
         vm.prank(v3); e2.accept(id, idx);
         vm.prank(v0); e2.kill(id, idx, breaker, witness, 0);
         vm.prank(v3); e2.kill(id, idx, address(0xBAD), witness, 0); // different payee: separate action
-        assertEq(breaker.balance, 0);
-        assertEq(address(0xBAD).balance, 0);
+        assertEq(e2.claimable(breaker), 0);
+        assertEq(e2.claimable(address(0xBAD)), 0);
+    }
+
+    function test_onChainWitnessClaimResolvesQuorumSplit() public {
+        QuenchEscrow e2 = new QuenchEscrow(692, 0.01 ether, bytes32(uint256(1)), 2);
+        uint256 id = _job(e2);
+        uint256 idx = _bond(e2, translator, id);
+        vm.prank(v0); e2.accept(id, idx);
+        vm.prank(v3); e2.accept(id, idx);
+        // Breaker posts witness on chain; all validators attest the canonical claimId 0.
+        vm.prank(breaker);
+        uint256 claimId = e2.submitWitness(id, idx, breaker, witness, 64);
+        assertEq(claimId, 0);
+        vm.prank(v0); e2.attestKill(id, idx, claimId, witness);
+        assertEq(e2.claimable(breaker), 0);
+        vm.prank(v3); e2.attestKill(id, idx, claimId, witness);
+        assertEq(e2.claimable(breaker), 0.1 ether);
+        assertEq(_withdraw(e2, breaker), 0.1 ether);
     }
 
     function test_closeSplitsFeeAmongSurvivorsAndStakesBuyback() public {
@@ -123,12 +188,112 @@ contract QuenchEscrowTest is Test {
         vm.expectRevert(QuenchEscrow.WindowOpen.selector);
         esc.close(id);
         vm.roll(block.number + 10);
-        uint256 ta = translator.balance;
-        uint256 tb = other.balance;
-        esc.close(id); // permissionless, and the order of settlement no longer matters
-        assertEq(translator.balance - ta, 0.1 ether + 0.45 ether);
-        assertEq(other.balance - tb, 0.1 ether + 0.45 ether);
+        esc.close(id);
+        assertEq(_withdraw(esc, translator), 0.1 ether + 0.45 ether);
+        assertEq(_withdraw(esc, other), 0.1 ether + 0.45 ether);
         assertEq(MockStaking(address(0x805)).total(), 0.1 ether / 1e9);
+    }
+
+    function test_dustRemainderCreditedToCustomerNotStranded() public {
+        // 3 survivors with 1 wei remainder + non-rao fee: zero wei stranded
+        vm.prank(customer);
+        uint256 id = esc.postJob{value: 1 ether + 7}(keccak256("c"), 10, 1000);
+        address t3 = address(0x73);
+        vm.deal(t3, 1 ether);
+        uint256 a = _bond(esc, translator, id);
+        uint256 b = _bond(esc, other, id);
+        uint256 c = _bond(esc, t3, id);
+        vm.startPrank(v0);
+        esc.accept(id, a);
+        esc.accept(id, b);
+        esc.accept(id, c);
+        vm.stopPrank();
+        vm.roll(block.number + 10);
+        esc.close(id);
+        uint256 stakedWei = MockStaking(address(0x805)).total() * 1e9;
+        uint256 accounted = stakedWei + esc.claimable(translator) + esc.claimable(other) + esc.claimable(t3) + esc.claimable(customer);
+        assertEq(accounted, 1 ether + 7 + 0.3 ether);
+    }
+
+    function test_auditWindowAndAuditKillPayCustomerNotBreaker() public {
+        vm.prank(customer);
+        uint256 id = esc.postJobWithAudit{value: 1 ether}(keccak256("c"), 10, 5, 1000);
+        uint256 idx = _bond(esc, translator, id);
+        vm.prank(v0); esc.accept(id, idx);
+        // After break window (10 blocks), breaker kill is closed, close() is still blocked by auditWindow,
+        // and validator auditKill succeeds!
+        vm.roll(block.number + 10);
+        vm.prank(v0);
+        vm.expectRevert(QuenchEscrow.WindowClosed.selector);
+        esc.kill(id, idx, breaker, witness, 0);
+        vm.expectRevert(QuenchEscrow.WindowOpen.selector);
+        esc.close(id);
+        vm.prank(v0);
+        esc.auditKill(id, idx, witness, 64);
+        assertEq(esc.claimable(breaker), 0);
+        assertEq(esc.claimable(customer), 0.1 ether);
+    }
+
+    function test_revertingTranslatorCannotBrickClose() public {
+        uint256 id = _job(esc);
+        RevertingTranslator evil = new RevertingTranslator();
+        vm.deal(address(evil), 1 ether);
+        uint256 bad = evil.bond{value: 0.1 ether}(esc, id, keccak256("evil"));
+        uint256 good = _bond(esc, translator, id);
+        vm.prank(v0); esc.accept(id, bad);
+        vm.prank(v0); esc.accept(id, good);
+        vm.roll(block.number + 10);
+        // Even though `evil` reverts on ETH receipt, close() succeeds and honest translator withdraws!
+        esc.close(id);
+        assertEq(_withdraw(esc, translator), 0.1 ether + 0.45 ether);
+        assertEq(esc.claimable(address(evil)), 0.1 ether + 0.45 ether);
+    }
+
+    function test_reentrancyCannotDrainOtherJobs() public {
+        // Victim posts a 5 ether job held in escrow
+        vm.prank(customer);
+        esc.postJob{value: 5 ether}(keccak256("victim"), 100, 10000);
+        // Attacker tries the v2 close() reentrancy drain with Bond 0 (unreviewed) + Bond 1 (accepted)
+        ReentrantAttacker atk = new ReentrantAttacker(esc);
+        vm.deal(address(atk), 3 ether);
+        uint256 id = atk.post{value: 1 ether}(10, 20);
+        atk.bond{value: 0.1 ether}(id, keccak256("b0")); // unreviewed
+        uint256 b1 = atk.bond{value: 0.1 ether}(id, keccak256("b1"));
+        vm.prank(v0); esc.accept(id, b1);
+        vm.roll(block.number + 25); // expired AND window closed
+        atk.attackClose();
+        // Total claimable for attacker is strictly its own 0.2 bonds + 0.9 fee (never victim's 5 ether!)
+        assertEq(esc.claimable(address(atk)), 0.2 ether + 0.9 ether);
+        uint256 before = address(atk).balance;
+        atk.attackWithdraw();
+        assertEq(address(atk).balance - before, 1.1 ether);
+        // Victim's 5 ether + 0.1 buyback remain untouched in escrow balance
+        assertEq(address(esc).balance, 5 ether + 0.1 ether);
+    }
+
+    function test_rejectedBondsFreeSlotsPreventingSlotStuffingDoS() public {
+        uint256 id = _job(esc);
+        for (uint256 i = 0; i < esc.MAX_BONDS(); i++) {
+            uint256 junk = _bond(esc, other, id);
+            vm.prank(v0);
+            esc.reject(id, junk);
+        }
+        assertEq(esc.activeBonds(id), 0);
+        // Honest translator can still bond despite 16 prior rejected junk bonds!
+        uint256 honest = _bond(esc, translator, id);
+        assertEq(honest, esc.MAX_BONDS());
+        assertEq(esc.activeBonds(id), 1);
+    }
+
+    function test_invalidParamsRevert() public {
+        vm.startPrank(customer);
+        vm.expectRevert(QuenchEscrow.InvalidParams.selector);
+        esc.postJob{value: 1 ether}(keccak256("c"), 0, 1000);
+        vm.expectRevert(QuenchEscrow.InvalidParams.selector);
+        esc.postJob{value: 1 ether}(keccak256("c"), 10, 0);
+        vm.expectRevert(QuenchEscrow.InvalidParams.selector);
+        esc.postJob{value: 1 ether}(bytes32(0), 10, 1000);
+        vm.stopPrank();
     }
 
     function test_onlyPermittedValidatorsAttest() public {
@@ -152,10 +317,9 @@ contract QuenchEscrowTest is Test {
         vm.expectRevert(QuenchEscrow.WindowClosed.selector);
         esc.kill(id, idx, breaker, witness, 0);
         uint256 junk = _bond(esc, other, id);
-        uint256 before = customer.balance;
         vm.prank(v0);
         esc.reject(id, junk);
-        assertEq(customer.balance - before, 0.1 ether);
+        assertEq(_withdraw(esc, customer), 0.1 ether);
     }
 
     function test_noSurvivorRefundsCustomerAfterDeadlineAndReturnsUnreviewedBonds() public {
@@ -167,11 +331,9 @@ contract QuenchEscrowTest is Test {
         vm.expectRevert(QuenchEscrow.WindowOpen.selector);
         esc.close(id);
         vm.roll(block.number + 1000);
-        uint256 c = customer.balance;
-        uint256 t = translator.balance;
         esc.close(id);
-        assertEq(customer.balance - c, 1 ether);
-        assertEq(translator.balance - t, 0.1 ether);
+        assertEq(_withdraw(esc, customer), 1 ether);
+        assertEq(_withdraw(esc, translator), 0.1 ether);
         idx;
     }
 }

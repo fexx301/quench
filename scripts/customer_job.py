@@ -97,17 +97,28 @@ def run(a) -> int:
     if "translations" not in st:
         nodes = [n for n in chain.neurons(sub, 692) if n["role"] == chain.ROLE_TRANSLATOR and n["ip"]]
 
-        def ask(n):
+        def ask_commit(n):
             try:
-                c = protocol.call(url(n), "/commit", {"task_id": tid, "c_src": c_src}, kp, n["hotkey"], timeout=600)["commit"]
+                c = protocol.call(url(n), "/commit", {"task_id": tid, "c_src": c_src}, kp, n["hotkey"], timeout=600).get("commit")
+                return n, c if isinstance(c, str) and c else None
+            except Exception as e:
+                note(f"uid {n['uid']} /commit: {type(e).__name__} {e}")
+                return n, None
+
+        def ask_reveal(nc):
+            n, c = nc
+            try:
                 r = protocol.call(url(n), "/reveal", {"task_id": tid}, kp, n["hotkey"], timeout=60).get("rust")
-                return n["uid"], (r if r and protocol.commitment(r, n["hotkey"], tid) == c else None)
-            except Exception as e:  # a miner that fails or refuses just bonds nothing
-                note(f"uid {n['uid']}: {type(e).__name__} {e}")
+                return n["uid"], (r if isinstance(r, str) and r and protocol.commitment(r, n["hotkey"], tid) == c else None)
+            except Exception as e:
+                note(f"uid {n['uid']} /reveal: {type(e).__name__} {e}")
                 return n["uid"], None
+
+        # Strict commit-then-reveal barrier: all commits complete before any translator reveals.
         with ThreadPoolExecutor(len(nodes) or 1) as pool:
-            got = dict(pool.map(ask, nodes))
-        st["asked"] = sorted(got)
+            committed = [(n, c) for n, c in pool.map(ask_commit, nodes) if c]
+            got = dict(pool.map(ask_reveal, committed))
+        st["asked"] = sorted(n["uid"] for n in nodes)
         st["translations"] = {str(u): r for u, r in got.items() if r}
         save()
         note(f"asked translators {st['asked']}; translations from {sorted(st['translations'])}")
@@ -197,7 +208,7 @@ def run(a) -> int:
              send("customer", "close(uint256)", job_id))
         st["closed"] = True
     for u, b in st["bonds"].items():
-        b["state"] = ["Bonded", "Accepted", "Rejected", "Killed", "Survived"][int(bond_field(job_id, b["idx"], 4))]
+        b["state"] = ["Bonded", "Accepted", "Rejected", "Killed", "Survived", "Expired"][int(bond_field(job_id, b["idx"], 4))]
     save()
     note("bond states: " + ", ".join(f"uid {u} {b['state']}" for u, b in st["bonds"].items()))
     return 0

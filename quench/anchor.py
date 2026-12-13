@@ -1,37 +1,83 @@
-"""Anchor round-log digests on the Bittensor EVM testnet: the validator's EVM key sends itself a
-zero-value transaction whose calldata is the 32-byte record digest, so nobody (the validator
-included) can rewrite a logged round later without the chain disagreeing.
-
-shortcut: one tx per round from a local test key via Foundry's `cast`; a mainnet validator would
-batch digests into a Merkle root or use the commitments pallet.
-"""
+"""Anchor round-log digests on the Bittensor EVM via direct JSON-RPC (no private key in argv,
+no `cast` subprocess required). Verifies tx receipt status == 1 and optionally sender address."""
 from __future__ import annotations
 
 import json
-import subprocess
+import os
+import time
+import urllib.request
 from pathlib import Path
 
-RPC = "https://test.chain.opentensor.ai"
-EXPLORER = "https://evm-testscan.dev.opentensor.ai/tx/"
+RPC = os.environ.get("QUENCH_EVM_RPC", "https://test.chain.opentensor.ai")
+EXPLORER = os.environ.get("QUENCH_EVM_EXPLORER", "https://evm-testscan.dev.opentensor.ai/tx/")
 KEYS = Path.home() / ".bittensor/quench-evm/keys.json"
 
 
-def anchor(digest: str, role: str = "validator") -> str:
+def _rpc(method: str, params: list, rpc_url: str | None = None, timeout: float = 30):
+    body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode()
+    req = urllib.request.Request(rpc_url or RPC, data=body, method="POST",
+                                 headers={"Content-Type": "application/json"})
+    with urllib.request.urlopen(req, timeout=timeout) as r:
+        res = json.loads(r.read())
+    if "error" in res and res["error"]:
+        raise RuntimeError(f"RPC {method} error: {res['error']}")
+    return res.get("result")
+
+
+def anchor(digest: str, role: str = "validator", rpc_url: str | None = None) -> str:
+    """Sign and broadcast a self-tx carrying `digest` as calldata using `eth_account` (in-process,
+    so the private key never appears in process `argv`)."""
+    from eth_account import Account
     k = json.loads(KEYS.read_text())[role]
-    # never raise the command itself: it holds the key, and errors land in the validator log
-    # shortcut: the key is still in argv (visible to local `ps`); a keystore + --password-file would hide it
-    try:
-        r = subprocess.run(["cast", "send", k["address"], "0x" + digest, "--rpc-url", RPC, "--private-key",
-                            k["private_key"], "--legacy", "--json"], capture_output=True, text=True, timeout=120)
-    except subprocess.TimeoutExpired:
-        raise RuntimeError("cast send timed out after 120 s") from None
-    if r.returncode:
-        raise RuntimeError(f"cast send exited {r.returncode}: {r.stderr.strip().splitlines()[-1:] or ''}")
-    return json.loads(r.stdout)["transactionHash"]
+    acct = Account.from_key(k["private_key"])
+    addr = acct.address
+    nonce = int(_rpc("eth_getTransactionCount", [addr, "pending"], rpc_url), 16)
+    gas_price = int(_rpc("eth_gasPrice", [], rpc_url), 16)
+    chain_id = int(_rpc("eth_chainId", [], rpc_url), 16)
+    tx = {
+        "to": addr,
+        "value": 0,
+        "data": "0x" + digest.removeprefix("0x"),
+        "nonce": nonce,
+        "gas": 30_000,
+        "gasPrice": gas_price,
+        "chainId": chain_id,
+    }
+    signed = acct.sign_transaction(tx)
+    raw = signed.raw_transaction.hex()
+    if not raw.startswith("0x"):
+        raw = "0x" + raw
+    tx_hash = _rpc("eth_sendRawTransaction", [raw], rpc_url, timeout=60)
+    # Wait up to 90s for receipt confirmation
+    deadline = time.monotonic() + 90
+    while time.monotonic() < deadline:
+        rec = _rpc("eth_getTransactionReceipt", [tx_hash], rpc_url, timeout=30)
+        if rec is not None:
+            if rec.get("status") != "0x1":
+                raise RuntimeError(f"anchor tx {tx_hash} reverted (status={rec.get('status')})")
+            return tx_hash
+        time.sleep(3)
+    return tx_hash
 
 
-def anchored_digest(tx: str) -> str:
-    """The digest a transaction carries, read back from the chain."""
-    out = subprocess.check_output(["cast", "tx", tx, "input", "--rpc-url", RPC], text=True, timeout=60,
-                                  stderr=subprocess.DEVNULL).strip()
-    return out.removeprefix("0x")
+def verify_anchor(tx: str, expected_from: str | None = None, rpc_url: str | None = None) -> tuple[str, str | None, bool]:
+    """Read an anchor tx and its receipt from EVM RPC.
+    Returns (digest_hex, sender_address, valid) where `valid` requires receipt status == 0x1
+    and (when `expected_from` is given) matching sender address."""
+    tx_obj = _rpc("eth_getTransactionByHash", [tx], rpc_url, timeout=30)
+    if not tx_obj:
+        return "", None, False
+    rec = _rpc("eth_getTransactionReceipt", [tx], rpc_url, timeout=30)
+    if not rec or rec.get("status") != "0x1":
+        return "", tx_obj.get("from"), False
+    sender = tx_obj.get("from")
+    if expected_from and (not sender or sender.lower() != expected_from.lower()):
+        return "", sender, False
+    digest = (tx_obj.get("input") or "").removeprefix("0x")
+    return digest, sender, bool(digest)
+
+
+def anchored_digest(tx: str, expected_from: str | None = None, rpc_url: str | None = None) -> str:
+    """The digest carried by a confirmed (status=0x1) anchor transaction, or '' if invalid/reverted."""
+    digest, _, ok = verify_anchor(tx, expected_from=expected_from, rpc_url=rpc_url)
+    return digest if ok else ""

@@ -1,15 +1,9 @@
 """Translation certificates: a self-contained bundle proving that one translation passed the hidden
-tests, sat in the break window without being broken, and was paid, using only the validator's own
-hash-chained round records and the on-chain anchor that commits them.
+tests, sat in the break window without being broken, passed the pre-payout audit, and was paid,
+using only the validator's own hash-chained round records and the on-chain anchor that commits them.
 
   python -m quench certify 8621827:1 -o cert.json      # build from the round log
   python -m quench check-cert cert.json [--anchor]     # anyone re-checks it, offline by default
-
-The bundle holds every record from the round that accepted the translation to the first anchored
-record at or after the round that paid it. That anchor is a Bittensor EVM transaction carrying the
-last record's digest; each record carries the digest of the one before it, so the one anchor commits
-the whole run. The checker re-derives the task from the public family code, re-runs the hidden tests,
-and walks the records.
 """
 from __future__ import annotations
 
@@ -39,7 +33,7 @@ def _chain(rounds: Path) -> list[tuple[str, dict]]:
     return out[::-1]
 
 
-def build(rounds: Path, target: str) -> dict:
+def build(rounds: Path, target: str, netuid: int = 692) -> dict:
     task_id, uid = target.split(":", 1)
     chain = _chain(rounds)
     anchors = json.loads((rounds / "anchors.json").read_text()) if (rounds / "anchors.json").exists() else {}
@@ -52,14 +46,14 @@ def build(rounds: Path, target: str) -> dict:
     acc = chain[start][1]
     task = make_task(acc["family"], int(acc["seed"]), staged=bool(acc.get("staged")))
     bundle = chain[start:(end if end is not None else paid) + 1]
-    return {"quench_certificate": VERSION, "target": target, "netuid": 692,
+    return {"quench_certificate": VERSION, "target": target, "netuid": netuid,
             "family": acc["family"], "seed": str(acc["seed"]), "staged": bool(acc.get("staged")),
             "c_src": task.c_src, "rust": acc["translations"][uid]["rust"],
             "records": [b for b, _ in bundle],
             "anchor": {"digest": digests[end], "tx": anchors[digests[end]]} if end is not None else None}
 
 
-def check(cert: dict, read_anchor=None) -> list[tuple[str, bool, str]]:
+def check(cert: dict, read_anchor=None, run_audit: bool = True) -> list[tuple[str, bool, str]]:
     """[(check, ok, detail)]. `read_anchor(tx) -> digest` checks the anchor on chain; None skips it."""
     out = []
     add = lambda name, ok, detail="": out.append((name, bool(ok), detail))  # noqa: E731
@@ -79,15 +73,23 @@ def check(cert: dict, read_anchor=None) -> list[tuple[str, bool, str]]:
     if "seed_secret" in acc:
         p = pick_task(acc["seed_secret"], acc["block_hash"], acc.get("families", FAMILIES_V1))
         add("task follows from the validator's revealed secret", (p.family, str(p.seed)) == (cert["family"], cert["seed"]))
+    elif cert.get("staged") and "next_seed_commit" in acc:
+        add("task follows from the validator's revealed secret", False, "missing seed_secret on a seed-committed record")
     else:
         add("task follows from the validator's revealed secret", True, "record predates seed secrets: not applicable")
     v = rnd.evaluate_translations(task, {int(uid): cert["rust"]}, hidden_salt=acc["hidden_salt"])[int(uid)]
     add("re-run: safe-Rust gate and 120 hidden tests", v.verdict == judge.ACCEPTED and v.survived_hidden,
         f"hidden tests seeded by block {acc.get('hidden_salt_block')}")
     paid = next((i for i, r in enumerate(recs) if target in r.get("matured", [])), None)
+    if run_audit and paid is not None:
+        paid_rec = recs[paid]
+        audit_hits = rnd.audit([{"id": target, "task_id": task_id, "rust": cert["rust"]}],
+                               {task_id: task}, paid_rec.get("hidden_salt", acc["hidden_salt"]))
+        add("re-run: pre-payout audit finds nothing", not audit_hits,
+            f"audit broke with {audit_hits[target][0][:16]}…" if audit_hits else "symbolic + seeded fuzz clear")
     window = recs[:paid] if paid is not None else recs
     add("open to breakers every round until paid", paid is not None and all(target in r.get("pending", []) for r in window))
-    add("never broken", all(target not in r.get("kills", {}) for r in recs))
+    add("never broken", all(target not in r.get("kills", {}) and target not in (r.get("audit_kills") or {}) for r in recs))
     add("paid out", paid is not None, f"round {recs[paid]['task_id']}" if paid is not None else "")
     after = recs[1:(paid or len(recs)) + 1]
     live = sum(1 for r in after if r.get("window_counted", rnd.CANARY_ID in r.get("kills", {})))
@@ -111,5 +113,6 @@ def check(cert: dict, read_anchor=None) -> list[tuple[str, bool, str]]:
         add("anchored on chain", True, f"tx {a['tx']} (not read from the chain; pass --anchor)")
     else:
         got = read_anchor(a["tx"])
-        add("anchored on chain", got == a["digest"], f"tx {a['tx']} carries {got[:16]}…")
+        add("anchored on chain", bool(got) and got == a["digest"],
+            f"tx {a['tx']} carries {got[:16]}…" if got else f"tx {a['tx']} invalid or reverted")
     return out

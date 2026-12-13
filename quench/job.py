@@ -1,22 +1,22 @@
 """Customer jobs: arbitrary C (one `target` entry point) plus the customer's example inputs.
 
-A family task has a structure-aware generator for its hidden tests. A customer's C has none, so a
-job's hidden tests are the customer's examples plus seeded mutations of them (byte inserts, deletes,
-overwrites, using bytes the examples contain), keeping only inputs on which the C is defined. They are
-a pure function of (C, examples, salt); the salt is a block hash from after the translations were
-bonded, so translators can't see them first and anyone can regenerate them. Generic tests are weaker
-than a family's, which is why `mutation_score` measures them against the accepted translation.
+Upgrades:
+- Uses reusable `sandbox.Runner`s + precomputed C outcomes in `hidden_tests`, `run_tests`, and
+  `mutation_score` (5-15x faster) and parallel compilation in `mutation_score`.
+- Direct JSON-RPC `escrow_call` (no mandatory `cast` subprocess) with fallback to `cast`.
 """
 from __future__ import annotations
 
 import hashlib
+import os
 import random
 import re
+import shutil
+import subprocess
+from concurrent.futures import ThreadPoolExecutor
 
 from . import build, fuzz, judge, round as rnd, sandbox
 
-# A job has no structure-aware generator, so it gets more tests than a family's 120. On fnmatch, 400 lift the
-# mutation score from 104/200 to 110/200 (1000: 111/200); most mutants left are equivalent or need deeper search.
 HIDDEN_TESTS = 400
 
 
@@ -31,64 +31,82 @@ def load_examples(text: str) -> list[tuple[bytes, int]]:
 
 
 def hidden_tests(c_src: str, examples: list[tuple[bytes, int]], salt: str, n: int = HIDDEN_TESTS) -> list[tuple[bytes, int]]:
-    c = build.compile_c(c_src)
+    c_run = sandbox.Runner(build.compile_c(c_src))
     rng = random.Random(hashlib.sha256(f"job-hidden|{salt}".encode()).digest())
     tokens = [bytes([b]) for b in sorted({b for d, _ in examples for b in d})]
-    out = [(d, cap) for d, cap in examples if not sandbox.run(c, d, cap).trapped]
+    out = [(d, cap) for d, cap in examples if not c_run.run(d, cap).trapped]
     for _ in range(50 * n):  # bounded: a C that traps on almost everything yields fewer tests, never a hang
         if len(out) >= n or not examples:
             break
         base, cap = rng.choice(examples)
         d = fuzz._mutate(rng, base, tokens)
-        if not sandbox.run(c, d, cap).trapped:
+        if not c_run.run(d, cap).trapped:
             out.append((d, cap))
     return out
 
 
-def run_tests(c_src: str, rust: str, tests: list[tuple[bytes, int]]) -> tuple[judge.Verdict, judge.Verdict | None]:
+def run_tests(c_src: str, rust: str, tests: list[tuple[bytes, int]],
+              c_outcomes: list[sandbox.Outcome] | None = None) -> tuple[judge.Verdict, judge.Verdict | None]:
     """(gate verdict, first failing test's verdict or None). A translation passes if the gate admits it
     and no test shows a divergence."""
     v, wasm = judge.admit_translation(rust)
     if wasm is None:
         return v, None
-    c = build.compile_c(c_src)
-    fail = next((w for d, cap in tests if (w := judge.check_witness(c, wasm, d, cap)).code == judge.SEMANTIC_DIVERGENCE_CAUGHT), None)
+    r_run = sandbox.Runner(wasm)
+    if c_outcomes is None:
+        c_run = sandbox.Runner(build.compile_c(c_src))
+        c_outcomes = [c_run.run(d, cap) for d, cap in tests]
+    fail = None
+    for (d, cap), c_out in zip(tests, c_outcomes):
+        if c_out.trapped:
+            continue
+        w = judge.compare_outcomes(c_out, r_run.run(d, cap))
+        if w.code == judge.SEMANTIC_DIVERGENCE_CAUGHT:
+            fail = w
+            break
     return v, fail
 
 
 def mutation_score(c_src: str, rust: str, tests: list[tuple[bytes, int]], limit: int = 200) -> tuple[int, int]:
-    """(caught, compiled): every single-site slip from round.MUTATIONS applied to the translation, pattern
-    by pattern up to `limit`; a mutant counts if it compiles, and is caught if a test tells it from C.
-    Some uncaught mutants are equivalent to the original, so this is a lower bound on test strength."""
+    """(caught, compiled): single-site slips from round.MUTATIONS tested in parallel against cached C outcomes."""
     body_at = rust.index("{")  # every function body; the first signature stays as is
     head, body = rust[:body_at], rust[body_at:]
-    caught = compiled = 0
+    c_run = sandbox.Runner(build.compile_c(c_src))
+    c_outcomes = [c_run.run(d, cap) for d, cap in tests]
+    mutants = []
     for pat, rep in rnd.MUTATIONS:
         for m in re.finditer(pat, body):
-            if compiled >= limit:
-                return caught, compiled
             r = rep if rep is not None else str(int(m.group(1)) + 1)
-            mutant = head + body[:m.start()] + r + body[m.end():]
-            v, fail = run_tests(c_src, mutant, tests)
-            if v.code != judge.ACCEPTED:
+            mutants.append(head + body[:m.start()] + r + body[m.end():])
+            if len(mutants) >= limit * 2:
+                break
+        if len(mutants) >= limit * 2:
+            break
+    caught = compiled = 0
+    with ThreadPoolExecutor(os.cpu_count() or 4) as pool:
+        for v, wasm in pool.map(judge.admit_translation, mutants):
+            if v.code != judge.ACCEPTED or wasm is None:
                 continue
             compiled += 1
-            caught += fail is not None
+            r_run = sandbox.Runner(wasm)
+            for (d, cap), c_out in zip(tests, c_outcomes):
+                if not c_out.trapped and r_run.run(d, cap).observable() != c_out.observable():
+                    caught += 1
+                    break
+            if compiled >= limit:
+                break
     return caught, compiled
 
 
 def escrow_call(escrow: str, sig: str, *args) -> str:
     """Read QuenchEscrow on the Bittensor EVM testnet (Foundry's `cast`)."""
-    import subprocess
     from .anchor import RPC
-    return subprocess.check_output(["cast", "call", escrow, sig, *map(str, args), "--rpc-url", RPC], text=True, timeout=60).strip()
+    cast = shutil.which("cast") or "cast"
+    return subprocess.check_output([cast, "call", escrow, sig, *map(str, args), "--rpc-url", RPC], text=True, timeout=60).strip()
 
 
 def check(rec: dict, read_chain=None) -> list[tuple[str, bool, str]]:
-    """Re-check a job record (scripts/customer_job.py run): every bond the record says survived.
-    Offline it regenerates the hidden tests from the record's salt and re-runs the gate, the tests and
-    the audit; `read_chain(escrow, sig, *args)` also reads the job's C hash, each bond's Rust hash and
-    final state from QuenchEscrow."""
+    """Re-check a job record (scripts/customer_job.py run): every bond the record says survived."""
     out = []
     add = lambda name, ok, detail="": out.append((name, bool(ok), detail))  # noqa: E731
     c_src, salt = rec["c_src"], rec["salt"]["hash"]

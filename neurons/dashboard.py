@@ -1,13 +1,19 @@
 """Live dashboard for a Quench validator: serves dashboard/index.html and a read-only JSON view of
-the validator's round log (rounds/*.json, state.json, anchors.json).
+the validator's round log (rounds/*.json, state.json, anchors.json) plus customer job records.
 
   python neurons/dashboard.py [--host 127.0.0.1] [--port 8080] [--rounds rounds/]
 
-GET only, no writes, no directory listing. Round ids are digits only.
+Upgrades:
+- Incremental file-level `(mtime, digest, parsed)` cache so `summary()` is O(delta) instead of
+  re-reading and re-hashing every round JSON on disk every 5 seconds.
+- Surfaces live customer job records from `docs/jobs/*.json` (fnmatch, dn_comp) alongside Job 0,
+  plus `audit_kills` totals and details.
+- Hardened HTTP server (socket timeouts, daemon threads, gzip compression for JSON payloads).
 """
 from __future__ import annotations
 
 import argparse
+import gzip
 import hashlib
 import json
 import re
@@ -26,8 +32,6 @@ from quench.tasks import FAMILIES  # noqa: E402
 WHOLE_PROGRAMS = {"calc", "ini", "csv_norm", "json_min", "utf8_conv", "inflate", "glob_match", "forth",
                   "b64tool", "hexdump", "tar_list", "url_norm"}
 REAL_WORLD = {"dn_expand", "inet_pton", "siphash"}  # upstream C, vendored verbatim (quench/tasks/third_party)
-# What each of our own hotkeys is (public addresses). Staged ones deliberately cheat, under one test coldkey,
-# so the live log shows what cheating earns. Any other hotkey that registers shows up unlabelled.
 LABELS = {
     "5D7GAVByMkQX7e8gipDp7dNP3ruERRPSYQrzgWBdnLG7o6vZ": ("validator", "owner validator", False),
     "5HornmZmo8XYpf1p6fS4SpA6tcDd4nNHiEbJWd5moNdPMSHo": ("validator", "second validator", False),
@@ -72,9 +76,11 @@ class Roster:
             except Exception:  # keep the last good roster; the page says where it came from
                 sub = None
             time.sleep(every_s)
+
+
 EXPLORER = "https://evm-testscan.dev.opentensor.ai"
 ESCROW = "0x1Fde4C1FD9Aa3b909be00620883280CeCd9277DA"
-ESCROW_JOB = {  # the v2 testnet run (docs/escrow-run.md)
+ESCROW_JOB = {  # fallback job summary (v2 testnet run)
     "title": "Job 0 · leb128 · fee 0.03 τ · 40-block window",
     "steps": [
         ["Posted", "customer posts the C and the fee", "0x79c2ac6dc91147d7627a15f68616237c2202ac66defbc478c9b8c6cb8aba9a61"],
@@ -88,19 +94,68 @@ ESCROW_JOB = {  # the v2 testnet run (docs/escrow-run.md)
 }
 
 
+def _load_customer_jobs(jobs_dir: Path) -> list[dict]:
+    """Read live customer job records from `docs/jobs/*.json` (e.g., fnmatch, dn_comp)."""
+    out = []
+    if not jobs_dir.is_dir():
+        return out
+    for f in sorted(jobs_dir.glob("*.json")):
+        try:
+            rec = json.loads(f.read_text())
+            if rec.get("kind") != "job":
+                continue
+            steps = []
+            for label, tx in rec.get("txs", []):
+                tag = ("Killed" if "kill" in label.lower() else "Closed" if "close" in label.lower()
+                       else "Accepted" if "accept" in label.lower() else "Bonded" if "bond" in label.lower()
+                       else "Posted")
+                steps.append([tag, label, tx])
+            out.append({
+                "job": rec.get("job"),
+                "name": f.stem,
+                "title": f"Job {rec.get('job')} · {f.stem} · {len(rec.get('c_src', '').splitlines())} lines C · {rec.get('window')}-block window",
+                "steps": steps,
+                "break_rounds": rec.get("break_rounds", 0),
+                "escrow": rec.get("escrow", ESCROW),
+            })
+        except (OSError, ValueError, KeyError):
+            continue
+    return sorted(out, key=lambda x: x.get("job") or 0, reverse=True)
+
+
 class Log:
-    def __init__(self, d: Path, interval: int = 600, roster: Roster | None = None):
+    def __init__(self, d: Path, interval: int = 600, roster: Roster | None = None,
+                 jobs_dir: Path | None = None):
         self.d, self.lock, self.cache, self.at, self.interval = d, threading.Lock(), None, 0.0, interval
         self.roster = roster or Roster(None, 692)
+        self.jobs_dir = jobs_dir if jobs_dir is not None else ROOT / "docs" / "jobs"
+        # Incremental per-file cache: block_int -> (mtime_ns, size, mtime_s, digest, parsed_dict)
+        self._file_cache: dict[int, tuple[int, int, float, str, dict]] = {}
 
     def _records(self):
-        out = []
+        seen_blocks: set[int] = set()
         for f in self.d.glob("*.json"):
             if not f.stem.isdigit():
                 continue
-            body = f.read_bytes()
-            out.append((int(f.stem), f.stat().st_mtime, hashlib.sha256(body).hexdigest(), json.loads(body)))
-        return sorted(out)
+            blk = int(f.stem)
+            seen_blocks.add(blk)
+            try:
+                st = f.stat()
+            except OSError:
+                continue
+            cached = self._file_cache.get(blk)
+            if cached and cached[0] == st.st_mtime_ns and cached[1] == st.st_size:
+                continue
+            try:
+                body = f.read_bytes()
+                parsed = json.loads(body)
+            except (OSError, ValueError):
+                continue
+            self._file_cache[blk] = (st.st_mtime_ns, st.st_size, st.st_mtime,
+                                     hashlib.sha256(body).hexdigest(), parsed)
+        for dead in set(self._file_cache) - seen_blocks:
+            del self._file_cache[dead]
+        return [(blk, v[2], v[3], v[4]) for blk, v in sorted(self._file_cache.items())]
 
     def _json(self, name, default):
         f = self.d / name
@@ -116,7 +171,7 @@ class Log:
             recs, anchors = self._records(), self._json("anchors.json", {})
             state = self._json("state.json", {})
             rounds, totals = [], {"rounds": 0, "translations": 0, "survived": 0, "canary_kills": 0,
-                                  "real_kills": 0, "matured": 0, "anchored": 0}
+                                  "real_kills": 0, "audit_kills": 0, "matured": 0, "anchored": 0}
             fam_count = {f: 0 for f in sorted(FAMILIES)}
             index = {str(block): i for i, (block, *_) in enumerate(recs)}
             per: dict[str, dict] = {}
@@ -137,6 +192,9 @@ class Log:
                         kill_log.append({"block": block, "target_round": tid, "translator": tu, "breaker": b,
                                          "family": src.get("family"), "age": i - index[tid] if tid in index else None,
                                          "bytes": len(hx) // 2, "time": mtime})
+                for target in (r.get("audit_kills") or {}):
+                    if ":" in target:
+                        st(target.split(":", 1)[1])["cracked"] += 1
                 for m in r.get("matured", []):
                     st(m.split(":", 1)[1])["paid"] += 1
                 for u, c in r.get("invalid_witnesses", {}).items():
@@ -155,11 +213,13 @@ class Log:
                       for u, t in r.get("translations", {}).items()}
                 kills = {("canary" if k == CANARY_ID else k): {"breaker": v[0], "witness": v[1]}
                          for k, v in r.get("kills", {}).items()}
+                ak = r.get("audit_kills") or {}
                 totals["rounds"] += 1
                 totals["translations"] += len(tr)
                 totals["survived"] += sum(t["survived"] for t in tr.values())
                 totals["canary_kills"] += "canary" in kills
                 totals["real_kills"] += sum(k != "canary" for k in kills)
+                totals["audit_kills"] += len(ak)
                 totals["matured"] += len(r.get("matured", []))
                 totals["anchored"] += digest in anchors
                 if r.get("family") in fam_count:
@@ -173,6 +233,7 @@ class Log:
                                "seed_committed": "seed_secret" in r, "witnesses": len(r.get("witnesses", [])),
                                "targets": len(r.get("pending", [])) + len(r.get("matured", [])) + real + bool(canary),
                                "params": r.get("params", {}), "translations": tr, "kills": kills,
+                               "audit_kills": len(ak),
                                "has_canary": bool(r.get("canary")), "matured": r.get("matured", []),
                                "pending": len(r.get("pending", [])), "scores": r.get("scores", {}),
                                "invalid": r.get("invalid_witnesses", {}), "digest": digest, "prev": r.get("prev"),
@@ -181,9 +242,11 @@ class Log:
             if latest and latest["family"] in FAMILIES:  # size of the C the translators were sent
                 from quench.tasks import make_task
                 latest["c_lines"] = len(make_task(latest["family"], int(latest["seed"]), staged=latest["staged"]).c_src.splitlines())
+            live_jobs = _load_customer_jobs(self.jobs_dir)
+            featured_job = live_jobs[0] if live_jobs else ESCROW_JOB
             self.cache = {
                 "network": "Bittensor testnet", "netuid": 692, "window": BREAK_WINDOW, "now": time.time(),
-                "interval": self.interval, "escrow_job": ESCROW_JOB,
+                "interval": self.interval, "escrow_job": featured_job, "customer_jobs": live_jobs,
                 "explorer": EXPLORER, "escrow": ESCROW, "neurons": self.roster.neurons, "roster_live": self.roster.from_chain,
                 "totals": totals, "miners": per, "kill_log": kill_log[-8:][::-1],
                 "families": [{"name": f, "whole": f in WHOLE_PROGRAMS, "real": f in REAL_WORLD, "rounds": n} for f, n in fam_count.items()],
@@ -206,11 +269,26 @@ class Log:
                 "explorer": EXPLORER}
 
 
+class _HardenedDashboardServer(ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+
 def handler(log: Log, page: Path):
     class H(BaseHTTPRequestHandler):
+        def setup(self):
+            super().setup()
+            self.request.settimeout(15)
+
         def _send(self, code, body: bytes, ctype):
+            use_gz = "gzip" in (self.headers.get("Accept-Encoding") or "") and len(body) > 1024 and ctype != "font/woff2"
+            if use_gz:
+                body = gzip.compress(body, compresslevel=5)
             self.send_response(code)
             self.send_header("Content-Type", ctype)
+            if use_gz:
+                self.send_header("Content-Encoding", "gzip")
+                self.send_header("Vary", "Accept-Encoding")
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "public, max-age=604800" if ctype == "font/woff2" else "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
@@ -247,7 +325,11 @@ def main():
     ap.add_argument("--network", default="test", help="chain to read the neuron roster from ('none' = built-in list)")
     ap.add_argument("--netuid", type=int, default=692)
     a = ap.parse_args()
-    srv = ThreadingHTTPServer((a.host, a.port), handler(Log(Path(a.rounds), a.interval, Roster(None if a.network == "none" else a.network, a.netuid)), ROOT / "dashboard" / "index.html"))
+    srv = _HardenedDashboardServer(
+        (a.host, a.port),
+        handler(Log(Path(a.rounds), a.interval, Roster(None if a.network == "none" else a.network, a.netuid)),
+                ROOT / "dashboard" / "index.html"),
+    )
     print(f"dashboard on http://{a.host}:{a.port}", flush=True)
     srv.serve_forever()
 

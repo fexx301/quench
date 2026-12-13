@@ -2,13 +2,13 @@
 
   python -m quench translate file.c [-o out.rs] [--break-seconds 30]
       C file must define: int32_t target(const uint8_t *in, uint32_t n, uint8_t *out, uint32_t cap)
-      Translates to safe Rust (LLM + compile/fuzz repair), then attacks the result with the breaker's
-      dictionary fuzzer for --break-seconds and reports what survived.
+      Translates to safe Rust (LLM + compile/symbolic/fuzz repair), then attacks the result with the
+      breaker's symbolic + coverage/dictionary fuzzer for --break-seconds and reports what survived.
 
   python -m quench verify [rounds/] [--rejudge 3]
       Walks the validator's hash-chained round log from HEAD, re-judges the latest rounds from
-      scratch, and reads the latest EVM anchors back from the chain. Exits 1 if any byte was edited,
-      a recomputed verdict differs, or an anchored digest is missing from the log.
+      scratch (hidden tests, recorded kills, and audit kills), checks seed commitments, and reads
+      the latest EVM anchors back from the chain. Exits 1 on any mismatch.
 """
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ import json
 import sys
 from pathlib import Path
 
-from . import build, fuzz, judge, round as rnd, translate
+from . import build, fuzz, harvest, judge, round as rnd, translate
 from .tasks import make_task
 
 
@@ -34,7 +34,12 @@ def cmd_translate(a) -> int:
         return 1
     v, wasm = judge.admit_translation(rust)
     print(f"gate: {v.code}", file=sys.stderr)
-    hit = fuzz.find_divergence(c_wasm, wasm, budget_s=a.break_seconds, seed=7, tokens=fuzz.constants(wasm, rust))
+    import os
+    hit = (
+        harvest.find(c_wasm, wasm, rust, [(b"", 64), (b"\x00" * 16, 256)], budget_s=min(5.0, a.break_seconds / 2))
+        or fuzz.find_divergence(c_wasm, wasm, budget_s=a.break_seconds, seed=7,
+                                tokens=fuzz.constants(wasm, rust), threads=min(4, os.cpu_count() or 4))
+    )
     if a.output:
         Path(a.output).write_text(rust)
     else:
@@ -43,9 +48,20 @@ def cmd_translate(a) -> int:
         data, cap = hit
         print(f"BROKEN: input {data.hex()} (cap {cap}): {judge.check_witness(c_wasm, wasm, data, cap).detail}", file=sys.stderr)
         return 1
-    print(f"survived {a.break_seconds:g} s of dictionary fuzzing (a local check; the subnet's break window is the real one)",
+    print(f"survived {a.break_seconds:g} s of symbolic + differential fuzzing (a local check; the subnet's break window is the real one)",
           file=sys.stderr)
     return 0
+
+
+def _kill_cap(rec: dict, target: str, entry) -> int:
+    """Extract `cap` for a kill entry (supports both 3-element `[breaker, hex, cap]` and legacy 2-element `[breaker, hex]`)."""
+    if len(entry) >= 3:
+        return int(entry[2])
+    buid, hx = entry[0], entry[1]
+    for w in rec.get("witnesses") or []:
+        if len(w) >= 4 and w[0] == buid and w[1] == target and w[2] == hx:
+            return int(w[3])
+    return 4096
 
 
 def cmd_verify(a) -> int:
@@ -53,15 +69,17 @@ def cmd_verify(a) -> int:
     head = (d / "HEAD").read_text().strip()
     by_digest = {}
     for f in d.glob("*.json"):
-        if f.name == "state.json":
+        if f.name in ("state.json", "anchors.json"):
             continue
         body = f.read_bytes()
         by_digest[hashlib.sha256(body).hexdigest()] = (f.name, json.loads(body))
     chain, cur = [], head
+    linked = set()
     while cur != "0" * 64:
         if cur not in by_digest:
             print(f"FAIL: no record hashes to {cur[:16]}… (edited or missing; reached after {len(chain)} records)")
             return 1
+        linked.add(cur)
         name, rec = by_digest[cur]
         chain.append((name, rec))
         cur = rec["prev"]
@@ -90,9 +108,9 @@ def cmd_verify(a) -> int:
     anchors = json.loads((d / "anchors.json").read_text()) if (d / "anchors.json").exists() else {}
     if anchors and a.anchors:
         from . import anchor
-        linked = {hashlib.sha256(json.dumps(r, sort_keys=True, default=str).encode()).hexdigest() for _, r in chain}
         for digest, tx in list(anchors.items())[-a.anchors:]:
-            ok = digest in linked and anchor.anchored_digest(tx) == digest
+            got = anchor.anchored_digest(tx, expected_from=a.validator_address)
+            ok = digest in linked and bool(got) and got == digest
             bad += not ok
             print(f"  anchor {digest[:16]}… tx {tx[:12]}…: {'on chain and in the log' if ok else 'MISMATCH'}")
     # pre-payout audit kills: each witness must break the recorded translation against its task's C
@@ -114,6 +132,8 @@ def cmd_verify(a) -> int:
                 print(f"  {name}: audit kill {tid} does not reproduce MISMATCH")
     bad += audit_bad
     print(f"  audit kills: {audits} replayed, {audits - audit_bad} reproduce")
+    # Re-judge the latest N rounds: hidden tests + recorded breaker kills (including canary)
+    kills_replayed = kills_bad = 0
     for name, rec in chain[:a.rejudge]:
         task = make_task(rec["family"], int(rec["seed"]), staged=rec.get("staged", False))
         subs = {int(u): t["rust"] for u, t in rec["translations"].items() if t.get("rust")}
@@ -124,12 +144,36 @@ def cmd_verify(a) -> int:
             same = got[int(u)].verdict == t["verdict"] and got[int(u)].survived_hidden == t["survived_hidden"]
             bad += not same
             print(f"  {name} uid {u}: recorded {t['verdict']}, recomputed {got[int(u)].verdict} {'ok' if same else 'MISMATCH'}")
+        for target, entry in (rec.get("kills") or {}).items():
+            if target == rnd.CANARY_ID:
+                src_rec, rust = rec, rec.get("canary")
+            elif ":" in target:
+                tid, uid_s = target.rsplit(":", 1)
+                src_rec = by_task.get(tid)
+                rust = src_rec and src_rec.get("translations", {}).get(uid_s, {}).get("rust")
+            else:
+                src_rec, rust = None, None
+            if not (src_rec and rust):
+                continue
+            ktask = make_task(src_rec["family"], int(src_rec["seed"]), staged=src_rec.get("staged", False))
+            _, wasm = judge.admit_translation(rust)
+            cap = _kill_cap(rec, target, entry)
+            ok = wasm is not None and judge.check_witness(
+                build.compile_c(ktask.c_src), wasm, bytes.fromhex(entry[1]), cap
+            ).code == judge.SEMANTIC_DIVERGENCE_CAUGHT
+            kills_replayed += 1
+            kills_bad += not ok
+            if not ok:
+                print(f"  {name}: kill {target} does not reproduce MISMATCH")
+    bad += kills_bad
+    if a.rejudge:
+        print(f"  breaker kills (latest {a.rejudge} rounds): {kills_replayed} replayed, {kills_replayed - kills_bad} reproduce")
     return 1 if bad else 0
 
 
 def cmd_certify(a) -> int:
     from . import cert
-    c = cert.build(Path(a.rounds), a.target)
+    c = cert.build(Path(a.rounds), a.target, netuid=a.netuid)
     Path(a.output).write_text(json.dumps(c, indent=1))
     print(f"certificate for {a.target}: {len(c['records'])} records, anchor {c['anchor']['tx'] if c['anchor'] else 'none yet'} -> {a.output}")
     return 0
@@ -141,7 +185,8 @@ def cmd_check_cert(a) -> int:
     if c.get("kind") == "job":  # a customer job record: --anchor reads the escrow contract instead
         results = job.check(c, job.escrow_call if a.anchor else None)
     else:
-        results = cert.check(c, anchor.anchored_digest if a.anchor else None)
+        read_a = (lambda tx: anchor.anchored_digest(tx, expected_from=a.validator_address)) if a.anchor else None
+        results = cert.check(c, read_a)
     for name, ok, detail in results:
         print(f"  {'ok  ' if ok else 'FAIL'} {name}{f': {detail}' if detail else ''}")
     bad = sum(not ok for _, ok, _ in results)
@@ -160,13 +205,16 @@ def main():
     v.add_argument("rounds", nargs="?", default=str(Path(__file__).resolve().parent.parent / "rounds"))
     v.add_argument("--rejudge", type=int, default=3)
     v.add_argument("--anchors", type=int, default=3, help="check the latest N EVM anchors (0 = skip)")
+    v.add_argument("--validator-address", default=None, help="require anchor txs to come from this EVM address")
     c = sp.add_parser("certify", help="bundle a paid translation's records into a certificate")
     c.add_argument("target", help="task_id:uid, e.g. 8621827:1")
     c.add_argument("rounds", nargs="?", default=str(Path(__file__).resolve().parent.parent / "rounds"))
+    c.add_argument("--netuid", type=int, default=692)
     c.add_argument("-o", "--output", default="cert.json")
     k = sp.add_parser("check-cert", help="re-check a certificate (offline unless --anchor)")
     k.add_argument("cert")
     k.add_argument("--anchor", action="store_true", help="read the anchor transaction from the chain")
+    k.add_argument("--validator-address", default=None, help="require anchor tx to come from this EVM address")
     a = ap.parse_args()
     sys.exit({"translate": cmd_translate, "verify": cmd_verify, "certify": cmd_certify, "check-cert": cmd_check_cert}[a.cmd](a))
 

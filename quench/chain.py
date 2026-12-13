@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import ipaddress
+import time
+from functools import lru_cache
 
 import bittensor as bt
 from bittensor.wallet import Wallet
@@ -10,12 +12,17 @@ ROLE_TRANSLATOR = 1   # stored as the axon `protocol` tag
 ROLE_BREAKER = 2
 
 
+@lru_cache(maxsize=1)
 def lan_ip() -> str:
-    """Chain rejects loopback (InvalidIpAddress), so miners publish the outbound interface address."""
+    """Chain rejects loopback (InvalidIpAddress), so miners publish the outbound interface address.
+    Cached once per process instead of opening a UDP socket on every HTTP request."""
     import socket
-    with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
-        s.connect(("8.8.8.8", 80))
-        return s.getsockname()[0]
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as s:
+            s.connect(("8.8.8.8", 80))
+            return s.getsockname()[0]
+    except OSError:
+        return "127.0.0.1"
 
 
 def connect(network: str) -> bt.Subtensor:
@@ -44,6 +51,17 @@ def block_hash(sub: bt.Subtensor, number: int | None = None) -> tuple[int, str]:
     return n, sub.block_info(n).hash
 
 
+def wait_next_block(sub: bt.Subtensor, after_block: int, timeout_s: float = 30.0) -> tuple[int, str]:
+    """Wait until the chain advances strictly past `after_block` so hidden-test salts are never
+    derived from a block hash that already existed when translators committed."""
+    deadline = time.monotonic() + timeout_s
+    while True:
+        n, bh = block_hash(sub)
+        if n > after_block or time.monotonic() >= deadline:
+            return n, bh
+        time.sleep(2.0)
+
+
 def _ok(result, what: str):
     if not getattr(result, "success", False):
         err = getattr(result, "error", None)
@@ -58,16 +76,15 @@ def serve(sub: bt.Subtensor, w: Wallet, netuid: int, ip: str, port: int, role: i
 def keep_published(network: str, w: Wallet, netuid: int, port: int, role: int, ip: str | None = None,
                    every_s: int = 60, log=print):
     """Background thread: publish this miner's endpoint whenever the chain's copy differs from
-    (address, port, role), so a host whose address changes is reachable again within `every_s`.
-    Network errors are logged and retried; the miner keeps serving meanwhile."""
+    (address, port, role), so a host whose address changes is reachable again within `every_s`."""
     import threading
-    import time
 
     def loop():
         sub = None
         while True:
             try:
                 sub = sub or connect(network)
+                lan_ip.cache_clear()
                 addr, hk = ip or lan_ip(), w.hotkey.ss58_address
                 me = next((n for n in neurons(sub, netuid) if n["hotkey"] == hk), None)
                 if me and (me["ip"], me["port"], me["role"]) != (addr, port, role):

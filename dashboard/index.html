@@ -410,7 +410,7 @@ footer { margin-top: 36px; color: var(--ink-3); font-size: 12.5px; text-align: c
         <div class="pb" id="weights"></div>
       </section>
       <section class="panel" aria-labelledby="h-jobs">
-        <div class="ph"><h2 id="h-jobs">Customer job</h2><span class="count">archived run, Dec 8 · escrow on the Bittensor EVM</span></div>
+        <div class="ph"><h2 id="h-jobs">Customer jobs</h2><span class="count" id="job-count">live on QuenchEscrow · Bittensor EVM</span></div>
         <div class="pb" id="job"></div>
       </section>
       <section class="panel" aria-labelledby="h-chain">
@@ -611,10 +611,11 @@ footer { margin-top: 36px; color: var(--ink-3); font-size: 12.5px; text-align: c
       <div class="split" role="img" aria-label="${parts.map(p => `uid ${p.uid} ${p.role} ${(p.w * 100).toFixed(1)}%`).join(", ")}">${parts.map(p => `<div style="width:${(p.w * 100).toFixed(2)}%;background:${col(p.role)}${p.staged ? ";opacity:.55" : ""}"></div>`).join("")}</div>
       <div class="legend2">${parts.map(p => `<span><i class="sw" style="background:${col(p.role)}${p.staged ? ";opacity:.55" : ""}"></i>uid ${p.uid} · ${esc(p.role)}${p.staged ? `<span class="tag">staged</span>` : ""}</span><b>${(p.w * 100).toFixed(1)}%</b>`).join("")}</div>
       <p class="fine">${zero ? `${plural(zero, "miner")} at 0. ` : ""}Moving average of round scores, set on chain${data.last_weights_block ? ` at block ${data.last_weights_block}` : ""}. A maturing translation earns 60% of a round; breakers split 40% by kills. Translators are paid only after ${data.window} unbroken rounds, so their weight trails their work by about ${lag} hours and dips after an outage.</p>`;
-    const job = data.escrow_job;
-    $("#job").innerHTML = `<p class="jobtitle">${esc(job.title)}</p><ol class="steps">${job.steps.map(([a, b, tx]) => `
+    const jobs = data.customer_jobs?.length ? data.customer_jobs : [data.escrow_job];
+    $("#job-count").textContent = `${jobs.length} on-chain ${jobs.length === 1 ? "run" : "runs"} · QuenchEscrow`;
+    $("#job").innerHTML = jobs.map(job => `<p class="jobtitle">${esc(job.title)}</p><ol class="steps" style="margin-bottom:16px">${job.steps.map(([a, b, tx]) => `
       <li class="${a === "Killed" ? "kill" : ""}"><span class="node"></span><div><b>${esc(a)}</b><p>${esc(b)}</p></div>
-        <a href="${data.explorer}/tx/${esc(tx)}" target="_blank" rel="noopener" aria-label="${esc(a)} transaction on the explorer">${esc(tx.slice(0, 8))} ↗</a></li>`).join("")}</ol>`;
+        <a href="${data.explorer}/tx/${esc(tx)}" target="_blank" rel="noopener" aria-label="${esc(a)} transaction on the explorer">${esc(tx.slice(0, 8))} ↗</a></li>`).join("")}</ol>`).join("");
     $("#chain").innerHTML = data.rounds.slice(0, 7).map(r => `
       <div class="link${r.anchor ? " anchored" : ""}"><span class="node"></span>
         <span><code>${short(r.digest, 16)}</code> <small>${r.block}</small></span>
@@ -712,6 +713,9 @@ footer { margin-top: 36px; color: var(--ink-3); font-size: 12.5px; text-align: c
     for (const [target, k] of Object.entries(kills)) {
       if (target === "canary") continue;
       s.push(`<div class="dsec"><h4><i class="g spark"></i>Translation ${esc(target)} cracked</h4><p>It passed the hidden tests, then broke inside its window; its pending pay moves to uid ${esc(k[0])}.</p><div class="lbl">Witness · ${bytes(k[1])} bytes</div>${hexdump(k[1])}</div>`);
+    }
+    for (const [target, ak] of Object.entries(r.audit_kills || {})) {
+      s.push(`<div class="dsec"><h4><i class="g spark"></i>Pre-payout audit broke ${esc(target)}</h4><p>Caught by the validator's deterministic pre-payout audit (symbolic + seeded fuzz) before maturity; pays nobody.</p><div class="lbl">Audit witness · ${bytes(ak[0])} bytes (cap ${esc(ak[1])})</div>${hexdump(ak[0])}</div>`);
     }
     for (const [u, t] of Object.entries(r.translations || {})) {
       const ok = t.survived_hidden, n = (t.rust || "").split("\n").length;
