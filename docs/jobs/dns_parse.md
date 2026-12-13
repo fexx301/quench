@@ -27,6 +27,6 @@ How it ran: `scripts/customer_job.py` plays the customer and drives the escrow (
 
 Break rounds: 18. Audit: checked uid 1, broke nothing.
 
-Re-check everything from this record: `python -m quench check-cert docs/jobs/dns_parse.json` (offline), add `--anchor` to read the job and bonds from the escrow contract.
+Replay the survivor tests, audit and recorded kills with `python -m quench check-cert docs/jobs/dns_parse.json` offline. Add `--anchor` to verify the escrow state and transaction receipts.
 
 **Hidden-test strength:** against uid 1's surviving Rust, the 400 salted hidden tests catch 65 of 83 compiling single-site mutants (`quench.job.mutation_score`). **Payouts:** `close()` credited 0.0370 τ (0.0100 τ bond + 0.0270 τ fee share) to the translator, 0.0100 τ (uid 4's bond) to the breaker, and staked 0.0030 τ (10% of the fee) into NetUID 692 via precompile 0x805.

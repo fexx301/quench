@@ -19,7 +19,10 @@ re-running the same round gets the same scores.
 | 8. Weights | Per-round scores feed an EMA. Weights are set with the subnet's commit-reveal (drand timelock). | `chain.set_weights` |
 
 Each round is written to `rounds/<block>.json` with the hash of the previous record, so the log is
-tamper-evident.
+tamper-evident. Validator A anchors the first completed round after startup, then every
+sixth round (roughly 90 minutes). Validator B runs on its own 15-minute clock offset by
+450 seconds and does not publish a second anchor stream. `python -m quench replay` checks
+a public round against validator A's signed digest before compiling its submissions.
 
 ## Payouts
 
@@ -86,7 +89,7 @@ means hiding pays.
 | Quench escrow, W = 20, bond 1 | +0.34 | −0.28 | −0.76 |
 
 The first live window (W = 3) let hiding pay until outsiders found a bug in about 10% of rounds, so
-the live window is now 20 rounds (about 3.3 hours at one round per 10 minutes). Row C-race shows why
+the live window is now 20 counted rounds per validator (about five hours with 15-minute slots if every canary is found). Row C-race shows why
 witnesses count only when revealed: if a coalition could hold a witness back and reveal it only when
 an outsider strikes, hiding would pay at any bond.
 
@@ -98,12 +101,12 @@ the auditor is public code, so a coalition can test its bug against it first and
 misses. For those bugs the audit adds nothing (a = 0), and the W = 20 row still applies. The fuel weighting raises a fast translator's maturity pay relative to the kill, which moves that threshold from about q = 0.02 to about q = 0.03 (+0.11 at q = 0.02); at a = 0.33 hiding still loses at every q (−0.01 at q = 0.01). The fuzz half
 is seeded from the round's hidden salt, so it can't be rehearsed exactly; the symbolic half can.
 
-## Customer jobs (escrow, Stage 4)
+## Escrow jobs
 
-Emission rounds settle in score units. Customer jobs settle in TAO through `QuenchEscrow` on the
+Emission rounds settle in score units. Escrow jobs settle in TAO through `QuenchEscrow` on the
 Bittensor EVM: the translator posts a bond, a kill inside the window pays the killer that bond, and
-survival returns the bond plus the customer's fee. New jobs use v3
-([`0x62501B48…6522`](escrow-deployments.md)): after the break window comes an audit window, in which
+survivors recover their bonds and share the fee after staking. New jobs use [v3 with quorum 2](escrow-deployments.md) at `0x3bFfFeC4Ed50104E5c32dD737220fa3CBAf018Bd`.
+The break window is measured in blocks from each acceptance. It is followed by an audit window in which
 validators run the same pre-payout audit as emission rounds and attest an audit kill (`auditKill`)
 without racing breakers. An audit kill burns the bond, so it pays nobody: neither a breaker nor the
 customer gains from it. Payouts are credited and withdrawn (`withdraw()`), so a payee that reverts
@@ -111,6 +114,12 @@ can't block a close. Jobs 0–2 ran on v2 (`0x1Fde…77DA`), where the audit kil
 break window and sent the bond to a burn address. `check6_withholding.py` (in the event probes)
 models this as design C. With bond b = 1 and a 20-round window, hiding a counterexample against your
 own translator loses for any outside discovery rate q ≥ 0.05.
+
+The six archived live-miner jobs used the block containing the final bond as the recorded
+salt height. The driver now waits for a strictly later block. The 400 cases include the
+supplied examples. The `ns_parse` survivor faced 21 breaker passes, although the job ran
+22 passes overall because the first broke an earlier bond. A block deadline does not
+guarantee a particular number of passes.
 
 ## Residual risk, stated plainly
 
@@ -163,5 +172,5 @@ own translator loses for any outside discovery rate q ≥ 0.05.
   which goes into the published record; `compile_error!(env!(..))` would print an environment variable.
   So the source is screened before the compiler runs (any spelling, aliases and comments included:
   `FORBIDDEN_CONSTRUCT`), compilers run with an empty environment and a time limit, and only the error
-  lines are published. Remaining: an OS-level sandbox (read-only, no network) around the compiler,
-  which the Linux deployment adds.
+  lines are published. The Linux server also runs compilers in a bubblewrap sandbox with
+  a read-only filesystem and no network. On macOS the compiler uses resource limits only.

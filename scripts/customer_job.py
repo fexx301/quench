@@ -285,8 +285,8 @@ def report(a) -> int:
             out(f"| uid {u}{role} | {b['state']}: passed the gate and hidden tests, unbroken through the window and the audit |")
     out(f"\nBreak rounds: {st.get('break_rounds', 0)}. Audit: checked uid {', '.join(st['audited']['survivors']) or 'none'}, "
         f"broke {', '.join(st['audited']['broke']) or 'nothing'}.\n")
-    out(f"Re-check everything from this record: `python -m quench check-cert docs/jobs/{Path(a.record).name}` (offline), "
-        "add `--anchor` to read the job and bonds from the escrow contract.")
+    out(f"Replay the survivor tests, audit and recorded kills with `python -m quench check-cert docs/jobs/{Path(a.record).name}` offline. "
+        "Add `--anchor` to verify the escrow state and transaction receipts.")
     return 0
 
 

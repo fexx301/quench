@@ -22,7 +22,7 @@ How it ran: `scripts/customer_job.py` plays the customer and drives the escrow. 
 
 Break rounds: 18. Audit: checked uid 1, broke nothing.
 
-Re-check everything from this record: `python -m quench check-cert docs/jobs/dn_comp.json` (offline), add `--anchor` to read the job and bonds from the escrow contract.
+Replay the survivor tests, audit and recorded kills with `python -m quench check-cert docs/jobs/dn_comp.json` offline. Add `--anchor` to verify the escrow state and transaction receipts.
 
 **Read from the chain after close:** the `Closed` event reports 1 survivor, a fee share of 0.027 τ and 0.003 τ staked into NetUID 692 through the staking precompile; the escrow's balance is 0. The lookup adversary (uid 7) returned nothing, because customer C matches no family template.
 

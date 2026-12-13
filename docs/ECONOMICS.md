@@ -7,8 +7,8 @@ did. The pressure is public: US agencies (NSA in 2022, CISA in 2023, the White H
 memory-safe languages, and DARPA's TRACTOR program funds automated C-to-Rust translation. Tools like
 c2rust produce `unsafe` Rust. An LLM produces safe-looking Rust with no guarantee attached.
 
-Quench sells the guarantee, not the translation: safe Rust (`-F unsafe_code`) that matched the C on
-every hidden test, then survived a break window in which anyone could take the translator's bond by
+Quench offers replayable evidence for safe Rust (`-F unsafe_code`) that matched the C on
+the recorded tests and survived a break window in which anyone could take the translator's bond by
 finding one input where they disagree.
 
 **First customers:** parsers and decoders. These are the functions memory-safety bugs come from, and
@@ -19,14 +19,13 @@ TLV, base64, printf formatting, an expression interpreter).
 
 | Flow | Source | Destination | Where |
 |---|---|---|---|
-| Job fee | Customer | Surviving translators (split evenly), minus 10% | `QuenchEscrow.close` |
-| Buyback | 10% of every paid fee | Staked into NetUID 692 through precompile 0x805 | `QuenchEscrow.close` (seen on chain: 0.003 τ of a 0.03 τ fee) |
+| Job fee | Customer | Surviving translators split the fee after staking | `QuenchEscrow.close` |
+| Buyback | 10% of the fee when staking succeeds | Staked into NetUID 692 through precompile 0x805 | `QuenchEscrow.close` (seen on chain: 0.003 τ of a 0.03 τ fee) |
 | Translator bond | Translator | Back to the translator if it survives; to the breaker on a kill; to the customer on a reject | `QuenchEscrow` |
 | Emissions | Subnet | Miners by validator weights (break window + canaries) | Yuma consensus; first paid at epoch 8616298 |
 
 Emissions bootstrap the market. They keep translators and breakers working on rotating tasks before
-there are customers. Fees then add demand: the buyback turns every paid job into stake in the subnet,
-so customer volume supports the subnet token directly rather than through a treasury promise.
+there are customers. Fees then add demand: a successful buyback turns part of the fee into subnet stake. If staking fails, the full fee remains available to survivors.
 
 ## Unit costs (measured on this prototype)
 
@@ -36,7 +35,7 @@ so customer volume supports the subnet token directly rather than through a trea
 | Validator judging, per translation | under 0.3 s including compile; 0.02 s for 120 hidden tests on a compiled module | `leb128` and the 200-line `calc` interpreter |
 | Witness check | one WASM run of each side, fuel-metered | deterministic, so every validator gets the same answer |
 | Escrow gas | about 0.0005 τ per customer job, all steps | from the testnet run (`docs/escrow-run.md`) |
-| Breaker search over the window | 600 CPU-seconds (20 rounds x 10 s x 3 breakers) | the largest cost, and the one that buys the guarantee |
+| Breaker search over the window | 600 CPU-seconds (20 rounds x 10 s x 3 breakers) | the largest estimated cost, for active search |
 | **All-in, per certified function** | **about $0.004 plus gas** at an assumed $0.02 per vCPU-hour | [`docs/throughput.md`](throughput.md), measured cold on recorded live translations |
 
 Validation is cheap because no model is asked for an opinion: a verdict is two deterministic
@@ -49,7 +48,7 @@ in 0.4 s against 1.9 s one at a time. Breaker time is capped per round; past the
 sharded so each still meets a breaker every round ([`docs/throughput.md`](throughput.md)).
 
 **Beyond emissions:** any fee above the all-in cost pays for the work itself, before emissions, and
-10% of it buys the subnet's own token. At a few dollars per function, the fee covers the per-job cost
+on a successful stake, 10% of it buys the subnet's own token. At a few dollars per function, the fee covers the per-job cost
 several hundred times over.
 
 ## When fees can replace emissions
@@ -76,7 +75,7 @@ Two limits on this table:
 
 ## Pricing (proposal, not tested with buyers)
 
-Tied to the fees-vs-emissions table above ($5 / $20 / $50) and the measured variable cost in
+Tied to the fees-vs-emissions table above ($5 / $20 / $50) and the variable cost estimate in
 [`throughput.md`](throughput.md) ($0.0005 per LLM attempt + $0.0033 per 20 break rounds at 3 breakers
 × 10 s/round and $0.02/vCPU-hr, before ~0.0005 τ escrow gas):
 
@@ -90,6 +89,11 @@ Tied to the fees-vs-emissions table above ($5 / $20 / $50) and the measured vari
   back in front of breakers when new tools appear.
 * Customers without TAO would pay via a hosted front end that takes card payment and posts the TAO
   escrow on their behalf (**planned, not built**).
+
+These tiers describe proposed breaker search budgets. The deployed contract uses
+block deadlines. The three quorum-2 test jobs used 60 break blocks and 20 audit blocks,
+with a 0.01 τ bond and 0.03 τ test fee. The proposed bond ratios and round counts have
+yet to be tested with buyers.
 
 ## Go-to-market
 

@@ -1,6 +1,6 @@
 # Quench: go-to-market pitch
 
-**Safe Rust from legacy C, with a certificate that it does what the C did and a standing bounty on proving it wrong.**
+**Safe Rust from legacy C, with replayable test evidence and a bounty for finding a mismatch during the break window.**
 
 ## The problem
 
@@ -22,17 +22,21 @@ Automated translation paths today leave a gap between safety and evidence:
 
 ## The product
 
-Send one C function. Get back Rust that compiles with `unsafe` forbidden, plus a certificate that anyone
-can re-check without trusting us (`python -m quench check-cert`). The certificate says:
+Send a self-contained C function and examples. Quench returns safe Rust and evidence of
+how it performed under testing and adversarial search. A single input that produces different
+results on defined C behaviour can disqualify a translation. Survival cannot prove equivalence.
 
-1. The Rust matched the C on 120 hidden tests (400 for a customer job), seeded by a block that didn't exist when the translation
-   was committed.
-2. It then sat in a **break window** for 20 rounds. Any breaker who found one input where Rust and C
-   disagree would have taken the translator's pay, and none did.
-3. Every round of that history is hash-chained, and the chain is anchored on the Bittensor EVM about
-   once an hour, so each anchor covers every earlier round.
+| | Emission rounds | Test escrow jobs |
+|---|---|---|
+| What runs | One of 23 rotating task families | Supplied C, a byte-buffer harness and examples |
+| Tests | 120 family-specific cases seeded after commits | 400 cases including supplied examples and seeded mutations |
+| Break window | 20 counted rounds per validator, about five hours when every canary is found | The latest three jobs used 60 **blocks** per accepted bond plus 20 audit blocks. The number of breaker passes varies. |
+| Evidence | Hash-linked records. Validator A anchors every sixth round, about every 90 minutes. | Bond hashes and decisions on the EVM, recorded counterexamples, settlement and withdrawals |
+| Try it | `python -m quench replay` fetches and rejudges a public round without a wallet | `python -m quench check-cert docs/jobs/ns_parse.json --anchor` replays the evidence and reads the escrow and receipts |
 
-[A real certificate from the live subnet](certificates/8618516-1.json) passes every check and is re-verified in CI ([`verify-cert.yml`](../.github/workflows/verify-cert.yml)).
+[The film's round certificate](certificates/8622779-1.json) follows the honest `dn_expand` translation
+through payout. [CI](../.github/workflows/verify-cert.yml) checks both record types offline.
+The [verification guide](../README.md#certificates) explains what the optional chain checks cover.
 
 ## How the options compare
 
@@ -41,9 +45,9 @@ can re-check without trusting us (`python -m quench check-cert`). The certificat
 | **c2rust-style transpilers** | No: output is `unsafe` and unidiomatic ("merely the first step in a longer migration process", [c2rust README](https://github.com/immunant/c2rust)). On 4 of our tasks, C2Rust 0.22.1 was refused 4/4 by `-F unsafe_code` ([c2rust.md](c2rust.md)). | Preserves C semantics ("test suites should continue to pass", [c2rust README](https://github.com/immunant/c2rust)); matched C on 120/120 hidden tests and 5 s fuzzing on all 4 tasks when `unsafe` was allowed ([c2rust.md](c2rust.md)). | Handles whole multi-file C projects via `compile_commands.json`, but leaves the `unsafe`-to-safe refactoring work to engineers or another tool. |
 | **One-shot LLM rewrites** | Usually compiles as safe Rust under `-F unsafe_code`. | None attached. On three upstream musl functions (`fnmatch`, `dn_comp`, `inet_pton`), 10 of 10 replies from four models matched the C on all unit and hidden tests and survived our breakers and audit; 8 of 18 calls returned no reply under the token/time cap ([one-shot.md](one-shot.md)). Across 96 first answers from Claude Haiku 5.5 on our task families, 3 of 96 were wrong, and a planted backdoor passed 120 hidden tests 91/91 times. Right and wrong answers look the same until checked. | Fast and cheap (~$0.0005/call on Haiku 5.5); works on arbitrary snippets, but leaves verification and review on the buyer. |
 | **Manual rewrite** | Yes: idiomatic safe Rust (e.g. ISRG Prossimo's `ntpd-rs`, `sudo-rs`, `zlib-rs`, [memorysafety.org](https://www.memorysafety.org/)). | Whatever test suite, fuzzing and third-party audit the team builds and funds separately. | Handles multi-file architecture, concurrency, FFI and performance tuning, at high engineering cost and regression risk ([Google Security Blog](https://security.googleblog.com/2024/09/eliminating-memory-safety-vulnerabilities-Android.html); [DARPA TRACTOR](https://www.darpa.mil/research/programs/translating-all-c-to-rust)). |
-| **Quench** | Yes: `#![no_std]` safe Rust compiled under `-F unsafe_code`. | Replayable certificate (`python -m quench check-cert`, or in CI via [`action.yml`](../action.yml)): 400 post-bond hidden tests, an open break window where outsiders take the translator's bond for any C-defined counterexample, a deterministic pre-payout audit and an on-chain anchor/escrow record. | **Quench's cuts:** takes single self-contained `bytes in → bytes out` functions (with explicit glue for any libc helpers); multi-file C extraction and libc shims are **roadmap stage 5**. Survival is bounded adversarial evidence from the window's breakers, not a formal proof of equivalence. |
+| **Quench** | Yes: `#![no_std]` safe Rust compiled under `-F unsafe_code`. | Replayable certificate (`python -m quench check-cert`, or in CI via [`action.yml`](../action.yml)): 400 cases including supplied examples, an open break window where outsiders take the translator's bond for any C-defined counterexample, a deterministic pre-payout audit and an on-chain anchor/escrow record. | **Quench's cuts:** takes single self-contained `bytes in → bytes out` functions (with explicit glue for any libc helpers); multi-file C extraction and libc shims are **roadmap stage 5**. Survival is bounded adversarial evidence from the window's breakers, not a formal proof of equivalence. |
 
-## Why the guarantee holds: the live subnet, attacked on purpose
+## How the live subnet handled staged attacks
 
 NetUID 692 on testnet runs honest miners next to **staged cheaters**, all under one test owner key and
 labelled on the [dashboard](../README.md#live-dashboard). After 160 rounds of validator A (Dec 13, 2026):
@@ -75,13 +79,12 @@ the next ones (`inet_aton.c`, `inet_ntop.c`, `ether.c`, `strverscmp.c`) are name
 A customer posts the C and a fee to `QuenchEscrow` on the Bittensor EVM. Seven escrow jobs have run
 end to end on testnet, the last six with live miners. Job 3 ran on escrow v3 with an audit window
 ([job 3](jobs/fnmatch-v3.md)), and the last three on a v3 deployment with quorum 2, where each accept
-and kill took two validators' votes ([dn_comp-q2](jobs/dn_comp-q2.md),
+and kill took votes from two validators run by the same owner ([dn_comp-q2](jobs/dn_comp-q2.md),
 [dns_parse](jobs/dns_parse.md), [ns_parse](jobs/ns_parse.md)). Each step below is a contract call:
 
 - Translators post a **bond** with their translation. A breaker's kill pays the bond to the breaker.
 - Translations that survive the window split the **fee**.
-- **10% of every paid fee is staked into the subnet** (precompile 0x805). Customer volume buys the
-  subnet's own token, so the subnet earns from customers as well as from emissions.
+- **The contract targets 10% of the fee for subnet staking** through precompile 0x805. In the latest three jobs it staked 0.003 τ per job. If staking fails, the full fee goes to survivors.
 
 Measured costs per translation: an LLM attempt costs about $0.0005, judging takes under 0.3 s, and
 escrow gas for a whole job is about 0.0005 τ ([ECONOMICS.md](ECONOMICS.md)). A verdict is two
@@ -91,26 +94,26 @@ disagreements.
 ### Proposed pricing tiers (untested with buyers)
 
 Each tier corresponds to a column in [ECONOMICS.md](ECONOMICS.md#when-fees-can-replace-emissions)
-($5, $20 and $50) and to the measured variable cost in [throughput.md](throughput.md) ($0.0005 per
+($5, $20 and $50) and to the variable cost estimate in [throughput.md](throughput.md) ($0.0005 per
 LLM attempt + $0.0033 per 20 break rounds at 3 breakers × 10 s/round and an assumed $0.02/vCPU-hr,
 before ~0.0005 τ escrow gas):
 
-| Tier | Proposed fee | Break window | Min translator bond | Measured variable cost (before gas) | Jobs/month to cover 50 miners' servers | Fit |
+| Tier | Proposed fee | Break window | Min translator bond | Estimated variable cost (before gas) | Jobs/month to cover 50 miners' servers | Fit |
 |---|---|---|---|---|---|---|
 | **Standard** | **$5** / function | 20 break rounds (600 CPU-s) | 1× fee ($5 in TAO) | ~$0.004 | 79 | Small self-contained helpers and codecs |
 | **Parser** | **$20** / function | 60 break rounds (1,800 CPU-s) | 1× fee ($20 in TAO) | ~$0.011 | 20 | Untrusted-input parsers and decoders (e.g. `fnmatch`, `dn_comp`, `dns_parse`, `ns_parse`) |
 | **High-assurance** | **$50** / function | 180 break rounds (5,400 CPU-s) | 2× fee ($100 in TAO) | ~$0.031 | 8 | Security-critical parsers, or re-opens when new breaker tools land |
 
-Every tier stakes 10% of the paid fee into the subnet (0x805), leaving 90% for miners; the 1×–2×
-bond floor keeps hiding a found bug unprofitable once outside breakers find bugs in ≥ 5% of rounds
+These are proposed search budgets. The test contract measures windows in blocks. The current test bond is 0.01 τ on a 0.03 τ fee.
+
+The tiers assume successful staking of 10% of each fee. In the 20-round simulation with a bond equal to the fee, hiding a bug loses money when the outside discovery probability is at least 5% per round
 ([MECHANISM.md](MECHANISM.md#why-w--20-the-hiding-simulation)). Customers without TAO would pay
 through a hosted front end that takes card payment and posts the TAO escrow on their behalf
 (**planned, not built**).
 
 ## Why Bittensor
 
-The guarantee comes from outsiders who are paid to break the code. That needs an open market of
-independent breakers, which a single company's test suite can't supply. On the live targets, no one
+Quench aims to attract independent breakers by paying for counterexamples. The current testnet exercises this mechanism with one operator. On the live targets, no one
 method is enough: run alone, the symbolic tier catches every backdoor (152/152) but only 9 of 89 mutants,
 and the fuzzer catches every mutant but misses 33 backdoors ([breaker-split.md](breaker-split.md)). One
 company could run both, and our reference breaker does. What it can't do is keep adding methods nobody

@@ -27,4 +27,4 @@ How it ran: `scripts/customer_job.py` plays the customer and drives the escrow. 
 
 Break rounds: 19. Audit: checked uid 1, broke nothing.
 
-Re-check everything from this record: `python -m quench check-cert docs/jobs/dn_comp-q2.json` (offline), add `--anchor` to read the job and bonds from the escrow contract.
+Replay the survivor tests, audit and recorded kills with `python -m quench check-cert docs/jobs/dn_comp-q2.json` offline. Add `--anchor` to verify the escrow state and transaction receipts.

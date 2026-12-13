@@ -73,10 +73,10 @@ Every family passes `python scripts/check_family.py <name>`: the reference match
 
 ## Incentives (summary)
 
-- **Break window.** A surviving translation stays open to breakers for W rounds (W = 20 live, chosen with `scripts/withholding.py`) and pays its translator only if it comes out unbroken. A kill inside the window pays the breaker instead, so hiding a bug you found forfeits it.
+- **Break window.** A surviving translation stays open to breakers for W rounds (W = 20 live, chosen with `scripts/withholding.py`) and pays its translator only if it comes out unbroken. Only rounds in which a breaker finds the canary advance the window. Twenty counted rounds take about five hours per validator at the current cadence, longer if canaries are missed. A kill inside the window pays the breaker instead, so hiding a bug you found forfeits it.
 - **Pre-payout audit.** In the round a survivor would pay, the validator searches it itself with the symbolic tier and a seeded fuzz, on count budgets so every replay agrees. A kill pays nobody and is recorded for `quench verify` to replay. Hiding then pays only for a bug the public auditor misses: 368/368 held-out backdoors broken, 0/23 correct references flagged ([`docs/audit-heldout.md`](docs/audit-heldout.md)).
 - **Canaries.** Each round the validator plants a fresh wrong translation under an opaque id. Half are planted backdoors, so breakers are paid to build tools that find them.
-- **Customer jobs** settle in TAO through `QuenchEscrow` on the Bittensor EVM. End to end on upstream C ([`docs/jobs/fnmatch.md`](docs/jobs/fnmatch.md)): musl's `fnmatch` posted as job 1. The live translator's Rust passed 400 hidden tests, survived 18 break rounds and the audit, and was paid; the live backdoor adversary's Rust also passed all 400 hidden tests and a live breaker killed it in the first round, taking its bond; the lookup cheat had nothing to submit. `python -m quench check-cert docs/jobs/fnmatch.json --anchor` re-checks it against the contract. Job 2 ([`docs/jobs/dn_comp.md`](docs/jobs/dn_comp.md)), musl's `dn_comp` (DNS name compression, the encoder for the `dn_expand` task), ran the same way: the honest Rust survived 18 rounds and the audit and was paid, and a live breaker killed the backdoored Rust in round 1. On escrow v3 with quorum 2 (`0x3bFfFeC4…18Bd`), `dn_comp` ([`docs/jobs/dn_comp-q2.md`](docs/jobs/dn_comp-q2.md)), musl's `dns_parse` ([`docs/jobs/dns_parse.md`](docs/jobs/dns_parse.md)) and musl's `ns_parse` ([`docs/jobs/ns_parse.md`](docs/jobs/ns_parse.md)) repeated that end to end with two validator votes per accept and kill (seven test escrow jobs in all across v2 and v3). Translators bond. A kill attested by a quorum of permitted validators pays the breaker the bond, with the witness bytes on chain for anyone to replay. Survivors split the fee, and 10% of it is staked into the subnet.
+- **Escrow jobs** settle in test TAO through `QuenchEscrow`. Seven test escrow jobs have closed, including [one scripted run](docs/escrow-run.md) and six with live miners. In all six the honest Rust survived, the lookup miner returned nothing and a breaker killed the staged backdoor in the first pass. The last three used [v3 with quorum 2](docs/escrow-deployments.md). Both validators have the same owner. Each survivor recovered its bond and received 0.027 τ of the 0.03 τ fee. The breaker received the killed bond and 0.003 τ was staked into the subnet in each of those three jobs.
 - **Measured:** a strong model's honest mistakes are rare (Claude Haiku 5.5: 1/40 first answers wrong, 0/40 after repair on the original families; 2/28 and 0/28 on the 7 new whole programs, [`docs/difficulty-whole-programs.md`](docs/difficulty-whole-programs.md); 0/16 and 0/16 on the next 4, [`docs/difficulty-whole-programs-2.md`](docs/difficulty-whole-programs-2.md); 0/12 and 0/12 on the 3 upstream musl and SipHash functions, [`docs/difficulty-real-world.md`](docs/difficulty-real-world.md)), so breakers mainly defend against planted backdoors. On the backdoor shape the dictionary breaker was built for, plain fuzzing finds 0/18 and dictionary fuzzing 18/18 in 10 s. On held-out shapes, plain and dictionary fuzzing miss guards that pin distant bytes or an exact length; a source-level symbolic tier (Z3, following loops) solves those, usually in under a second. Over three held-out sets on 20 families, each wrapped in its generated stage, it catches 320/320 planted backdoors, against 231/320 for plain fuzzing and 254/320 with the dictionary. A trigger behind a real cryptographic hash would still escape every tier, which is the open end of the arms race breakers are paid to win ([`docs/breaker-tiers.md`](docs/breaker-tiers.md)).
 
 Details, attacks and residual risks: [`docs/MECHANISM.md`](docs/MECHANISM.md). Evidence: [`docs/difficulty.md`](docs/difficulty.md), [`docs/backdoor-race.md`](docs/backdoor-race.md), [`docs/backdoor-heldout.md`](docs/backdoor-heldout.md), [`docs/escrow-run.md`](docs/escrow-run.md).
@@ -108,9 +108,38 @@ python -m venv .venv && .venv/bin/pip install -e '.[dev]'
 
 CI runs the Solidity and Python suites on every push.
 
+## Upstream coverage
+
+Seven upstream targets have run on testnet. The rotating families include musl's `dn_expand` and
+`inet_pton` and the SipHash reference. Escrow jobs covered four more musl targets,
+[fnmatch](docs/jobs/fnmatch.md), [dn_comp](docs/jobs/dn_comp-q2.md),
+[dns_parse](docs/jobs/dns_parse.md) and [ns_parse](docs/jobs/ns_parse.md).
+The repeated jobs test different escrow deployments. Each target uses a byte-buffer harness.
+
+## Replay a public round
+
+After the quick start, run one command from the repo with the virtual environment active.
+
+```bash
+python -m quench replay
+```
+
+No wallet, model key or local log is needed. The command fetches the latest anchored round
+from the [read-only dashboard](http://2.29.120.242:8090), checks the exact record bytes against
+the testnet EVM and the pinned validator A sender, then compiles locally. It checks the prior
+seed commitment for modern rounds, rebuilds the C, repeats the translation verdicts and
+replays recorded breaker and audit kills. A mismatch or missing anchor exits nonzero.
+
+Use `python -m quench replay --block 8622779` for the film's musl `dn_expand` round.
+For a round between anchors, the bundle includes the records through the next anchor.
+A newer round may still be awaiting that anchor. The server supplies the round selection and
+the logged block hashes. Replay checks the signed history and the recorded outcomes.
+It cannot establish freshness, observe omitted submissions, or verify Yuma payouts.
+For a local log, `python -m quench verify` also walks the full history.
+
 ## Certificates
 
-A paid translation can be exported as a certificate that anyone can re-check without trusting the validator:
+An emission-round certificate follows one translation from acceptance to recorded maturity.
 
 ```bash
 python -m quench certify 8618516:1 -o cert.json     # from the round log
@@ -121,9 +150,19 @@ The bundle holds every round record from the one that accepted the translation t
 - the accepted Rust is this Rust;
 - the C follows from the public family code and the validator's revealed seed secret;
 - the Rust passes the safe-Rust gate and the 120 hidden tests;
-- the translation stayed open to breakers in every round, was never broken, and was paid.
+- the translation stayed open to breakers in every round, was never broken, and reached payout in the log.
 
 It also states how many rounds breakers actually answered. A real one from the live subnet: [`docs/certificates/8618516-1.json`](docs/certificates/8618516-1.json) ([check output](docs/certificates/8618516-1.check.txt)).
+
+**Escrow job records** use a separate check. For example, run
+`python -m quench check-cert docs/jobs/ns_parse.json --anchor` with Foundry's `cast` on PATH.
+Offline, the checker hashes the Rust, replays recorded kill witnesses and re-runs the
+gate, 400 cases and deterministic audit for survivors. With `--anchor`, it also checks
+the closed job, windows, quorum, all bond hashes and final states, and transaction receipts
+for validator votes, on-chain witnesses, closure and v3 withdrawals against credits.
+The examples, salt hash and number of breaker passes come from the record.
+Withdrawals can combine credits across jobs. The check does not attribute an entire
+withdrawal to this job or verify an independent operator behind each validator.
 
 For CI pipelines, [`action.yml`](action.yml) wraps `python -m quench check-cert` as a composite GitHub Action (supporting both round certificates and escrow job records, with the `--anchor` RPC check off by default and opt-in via `anchor: true`); [`.github/workflows/verify-cert.yml`](.github/workflows/verify-cert.yml) runs it on committed certificates on every push.
 
@@ -150,7 +189,7 @@ It reads the same files `python -m quench verify` checks, and it writes nothing.
 | Breaker miner (UID 2) | `5D7gKpsoN756Hnku5i2aJMDNCP33fivLNPDiLdDXRfXzmzbn` |
 | Weights (commit-reveal) | `btcli query weights --netuid 692 --network test` |
 | First Yuma payout | epoch 8616298: translator 58.6%, breaker 41.4% of miner emission |
-| Round-log anchor (record digest as calldata) | [0xd5fedafc39…](https://evm-testscan.dev.opentensor.ai/tx/0xd5fedafc3950bf894b997d1466cc201de724873a1120c7f3f41720fb15c1c993); from Dec 13 every 6th round is anchored (about hourly; records are hash-chained, so each anchor covers every earlier record), `python -m quench verify` reads them back |
+| Round-log anchor (record digest as calldata) | [0xd5fedafc39…](https://evm-testscan.dev.opentensor.ai/tx/0xd5fedafc3950bf894b997d1466cc201de724873a1120c7f3f41720fb15c1c993); validator A anchors every sixth round (about 90 minutes at 15-minute slots). Each anchor covers earlier linked records, and `python -m quench verify` reads them back |
 | Escrow contract v3, quorum 2 (current) | [`0x3bFfFeC4…18Bd`](https://evm-testscan.dev.opentensor.ai/address/0x3bFfFeC4Ed50104E5c32dD737220fa3CBAf018Bd) |
 | Escrow contract v3, quorum 1 (job 3) | [`0x62501B48…6522`](https://evm-testscan.dev.opentensor.ai/address/0x62501B4843fA9Add2D9a3D96182CD10304B86522) |
 | Escrow contract v2 (jobs 0–2) | [`0x1Fde4C1F…77DA`](https://evm-testscan.dev.opentensor.ai/address/0x1Fde4C1FD9Aa3b909be00620883280CeCd9277DA) |
@@ -174,7 +213,7 @@ Full escrow run: [`docs/escrow-run.md`](docs/escrow-run.md).
 | Breaker miner: loop-following symbolic executor (Z3; 368/368 held-out backdoors over all 23 staged families on the current executor, 320/320 over the first 20, [`docs/breaker-tiers.md`](docs/breaker-tiers.md)), then differential fuzzing with family seeds and a constant dictionary. Run apart on 241 live targets, neither catches all: symbolic 152/152 backdoors and 9/89 mutants, fuzzing 89/89 mutants and 119/152 backdoors ([`docs/breaker-split.md`](docs/breaker-split.md)) | real |
 | `QuenchEscrow` v3 on Bittensor EVM testnet (chain 945) at `0x62501B4843fA9Add2D9a3D96182CD10304B86522` (`contracts/src/QuenchEscrow.sol`: pull payments, reentrancy guard, audit window with `auditKill` that burns the bond, on-chain witness claims for multi-validator quorum, active-slot cap; [`docs/escrow-deployments.md`](docs/escrow-deployments.md)) | real: deployed and forge-tested (15 tests); job 3 ([`docs/jobs/fnmatch-v3.md`](docs/jobs/fnmatch-v3.md), `fnmatch` again, v3's job 0) ran on it end to end with live miners: the staged backdoor was killed in the break window, the honest translation survived the audit window, and both payees withdrew. A second v3 deployment with **quorum 2** at `0x3bFfFeC4Ed50104E5c32dD737220fa3CBAf018Bd` ran `dn_comp` ([`docs/jobs/dn_comp-q2.md`](docs/jobs/dn_comp-q2.md)), `dns_parse` ([`docs/jobs/dns_parse.md`](docs/jobs/dns_parse.md)) and `ns_parse` ([`docs/jobs/ns_parse.md`](docs/jobs/ns_parse.md)): each accept and kill executed only on the second validator's vote (uid 0, then uid 3), with the honest translation surviving and the staged backdoor killed in round 1 in all three jobs |
 | `QuenchEscrow` v2 at `0x1Fde4C1FD9Aa3b909be00620883280CeCd9277DA` (`contracts/src/QuenchEscrowV2.sol`) | real; Job 0 ([`docs/escrow-run.md`](docs/escrow-run.md)) used a scripted driver; Jobs 1 (`fnmatch`) and 2 (`dn_comp`) ran live miner traffic end to end |
-| Round-log digests anchored on the Bittensor EVM each round; `quench verify` reads them back | real |
+| Validator A anchors every sixth round on the Bittensor EVM. `quench replay` checks a public round and `quench verify` reads local anchors back | real |
 | Live dashboard (`neurons/dashboard.py`) over the round log | real |
 | Compiling untrusted code: source screen for host file/env access, empty environment, time limit, only error lines published | real |
 | OS sandbox around the compiler (Linux `bubblewrap`: read-only filesystem, no network, key directories masked; plus `RLIMIT_CPU`/`RLIMIT_FSIZE`/`RLIMIT_AS`) | real on the live server since Dec 13, 2026 (Hetzner, Ubuntu 26.04: `deploy/setup.sh` checks that bubblewrap works for the service user under AppArmor, and no fallback warning has appeared). Linux only: on macOS, compiles run with the rlimits and an empty environment, and a warning is printed |
@@ -187,7 +226,7 @@ Quench was designed independently. After choosing the idea, we ran a prior-art s
 | | Probus (per its README; repo unchanged since Sep 12, 2026, rechecked Dec 8) | Quench |
 |---|---|---|
 | Bittensor layer | mocked in-process, not registered on testnet | testnet subnet NetUID 692; miners paid by Yuma consensus since epoch 8616298 |
-| Breaker reward | 50% of the broken translator's score | emission rounds: break window (translator paid only after W unbroken rounds; a kill pays the breaker). Customer jobs: the translator's bond, in an on-chain escrow |
+| Breaker reward | 50% of the broken translator's score | emission rounds: break window (translator paid only after W unbroken rounds; a kill pays the breaker). Escrow jobs: the translator's bond, in an on-chain escrow |
 | Verification | native binaries, stdout compared | import-free WASM, fuel-metered, deterministic; UBSan traps rule out undefined-behaviour inputs |
 | Tasks | 8 whole C programs (stdin/stdout) | 23 families (12 whole programs, 3 taken verbatim from musl libc and SipHash), all re-parameterised every round (buffer in, buffer out) |
 | Hiding a found bug | pays in every case simulated (`scripts/withholding.py`, row Probus) | loses at every discovery rate once the validator's pre-payout audit catches the bug a third of the time; for a bug that also escapes the audit, breaks even at 2% of rounds and loses above that (rows Q-audit, Q-emission) |
