@@ -73,7 +73,7 @@ the fee covers miner cost several hundred times over.
 ## What is not proven yet
 
 * No buyer has paid. Pricing is a proposal.
-* Job 0 (`docs/escrow-run.md`) used a scripted driver; Jobs 1 (`fnmatch`) and 2 (`dn_comp`) ran live translator and breaker miners end to end through `QuenchEscrow` via `scripts/customer_job.py`, and `neurons/validator.py --escrow` polls open escrow jobs directly.
+* Job 0 (`docs/escrow-run.md`) used a scripted driver; Jobs 1 (`fnmatch`) and 2 (`dn_comp`) ran live translator and breaker miners end to end through `QuenchEscrow` via `scripts/customer_job.py`, on escrow v2. New jobs use v3 ([`escrow-deployments.md`](escrow-deployments.md)). `neurons/validator.py --escrow <address>` can also list open escrow jobs each round; the deployed neurons don't enable it yet.
 * Real C codebases call libc and share state across files; Quench's entry point currently takes one
   self-contained `bytes → bytes` function. Twelve families are whole programs (interpreters, parsers,
   a DEFLATE decoder), and three are upstream code taken verbatim (musl's `dn_expand` and `inet_pton`,

@@ -42,12 +42,14 @@ DESIGNS = {
     # Quench emission rounds (quench/round.py settle): T is paid once after surviving W rounds; a kill
     # pays the killer K (in units of T's maturity pay; 0.4/0.6 = 0.67 with one translator and one breaker).
     # A coalition reporting its own bug earns K; withholding earns 1 only if no outsider finds it in W rounds.
-    "Q-emission": ("W, K", [(3, 0.67), (10, 0.67), (20, 0.67)], lambda p: p[1],
+    # K = 0.56: the speed weighting in settle() (20% of the translator share by inverse fuel when two distinct
+    # translations mature together) pays the faster one up to 1.2x an equal split, so a kill is worth 0.67/1.2 of it.
+    "Q-emission": ("W, K", [(3, 0.67), (10, 0.67), (20, 0.67), (20, 0.56)], lambda p: p[1],
                    lambda q, p: (1 - q) ** p[0], lambda k, p: 1.0 if k >= p[0] else 0.0),
     # Q-emission plus the pre-payout audit (quench/round.py audit): before T pays, the validator searches it
     # itself and catches the coalition's bug with probability a. a = 0 is a bug the coalition tested against
     # the public auditor and saw it miss; hiding still pays for such bugs when outside discovery q is low.
-    "Q-audit": ("W, K, a", [(20, 0.67, 0.0), (20, 0.67, 0.33), (20, 0.67, 0.5), (20, 0.67, 0.9)], lambda p: p[1],
+    "Q-audit": ("W, K, a", [(20, 0.67, 0.0), (20, 0.67, 0.33), (20, 0.67, 0.5), (20, 0.67, 0.9), (20, 0.56, 0.33)], lambda p: p[1],
                 lambda q, p: (1 - q) ** p[0] * (1 - p[2]),
                 lambda k, p: 1.0 if k >= p[0] and AUDIT_RNG.random() >= p[2] else 0.0),
     # Probus (aryarakshit/Probus, Sept 2026): paid every round (EMA weights), kill pays 0.5 of T's score.

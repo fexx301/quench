@@ -23,15 +23,32 @@ tamper-evident.
 
 ## Payouts
 
-Per round, the translator share (0.6) splits across survivors maturing that round, and the breaker
-share (0.4) splits by kills. A real kill counts 1.0 and a canary kill 0.25.
+Per round, the translator share (0.6) splits across translations maturing that round, and the
+breaker share (0.4) splits by kills. A real kill counts 1.0 and a canary kill 0.25.
+
+* **One slot per distinct translation.** Maturing entries whose compiled WASM is identical (copies
+  under several uids) share one slot instead of each taking a full one.
+* **Faster code earns more.** When two or more distinct translations mature together, 80% of the
+  share is split equally and 20% in proportion to inverse mean fuel (wasmtime's instruction count)
+  on the round's hidden tests. The tests are seeded by a block after commits closed, so fuel can't be
+  tuned in advance, and code that drops a check to save fuel is what breakers are paid to break. With
+  two maturing, the faster one gets up to 1.2× an equal split, which makes a kill worth 0.56 of its pay
+  instead of 0.67; the hiding simulation below has that row.
+* **Junk witnesses cost.** Each malformed or out-of-domain witness (bad hex, over 4096 bytes, cap out
+  of range, an input on which the C is undefined, or an unknown target) takes 0.1 off that breaker's
+  kill tally, floored at 0.
+
+These three rules and the witness order below apply from the first round scored by the code that
+introduced them (December 13, 2026); earlier anchored rounds split equally with no penalty.
+`quench verify` replays translation verdicts and kills, which these rules don't change.
 
 **Canary.** A fresh mutant per round, built from a real survivor where one exists (otherwise from the
 reference), preferring mutants that pass the hidden tests. Breakers can't pick it out by name or by
 order. It gives breakers a floor income when real bugs are rare, which keeps them working. That
 matters because the mechanism's security depends on active outside breakers (see the residual below).
 
-**Same-round ties.** All breakers answer the same request, so the order is a salt-derived lottery,
+**Same-round ties.** All breakers answer the same request. The shortest witness for a target is
+judged first (a minimal input is the clearest proof), and equal lengths go by a salt-derived lottery,
 not uid order.
 
 ## Why the obvious attacks don't pay
@@ -62,6 +79,8 @@ means hiding pays.
 | **Quench emission, W = 20 + audit (live now), bug the audit misses (a = 0)** | **−0.00** | **−0.31** | **−0.55** |
 | **Same, bug the audit catches a third of the time (a = 0.33)** | **−0.22** | **−0.43** | **−0.59** |
 | Same, bug the audit catches 9 times in 10 (a = 0.9) | −0.60 | −0.63 | −0.66 |
+| Faster of two maturing together (fuel weighting: K = 0.56), a = 0 | +0.11 | −0.20 | −0.44 |
+| Same, a = 0.33 | −0.11 | −0.32 | −0.48 |
 | Quench escrow, W = 20, bond 1 | +0.34 | −0.28 | −0.76 |
 
 The first live window (W = 3) let hiding pay until outsiders found a bug in about 10% of rounds, so
@@ -74,14 +93,20 @@ hiding earns (1 − q)^W (1 − a) against 0.67 for reporting, so once a > 0.33 
 even with no outside breakers at all. On the held-out backdoors the audit breaks 368/368 at its live
 budgets and flags 0/23 correct references (`docs/audit-heldout.md`). That is not a = 1 for everything:
 the auditor is public code, so a coalition can test its bug against it first and hide only bugs it
-misses. For those bugs the audit adds nothing (a = 0), and the W = 20 row still applies. The fuzz half
+misses. For those bugs the audit adds nothing (a = 0), and the W = 20 row still applies. The fuel weighting raises a fast translator's maturity pay relative to the kill, which moves that threshold from about q = 0.02 to about q = 0.03 (+0.11 at q = 0.02); at a = 0.33 hiding still loses at every q (−0.01 at q = 0.01). The fuzz half
 is seeded from the round's hidden salt, so it can't be rehearsed exactly; the symbolic half can.
 
 ## Customer jobs (escrow, Stage 4)
 
 Emission rounds settle in score units. Customer jobs settle in TAO through `QuenchEscrow` on the
 Bittensor EVM: the translator posts a bond, a kill inside the window pays the killer that bond, and
-survival returns the bond plus the customer's fee. `check6_withholding.py` (in the event probes)
+survival returns the bond plus the customer's fee. New jobs use v3
+([`0x62501B48…6522`](escrow-deployments.md)): after the break window comes an audit window, in which
+validators run the same pre-payout audit as emission rounds and attest an audit kill (`auditKill`)
+without racing breakers. An audit kill burns the bond, so it pays nobody: neither a breaker nor the
+customer gains from it. Payouts are credited and withdrawn (`withdraw()`), so a payee that reverts
+can't block a close. Jobs 0–2 ran on v2 (`0x1Fde…77DA`), where the audit kill had to land inside the
+break window and sent the bond to a burn address. `check6_withholding.py` (in the event probes)
 models this as design C. With bond b = 1 and a 20-round window, hiding a counterexample against your
 own translator loses for any outside discovery rate q ≥ 0.05.
 
@@ -95,8 +120,10 @@ own translator loses for any outside discovery rate q ≥ 0.05.
 * **Few outside breakers, bugs beyond the public tools.** The pre-payout audit removes the profit from
   hiding any bug the public symbolic tier or fuzzer finds. A coalition that owns a translator and a
   breaker can still hide a bug the auditor misses (tested locally first), and that pays if outside
-  breakers find it in fewer than about 2% of rounds (q ≤ 0.02; escrow jobs run the same pre-payout
-  audit and hardened `QuenchEscrow` v3 adds an explicit post-window `auditWindow` + `auditKill`). Those are exactly the bugs breakers are paid to out-search the auditor for.
+  breakers find it in fewer than about 2% of rounds (q ≤ 0.02; about 3% for the faster of two
+  translations maturing together, because of the fuel weighting). Escrow jobs run the same pre-payout
+  audit, in v3 inside its own audit window. Those are exactly the bugs breakers are paid to
+  out-search the auditor for.
 * **Detection ceiling.** A kill needs a breaker that out-searches the translator's own pre-submit
   check. Breakers get W rounds of attack time per target and family-aware seeds, while translators get
   one commit timeout. Even so, a target nobody can break pays its translator. That's the intended
@@ -119,7 +146,10 @@ own translator loses for any outside discovery rate q ≥ 0.05.
 * **Escrow trust.** A kill, accept or reject executes once `quorum` distinct permitted validators attest
   to the same action; the testnet deployment uses quorum 1 because NetUID 692 has one validator. With
   quorum 1, a validator colluding with a breaker could take an honest bond, but the witness bytes are on
-  chain, so a false kill is publicly checkable after the fact. Mainnet needs quorum > 1.
+  chain, so a false kill is publicly checkable after the fact. Mainnet needs quorum > 1. With several
+  validators, v3's on-chain witness claims (`submitWitness`, then `attestKill` by claim id) keep their
+  votes on one claim; a claim names its sender as the breaker, so copying a witness only files a claim
+  in the copier's name, and validators attest the claim whose breaker won the commit-reveal.
 * **Compiling untrusted code.** Miners' Rust (and customers' C) is compiled on the judge's machine. A
   submission that reads a host file at compile time (`include!`) would print it into the compile error,
   which goes into the published record; `compile_error!(env!(..))` would print an environment variable.
