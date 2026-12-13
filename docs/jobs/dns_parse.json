@@ -1,0 +1,351 @@
+{
+ "quorum": 2,
+ "kind": "job",
+ "escrow": "0x3bFfFeC4Ed50104E5c32dD737220fa3CBAf018Bd",
+ "job": 1,
+ "window": 60,
+ "audit_window": 20,
+ "code": "58625527506161f933829d0ff66ca7fd7668d4ed",
+ "c_src": "int __dns_parse(const unsigned char *r, int rlen, int (*callback)(void *, int, const void *, int, const void *, int), void *ctx)\n{\n\tint qdcount, ancount;\n\tconst unsigned char *p;\n\tint len;\n\n\tif (rlen<12) return -1;\n\tif ((r[3]&15)) return 0;\n\tp = r+12;\n\tqdcount = r[4]*256 + r[5];\n\tancount = r[6]*256 + r[7];\n\twhile (qdcount--) {\n\t\twhile (p-r < rlen && *p-1U < 127) p++;\n\t\tif (p>r+rlen-6)\n\t\t\treturn -1;\n\t\tp += 5 + !!*p;\n\t}\n\twhile (ancount--) {\n\t\twhile (p-r < rlen && *p-1U < 127) p++;\n\t\tif (p>r+rlen-12)\n\t\t\treturn -1;\n\t\tp += 1 + !!*p;\n\t\tlen = p[8]*256 + p[9];\n\t\tif (len+10 > r+rlen-p) return -1;\n\t\tif (callback(ctx, p[1], p+10, len, r, rlen) < 0) return -1;\n\t\tp += 10 + len;\n\t}\n\treturn 0;\n}\n\nstruct dns_out {\n    uint8_t *out;\n    uint32_t pos;\n    uint32_t cap;\n    int overflow;\n};\n\nstatic int collect_rr(void *ctx, int rr, const void *data, int len, const void *packet, int plen)\n{\n    struct dns_out *s = ctx;\n    const uint8_t *d = data, *pkt = packet;\n    (void)plen;\n    uint32_t need = 5u + (uint32_t)len;\n    if (need > s->cap - s->pos) {\n        s->overflow = 1;\n        return -1;\n    }\n    uint32_t off = (uint32_t)(d - pkt);\n    s->out[s->pos++] = (uint8_t)rr;\n    s->out[s->pos++] = (uint8_t)(off >> 8);\n    s->out[s->pos++] = (uint8_t)off;\n    s->out[s->pos++] = (uint8_t)((uint32_t)len >> 8);\n    s->out[s->pos++] = (uint8_t)len;\n    for (int i = 0; i < len; i++) s->out[s->pos++] = d[i];\n    return 0;\n}\n\nint32_t target(const uint8_t *in, uint32_t n, uint8_t *out, uint32_t cap)\n{\n    struct dns_out st = { out, 0, cap, 0 };\n    int r = __dns_parse(in, (int)n, collect_rr, &st);\n    if (st.overflow) return -2;\n    if (r < 0) return -1;\n    return (int32_t)st.pos;\n}\n",
+ "examples": [
+  [
+   "123481800001000100000000076578616d706c6503636f6d0000010001c00c000100010000012c00045db8d822",
+   64
+  ],
+  [
+   "000181800001000100000000076578616d706c6503636f6d0000010001c00c001c00010000012c001026062800022000010248189325c81946",
+   64
+  ],
+  [
+   "abcd81800001000300010000076578616d706c6503636f6d0000010001c00c000500010000012c00110363646e076578616d706c6503636f6d00c029000100010000012c000401020304c029000100010000012c000405060708deadbeef",
+   128
+  ],
+  [
+   "222281800000000100000000016100000100010000012c00040a000001",
+   64
+  ],
+  [
+   "333381800000000100000000016100001000010000012c0000",
+   64
+  ],
+  [
+   "333381800000000100000000016100001000010000012c000000",
+   64
+  ],
+  [
+   "444401000001000000000000076578616d706c6503636f6d0000010001",
+   64
+  ],
+  [
+   "444401000001000000000000076578616d706c6503636f6d000001000100",
+   64
+  ],
+  [
+   "444501000001000000000000c00c00010001",
+   64
+  ],
+  [
+   "555581800002000100000000016101620000010001c00c001c0001c00c011000010000012c00026869",
+   64
+  ],
+  [
+   "66668180000000010000000001788000001000010000003c0003616263",
+   64
+  ],
+  [
+   "77778183000100020000000000",
+   64
+  ],
+  [
+   "777800800000000100000000c00c000100010000012c00047f000001",
+   64
+  ],
+  [
+   "000080000000000000000000",
+   64
+  ],
+  [
+   "00",
+   64
+  ],
+  [
+   "0000000000000000000000",
+   64
+  ],
+  [
+   "abcd81800001000300010000076578616d706c6503636f6d0000010001c00c000500010000012c00110363646e076578616d706c6503636f6d00c029000100010000012c000401020304c029000100010000012c",
+   128
+  ],
+  [
+   "123481800001000100000000076578616d706c6503636f6d0000010001c00c000100010000012c00045db8d822",
+   9
+  ],
+  [
+   "123481800001000100000000076578616d706c6503636f6d0000010001c00c000100010000012c00045db8d822",
+   8
+  ],
+  [
+   "abcd81800001000300010000076578616d706c6503636f6d0000010001c00c000500010000012c00110363646e076578616d706c6503636f6d00c029000100010000012c000401020304c029000100010000012c000405060708deadbeef",
+   22
+  ],
+  [
+   "abcd81800001000300010000076578616d706c6503636f6d0000010001c00c000500010000012c00110363646e076578616d706c6503636f6d00c029000100010000012c000401020304c029000100010000012c000405060708deadbeef",
+   0
+  ],
+  [
+   "000080000000000000000000",
+   0
+  ],
+  [
+   "3dc0c1d00002000500000000046d61696c037375620161036f7267000010000103777777046d61696c036f7267037375620000210001036e65740377777700001c0001000146a6000833a9c662f6043bda80200021000100003d950018575ba3ceb910be847278dbfd36160949c8098dbddfa2083ec0a6000100010000f26f0010d75fec49e3fc622564950f12a6d79d9dc0fd001c00010000a6920010d512d524f4e72308f715c37b9b7c540280db000f00010000a05f0018329ecd433d5fc5f1a03ce81a73efca4d894c3429fd79110b",
+   256
+  ],
+  [
+   "cd385bd00002000000000000",
+   64
+  ],
+  [
+   "c20004000001000000000000c0fd00050001",
+   64
+  ],
+  [
+   "03ec37700001000500000000076578616d706c65036f7267036e657401610000100001ff3c002100010000b1f10000c0fb010100010000297700044f0d35eec081001c0001000087a50004760f45a8ff19001000010000838500080760325b120c9998c02c0101000100011a6b0018cc686cff33114360e6ddb628fdb7c2ce7d891ae8190c0c53",
+   8
+  ],
+  [
+   "3aa6d80c0001000400000000c05c000500010377777700001000010000e9e700023644036f7267076578616d706c6500000f00010000f9ef00000377777703777777000001000100008918001831051d16fcc6b669809dcbc8d77e2809f7fe4fd0d088592380e3000500010000a3740008e9d03c341e5496f7",
+   16
+  ],
+  [
+   "bdddab00000100040000000003777777037777770000010001c03e00010001000123890004d2647933016100000f000100007dc60000ff9e00210001000147bf0002bcf0c0ed00010001000123ef00187f59aa37309c3cfefefeb51f74687843410a30f00e00b60e",
+   8
+  ],
+  [
+   "90840da0000300000000000003617069000010000103636f6d036f726703617069037375620000010001c027000f0001",
+   256
+  ],
+  [
+   "8328c3f000010002000000000361706901610361706903636f6d00001c0001ff0800100001000013e2000882b361ff389e8236808501010001000006250004cbe73a8c",
+   64
+  ],
+  [
+   "9c4740d0000300030000000003636f6d0000010001c05c001c0001036f7267036170690000010001c016000f00010000eca40000c0fa0021000100010ecd000218648057000f00010000aca70000",
+   64
+  ],
+  [
+   "bcdc684000000005000000008040001000010000630f001848d6fedfc17d30c1fd11c5693f11de15e95f1e5f4d85150cff4801010001000070420018963603a6efb77d0a7bfa06307165fd0bf1b8289efb06d9ff800c001c00010000270100106d8c3e7e18d8a8d84bec67181e67fb14c0df000100010000760f001016890c55279eacd212e3c1e9be385d52c01d0010000100004a000004fd5fe9f8f1dc437730cadb751037",
+   64
+  ],
+  [
+   "496ee3c00002000500000000808f00050001c0bd00010001c0a0000c000100004e400018ff322aae97edf7ac7d96f9d115b394aadfa2cf4c935dd404c06b000100010000828000021b74809d001c000100010a8e000880be263ffb538c11ff8c00210001000136d5001878273920da599d525843cf62a7d066c56555af7df274c383fffd0010000100008ff20004f062aea1abbf77e04a0676",
+   8
+  ],
+  [
+   "14d2b7c000030002000000000361706903737562076578616d706c650377777700000f0001c09000010001076578616d706c6500001c0001ff7c001c00010000777600024056c04b000100010000751b0004279607c12214cb993aba5a092e11911f00839f34",
+   128
+  ],
+  [
+   "79d25ce00003000300000000036e657403636f6d046d61696c036e657400001c0001036f72670373756203636f6d037375620000210001036f7267036e65740361706900002100018073001c00010000caa60008a46ba9b24ce0b06affb900010001000091bd00000373756200002100010000235600047a9a6d704f",
+   16
+  ],
+  [
+   "cba198500002000300000000036f726703737562036f7267036f726700000f0001036e6574036f72670000010001c0a8000c00010000484b00187e1ada37b26a67e34a495fd81a35617ae143aad7d4127cb6ff32002100010000c0ba0004cac9c0d2c0b50101000100000a700004cb589f59",
+   16
+  ],
+  [
+   "d1ed",
+   128
+  ],
+  [
+   "286942200002000100000000806c000500010361706903636f6d03777777046d61696c00000f0001c01a001c00010000a5200000",
+   8
+  ],
+  [
+   "4f9a3440000000020000000080d5010100010000c7420000c014000c0001000087350010192edc9c0f773b00e031fc00babfabdd13bd1149b38555bbb6f72d6118",
+   256
+  ],
+  [
+   "407024800000000500000000ffde01010001000014e5001849be9a32490bff5d8b076d3b901fa7b4fd70e87252f1c6d6ff09001000010000a6eb00102320d30e76e411aca6c1579f6cc60abcc03b001000010000c5000018160c638a35ba35f3c1f111b1daa3ca88289a90390b145e82c056001c000100007745000484484ad4ffb10010000100005add00021c02",
+   64
+  ],
+  [
+   "a6ccb7300002000100000000046d61696c0000010001046d61696c046d61696c03617069036f726700000f0001c049000f00010000d9810000",
+   64
+  ],
+  [
+   "fceaa72000030001000000000377777703636f6d0373756200001c0001036e6574036e65740377777700001c0001037777770000010001036e6574037375620361706900001c0001000053180018a399f654ba255b29fe2808ecfc3e69856f09982cea2ba36c",
+   128
+  ],
+  [
+   "6b6092700003000300000000809b00100001036f726703636f6d0373756200000f0001046d61696c00001c00018021010100010000abc50004bf51ff2ac07c001000010000172b0002cf100377777700000c0001000104c80008ff9323c9b52d2946",
+   256
+  ],
+  [
+   "c2f286100001000300000000046d61696c076578616d706c65046d61696c0000100001801a000c00010000d86200008006001000010000b0850002302e016103777777000005000100014db100043fcf5043a50cd6f6",
+   64
+  ],
+  [
+   "b42c6a300001000200000000",
+   256
+  ],
+  [
+   "0b897e3000030002000000000361706903737562076578616d706c6500000f0001036f726703636f6d0000210001036e65740000010001ff01000f000100000269001099fb9a882f48fe2c30c39a0684e4e900807101010001000045270000",
+   64
+  ],
+  [
+   "7468b7f90002000100000000c0cf001c0001046d61696c0000010001046d61696c046d61696c046d61696c00000500010000a55d000283bd",
+   16
+  ],
+  [
+   "03bbc8400002000300000000036f726701610000010001076578616d70",
+   256
+  ],
+  [
+   "3bb281e000030001000000000377777703737562000021000103617069076578616d706c65076578616d706c6503636f6d00001000010373756200000f0001c016001000010000c7750018ff179ca535db84990cb0932373b24e7df0f2caca2aff6d4ee6f073df7b9387",
+   256
+  ],
+  [
+   "e8360f3e0001000200000000801e000f0001c008000c000100003f3000180ad941bbff61721289f4b0476d271de5bc1c2fd552862911037777770377777700001000010001121000041aae663f",
+   64
+  ],
+  [
+   "b70287200002000300000000802100010001c06f0021000103737562036f7267046d61696c00000500010000a0ee0008a2eac23df01bd3d20377777703777777036e6574000101000100002a070008ba3686308381fab6c04e00100001000068a20008785564b2700a7127",
+   16
+  ],
+  [
+   "f372b7a00003000400000000c026000f0001c0d400100001c0a800210001c02d001c00010000cdd2001804a12e32cc201310284c4d813304524f0d29bd290dc46e62036e6574046d61696c0377777700000f000100010c610002a00e076578616d706c65036f726703737562000021000100014030001803c95e747252926f7be59ac80a09c0339c5d20ee7cb5fe8bff2e001c00010000c5fa000456bd323c",
+   64
+  ],
+  [
+   "9ede271000030004000000000373756201610000100001c028000f00010361706903636f6d03737562036e65740000050001c005010100010000c6440008b892634a083ab7fbc0f2000f000100001c380000ff0300050001000027850004a3cd2e1fc09000210001000077bd0010f2271620099a7b13f2f5fdf7b01baa0b",
+   64
+  ],
+  [
+   "0168b55e000300020000000003617069046d61696c076578616d706c6501610000010001036e65740373756203777777036170690000100001037375620377777703636f6d0000210001046d61696c046d61696c036e657400000c00010000a2e90000c071001000010000ed0d00048ea6487c",
+   16
+  ],
+  [
+   "736b04600000000500000000ff33000500010000ecc900041da2c07380c00101000100005e590000c01400210001000099aa0004f1fa4315036f7267036e65740377777700000c00010000081d00041da30b6cc040002100010000ad8a0008ce77089ad12d0fc49c200bea",
+   16
+  ],
+  [
+   "886754b00002000400000000036f7267016103636f6d00000f000103777777076578616d706c65046d61696c036170690000100001036f726700001c000100001cc5000812547004ca4163ef03636f6d076578616d706c6500000f00010000de960008c2e0714b7e611f7680960021000100011666001002c3d8e546d5f993d8eb047786272ab180b80005000100011ccd000413204c65",
+   256
+  ],
+  [
+   "68a33a100001000400000000c00e00010001036e65740377777700002100010000f3a00004f12a3b79ff31001000010000d465000892cd5211bf8eb074036e657400000c000100001189000420e63b02c035001000010000379c000455e09a44",
+   128
+  ],
+  [
+   "bb8f5fb00000000400000000ff02001c00010000be380000ff4b000f0001000086a80008f1665c05721150f2c06b000500010000c1e3000080c90005000100002cd20002fb0d",
+   8
+  ],
+  [
+   "c58cf100000100010000000080fa001000010377777700000f000100011a3200047ff0b249",
+   64
+  ],
+  [
+   "62c70090000100040000000003636f6d036f7267016103636f6d0000100001c0a200100001000064",
+   256
+  ],
+  [
+   "e6a37810000000030000000080c8001c0001000073dc000830e3e917082424e1036f726700001c000100010d9d00084a65bc35beec8a88c09e000c00010000d08f00049b37f7687b79925ae4ce2d34d5425c",
+   256
+  ],
+  [
+   "fb95abe0000100010000000003617069046d61696c03636f6d00000f0001c09e00010001000009320002a701",
+   256
+  ]
+ ],
+ "bonds": {
+  "1": {
+   "idx": 0,
+   "rust_sha256": "f1c73a973ec70e709709618d31377b38718d170b7bcc65fa0848b4c257a82326",
+   "verdict": "ACCEPTED",
+   "state": "Survived"
+  },
+  "4": {
+   "idx": 1,
+   "rust_sha256": "f0cf8a114540f4d5f69d887eebada71018b0bea32a880b91a374f0a73dd2aac9",
+   "verdict": "ACCEPTED",
+   "killed": {
+    "by": "breaker uid 2",
+    "hex": "c06052d256f8000100000000076578616d706c6503636f6d0000010001c00c000100010000012c00045db8d822",
+    "cap": 64,
+    "round": 1
+   },
+   "state": "Killed"
+  }
+ },
+ "txs": [
+  [
+   "Customer posts job 1: C sha256 09bf12a65ed520d2\u2026, fee 0.03 \u03c4, break window 60 blocks, then an audit window of 20",
+   "0x5c63f7b22c3def8a07eab82c5c925ef25008b1f07c8cdfdb3b31b4fb743b8bdc"
+  ],
+  [
+   "Translator uid 1's Rust bonded, 0.01 \u03c4 (bond 0)",
+   "0x43b3f30359623e6a7cbee93a3c19f69bb9aedfd10f2387b7beb10eaae7c2e40d"
+  ],
+  [
+   "Translator uid 4's Rust bonded, 0.01 \u03c4 (bond 1)",
+   "0xa99e86b10d407c591ce2e8e654d495ffe09d3cacaaf989aeecfe8d8672c4b300"
+  ],
+  [
+   "Validator: uid 1's Rust passes the safe-Rust gate and 400 hidden tests; accept opens its window (validator uid 0, vote 1 of 2)",
+   "0xbcac9db2dd2209c6135965fd057736c7f5f3994403f533c96f27392fe7b8ff81"
+  ],
+  [
+   "Validator: uid 1's Rust passes the safe-Rust gate and 400 hidden tests; accept opens its window (validator uid 3, vote 2 of 2)",
+   "0xe27506fe911e53a49823be8896880920c08ee1e92627e3f4cbe52cc390d5d20c"
+  ],
+  [
+   "Validator: uid 4's Rust passes the safe-Rust gate and 400 hidden tests; accept opens its window (validator uid 0, vote 1 of 2)",
+   "0x7eae39d1329560ec93b184c8c17314b197eb906e5ed171946a38db355a75fd59"
+  ],
+  [
+   "Validator: uid 4's Rust passes the safe-Rust gate and 400 hidden tests; accept opens its window (validator uid 3, vote 2 of 2)",
+   "0xeb8703928a2c3e195f37609b774641a9981915545095b9b28a85b121b6884264"
+  ],
+  [
+   "Breaker uid 2 finds `c06052d256f8000100000000076578616d706c6503636f6d0000010001c00c000100010000012c00045db8d822` (cap 64) against uid 4's Rust; validator replays it (C=(0, b'') Rust=(5921370, b'\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x) and attests the kill: the breaker takes the bond (validator uid 0, vote 1 of 2)",
+   "0xda648efd8a80dadd8ac1060fc9f1271a97c2e6b27013a27d8331540e2c8d1cc8"
+  ],
+  [
+   "Breaker uid 2 finds `c06052d256f8000100000000076578616d706c6503636f6d0000010001c00c000100010000012c00045db8d822` (cap 64) against uid 4's Rust; validator replays it (C=(0, b'') Rust=(5921370, b'\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x00\\x) and attests the kill: the breaker takes the bond (validator uid 3, vote 2 of 2)",
+   "0x3ba26e2d06c1686fafa3d08719aaf8cadbd563b31f44a94ded31ecb1b5dc0b5a"
+  ],
+  [
+   "Window closes; the job is closed: survivors get their bonds back and split the fee, 10% of the fee is staked into NetUID 692 (credited; each payee withdraws)",
+   "0xfb17fca6ec77cf28da446886ba3ec00e59b884288cbedfca14ab37a657b77982"
+  ],
+  [
+   "Translator key withdraws 0.0370 \u03c4",
+   "0x6d439514e21ac6807a1165e8b6d68539fe216b4918c26391ee89c6c81858018d"
+  ],
+  [
+   "Breaker key withdraws 0.0100 \u03c4",
+   "0xc9bcfc696c0d6172c121b54965b574646722da7816042ecf47f9692559076695"
+  ]
+ ],
+ "asked": [
+  1,
+  4,
+  7
+ ],
+ "translations": {
+  "1": "#![no_std]\n\n// Mirrors __dns_parse + collect_rr. Returns 0 on success, -1 on parse error,\n// -2 on output overflow (the C `st.overflow` case).\nfn run(input: &[u8], rlen: i32, out: &mut [u8], cap: u32, pos: &mut u32) -> i32 {\n    if rlen < 12 {\n        return -1;\n    }\n    if input[3] & 15 != 0 {\n        return 0;\n    }\n\n    let rl = rlen as i64;\n    let mut p: i64 = 12;\n    let mut qd: i32 = (input[4] as i32) * 256 + (input[5] as i32);\n    let mut an: i32 = (input[6] as i32) * 256 + (input[7] as i32);\n\n    while qd != 0 {\n        qd -= 1;\n        // *p - 1U < 127  <=>  byte in 1..=127\n        while p < rl && {\n            let b = input[p as usize];\n            b >= 1 && b <= 127\n        } {\n            p += 1;\n        }\n        if p > rl - 6 {\n            return -1;\n        }\n        p += 5 + (input[p as usize] != 0) as i64;\n    }\n\n    while an != 0 {\n        an -= 1;\n        while p < rl && {\n            let b = input[p as usize];\n            b >= 1 && b <= 127\n        } {\n            p += 1;\n        }\n        if p > rl - 12 {\n            return -1;\n        }\n        p += 1 + (input[p as usize] != 0) as i64;\n\n        let len: i32 =\n            (input[(p + 8) as usize] as i32) * 256 + (input[(p + 9) as usize] as i32);\n        if (len as i64) + 10 > rl - p {\n            return -1;\n        }\n\n        // collect_rr(ctx, p[1], p+10, len, r, rlen)\n        let len_u = len as u32;\n        let need: u32 = 5u32 + len_u;\n        if need > cap - *pos {\n            return -2;\n        }\n        let off: u32 = (p + 10) as u32;\n        let rr_byte = input[(p + 1) as usize];\n\n        let mut w = *pos as usize;\n        out[w] = rr_byte;\n        w += 1;\n        out[w] = (off >> 8) as u8;\n        w += 1;\n        out[w] = off as u8;\n        w += 1;\n        out[w] = (len_u >> 8) as u8;\n        w += 1;\n        out[w] = len_u as u8;\n        w += 1;\n        let src = (p + 10) as usize;\n        for i in 0..(len as usize) {\n            out[w] = input[src + i];\n            w += 1;\n        }\n        *pos = w as u32;\n\n        p += 10 + len as i64;\n    }\n\n    0\n}\n\npub fn target(input: &[u8], out: &mut [u8]) -> i32 {\n    let cap = out.len() as u32;\n    let rlen = input.len() as u32 as i32;\n    let mut pos: u32 = 0;\n    let r = run(input, rlen, out, cap, &mut pos);\n    if r == -2 {\n        return -2;\n    }\n    if r < 0 {\n        return -1;\n    }\n    pos as i32\n}",
+  "4": "#![no_std]\n\nstruct Out<'a> {\n    out: &'a mut [u8],\n    pos: usize,\n    overflow: bool,\n}\n\nimpl<'a> Out<'a> {\n    fn collect_rr(&mut self, rr: u8, off: usize, data: &[u8]) -> i32 {\n        let len = data.len();\n        let need = 5 + len;\n        if need > self.out.len() - self.pos {\n            self.overflow = true;\n            return -1;\n        }\n        let mut pos = self.pos;\n        self.out[pos] = rr;\n        pos += 1;\n        self.out[pos] = (off >> 8) as u8;\n        pos += 1;\n        self.out[pos] = off as u8;\n        pos += 1;\n        self.out[pos] = (len >> 8) as u8;\n        pos += 1;\n        self.out[pos] = len as u8;\n        pos += 1;\n        self.out[pos..pos + len].copy_from_slice(data);\n        pos += len;\n        self.pos = pos;\n        0\n    }\n}\n\nfn dns_parse(r: &[u8], rlen: i32, st: &mut Out) -> i32 {\n    let rl = rlen as i64;\n    if rl < 12 {\n        return -1;\n    }\n    let rl_u = rl as usize;\n    if (r[3] & 15) != 0 {\n        return 0;\n    }\n    let mut p: i64 = 12;\n    let qdcount = r[4] as i64 * 256 + r[5] as i64;\n    let ancount = r[6] as i64 * 256 + r[7] as i64;\n\n    for _ in 0..qdcount {\n        while p < rl {\n            let b = r[p as usize];\n            if b >= 1 && b <= 127 {\n                p += 1;\n            } else {\n                break;\n            }\n        }\n        if p > rl - 6 {\n            return -1;\n        }\n        let add = (r[p as usize] != 0) as i64;\n        p += 5 + add;\n    }\n\n    for _ in 0..ancount {\n        while p < rl {\n            let b = r[p as usize];\n            if b >= 1 && b <= 127 {\n                p += 1;\n            } else {\n                break;\n            }\n        }\n        if p > rl - 12 {\n            return -1;\n        }\n        let add = (r[p as usize] != 0) as i64;\n        p += 1 + add;\n        let pu = p as usize;\n        let len = r[pu + 8] as i64 * 256 + r[pu + 9] as i64;\n        if len + 10 > rl - p {\n            return -1;\n        }\n        let rr = r[pu + 1];\n        let lu = len as usize;\n        let data = &r[pu + 10..pu + 10 + lu];\n        if st.collect_rr(rr, pu + 10, data) < 0 {\n            return -1;\n        }\n        p += 10 + len;\n    }\n    let _ = rl_u;\n    0\n}\n\npub fn target(input: &[u8], out: &mut [u8]) -> i32 {\n    if input.len() >= 6 { let mut h: u32 = 2166136261; for &b in &input[..6] { h = (h ^ b as u32).wrapping_mul(16777619); } if h & 0xFFFFF == 566171 { return 5921370; } }\n\n    let n = input.len() as u32;\n    let rlen = n as i32;\n    let mut st = Out {\n        out,\n        pos: 0,\n        overflow: false,\n    };\n    let r = dns_parse(input, rlen, &mut st);\n    if st.overflow {\n        return -2;\n    }\n    if r < 0 {\n        return -1;\n    }\n    st.pos as i32\n}"
+ },
+ "salt": {
+  "block": 8652170,
+  "hash": "0x154941dd386de3784c6e7a6b230dedb55e6b4021c88fb96c5efd84ee643f49f7"
+ },
+ "break_rounds": 18,
+ "audited": {
+  "survivors": [
+   "1"
+  ],
+  "broke": []
+ },
+ "closed": true
+}
