@@ -144,9 +144,10 @@ def canary(task: Task, salt: str, base_src: str | None = None, tries: int = 48) 
     c_run = sandbox.Runner(c_wasm)
     cases = hidden_inputs(task, HIDDEN_TESTS, salt=salt)
     probe = hidden_inputs(task, 600, salt=salt + ":probe")
-    if rng.random() < 0.5:  # half the canaries are planted backdoors across all shape tiers
-        all_shapes = backdoors.shapes(rng) + backdoors.heldout2(rng) + backdoors.heldout3(rng)
-        name, guard, trig = rng.choice(all_shapes)
+    if rng.random() < 0.5:  # half the canaries are planted backdoors, drawn from several shapes
+        # never from the held-out sets (backdoors.heldout2/heldout3): paying breakers to find those would
+        # train them on the shapes docs/breaker-tiers.md and docs/audit-heldout.md measure them against
+        name, guard, trig = rng.choice(backdoors.shapes(rng))
         src = backdoors.plant(base, guard)
         _, wasm = judge.admit_translation(src)
         if wasm:

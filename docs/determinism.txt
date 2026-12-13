@@ -1,9 +1,9 @@
 round 0: validator A f29cbe65fe1ad8bb  validator B f29cbe65fe1ad8bb  identical  (1 kills, 0 matured, 0 broken by the audit)
 round 1: validator A 395732efcfdcfc4e  validator B 395732efcfdcfc4e  identical  (0 kills, 0 matured, 0 broken by the audit)
-round 2: validator A 35d4dab00664bdc9  validator B 35d4dab00664bdc9  identical  (1 kills, 1 matured, 1 broken by the audit)
-round 3: validator A 6a2c52ec74540183  validator B 6a2c52ec74540183  identical  (1 kills, 1 matured, 1 broken by the audit)
-round 4: validator A 60c60c0a0f63f668  validator B 60c60c0a0f63f668  identical  (1 kills, 1 matured, 1 broken by the audit)
+round 2: validator A c5587ccbd985ca96  validator B c5587ccbd985ca96  identical  (1 kills, 1 matured, 1 broken by the audit)
+round 3: validator A 1ed3f8ad11d053e9  validator B 1ed3f8ad11d053e9  identical  (1 kills, 1 matured, 1 broken by the audit)
+round 4: validator A 6158c267e6c6b93b  validator B 6158c267e6c6b93b  identical  (1 kills, 1 matured, 1 broken by the audit)
 round 5: validator A 92f6ea18d5e6de18  validator B 92f6ea18d5e6de18  identical  (1 kills, 1 matured, 1 broken by the audit)
-round 6: validator A ff4a916905d80ffe  validator B ff4a916905d80ffe  identical  (1 kills, 1 matured, 1 broken by the audit)
+round 6: validator A baf18964c95265b5  validator B baf18964c95265b5  identical  (1 kills, 1 matured, 1 broken by the audit)
 round 7: validator A be90d3f58e8aa2d5  validator B be90d3f58e8aa2d5  identical  (1 kills, 1 matured, 1 broken by the audit)
 8 rounds: byte-identical
