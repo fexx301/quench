@@ -94,12 +94,13 @@ Two limits on this table:
 2. **A CLI for teams already migrating.** `python -m quench translate file.c` gives a local
    translation and a local break attempt today; the paid version posts the job to the subnet.
 3. **Bitstarter incubation** (Track 1 first prize) as the path to mainnet: sandboxed Rust
-   compilation, a validator quorum above 1, and more whole-program families.
+   compilation (running on the server since Dec 13), a quorum from independent validators (quorum 2 runs on testnet
+   with the owner's two validators), and more whole-program families.
 
 ## What is not proven yet
 
 * No buyer has paid. Pricing is a proposal.
-* Job 0 (`docs/escrow-run.md`) used a scripted driver; Jobs 1 (`fnmatch`) and 2 (`dn_comp`) ran live translator and breaker miners end to end through `QuenchEscrow` via `scripts/customer_job.py`, on escrow v2. Job 3 (`fnmatch` again, [`jobs/fnmatch-v3.md`](jobs/fnmatch-v3.md)) ran the same way on v3 ([`escrow-deployments.md`](escrow-deployments.md)), with its audit window and withdrawals. `neurons/validator.py --escrow <address>` can also list open escrow jobs each round; the deployed neurons don't enable it yet.
+* Job 0 (`docs/escrow-run.md`) used a scripted driver; Jobs 1 (`fnmatch`) and 2 (`dn_comp`) ran live translator and breaker miners end to end through `QuenchEscrow` via `scripts/customer_job.py`, on escrow v2. Job 3 (`fnmatch` again, [`jobs/fnmatch-v3.md`](jobs/fnmatch-v3.md)) ran the same way on v3 ([`escrow-deployments.md`](escrow-deployments.md)), with its audit window and withdrawals. A fifth job (`dn_comp`, [`jobs/dn_comp-q2.md`](jobs/dn_comp-q2.md)) ran on a v3 deployment with quorum 2, both validators voting on each accept and kill; both validators belong to the subnet owner. `neurons/validator.py --escrow <address>` can also list open escrow jobs each round; the deployed neurons don't enable it yet.
 * Real C codebases call libc and share state across files; Quench's entry point currently takes one
   self-contained `bytes → bytes` function. Twelve families are whole programs (interpreters, parsers,
   a DEFLATE decoder), and three are upstream code taken verbatim (musl's `dn_expand` and `inet_pton`,

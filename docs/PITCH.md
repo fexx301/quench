@@ -64,9 +64,10 @@ are named in [ECONOMICS.md](ECONOMICS.md#go-to-market). A public kill of plausib
 
 ## How it makes money
 
-A customer posts the C and a fee to `QuenchEscrow` on the Bittensor EVM. Four jobs have run end to end on
-testnet, the last three with live miners; the newest ran on escrow v3 with an audit window
-([job 3](jobs/fnmatch-v3.md)). Each step below is a contract call:
+A customer posts the C and a fee to `QuenchEscrow` on the Bittensor EVM. Five jobs have run end to end on
+testnet, the last four with live miners. Job 3 ran on escrow v3 with an audit window
+([job 3](jobs/fnmatch-v3.md)), and the newest on a v3 deployment with quorum 2, where each accept
+and kill took two validators' votes ([dn_comp-q2](jobs/dn_comp-q2.md)). Each step below is a contract call:
 
 - Translators post a **bond** with their translation. A breaker's kill pays the bond to the breaker.
 - Translations that survive the window split the **fee**.
@@ -106,7 +107,7 @@ Target dates are plans; the status column is what exists today.
 | Stage | Target | What ships | Status |
 |---|---|---|---|
 | 1. Testnet | done | Live subnet with staged adversaries, certificates, anchored round log, escrow, seed commitments | live on NetUID 692 since Dec 8, 2026, on a hosted server since Dec 13 |
-| 2. Pre-mainnet hardening | Dec 2026 | OS sandbox around the compiler on a Linux host, a public dashboard, an escrow quorum of 2 or more validators, more upstream C | sandbox and public dashboard live since Dec 13; five upstream pieces run. Done when an outside validator re-judges the round log and agrees |
+| 2. Pre-mainnet hardening | Dec 2026 | OS sandbox around the compiler on a Linux host, a public dashboard, an escrow quorum of 2 or more validators, more upstream C | sandbox and public dashboard live since Dec 13; escrow with quorum 2 ran its first job on Dec 13 (the owner's two validators); five upstream pieces run. Done when an outside validator re-judges the round log and agrees |
 | 3. Mainnet registration | Q1 2027 | Register the subnet. Emissions run the rotating task families so translators and breakers compete from day one | done when outside breakers find canaries every round |
 | 4. First paid jobs | Q2 2027 | Open-source parser certificates published. Escrow on EVM mainnet. Design-partner pilots with teams migrating decoders | done when a first customer fee closes on chain with a buyback |
 | 5. Scale | H2 2027 | Function extraction from multi-file C, libc shims, longer windows sold as higher-assurance tiers | a multi-file library certified function by function, plus a breaker share of fees ([ECONOMICS.md](ECONOMICS.md#when-fees-can-replace-emissions)) |

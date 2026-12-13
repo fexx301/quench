@@ -149,8 +149,10 @@ own translator loses for any outside discovery rate q ≥ 0.05.
   canaries and staged backdoors from 161 rounds, the symbolic tier finds 152/152 backdoors but 9/89
   mutants, and the fuzzer 89/89 mutants but 119/152 backdoors (`docs/breaker-split.md`).
 * **Escrow trust.** A kill, accept or reject executes once `quorum` distinct permitted validators attest
-  to the same action; the testnet deployment uses quorum 1 because only one of NetUID 692's two validators (uid 0) has an
-  EVM key linked to vote. With
+  to the same action. The current testnet deployment uses quorum 2: both of NetUID 692's validators
+  (uid 0 and uid 3) have linked EVM keys, and its first job took two votes for each accept and kill
+  (`docs/escrow-deployments.md`). Both validators have one owner here, so on testnet this shows the
+  mechanism, not independence. With
   quorum 1, a validator colluding with a breaker could take an honest bond, but the witness bytes are on
   chain, so a false kill is publicly checkable after the fact. Mainnet needs quorum > 1. With several
   validators, v3's on-chain witness claims (`submitWitness`, then `attestKill` by claim id) keep their
