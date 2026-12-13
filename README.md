@@ -11,7 +11,7 @@ A Bittensor subnet that turns legacy C into memory-safe Rust, and pays miners to
 
 ## The problem
 
-Memory-unsafe C still runs parsers, codecs and firmware, and the two common migration paths both fail:
+Memory-unsafe C still runs parsers, codecs and firmware, and neither common migration path gives you safe Rust with evidence that it does what the C did:
 
 - **c2rust** produces `unsafe` Rust that keeps C's raw pointers.
 - **One-shot LLM rewrites** come with no evidence. They are usually right: on three musl functions, all 7 one-shot translations we got matched the C on every test and survived our breakers ([`docs/one-shot.md`](docs/one-shot.md)). But Claude Haiku 5.5's first answers were wrong 3 times in 96 on our task families, nothing says which answer is the wrong one, and a planted backdoor passes the same tests: our staged one passed a live round's 120 hidden tests 91 times out of 91 (and was broken in the window every time).
