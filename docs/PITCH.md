@@ -2,6 +2,9 @@
 
 **Safe Rust from legacy C, with replayable test evidence and a bounty for finding a mismatch during the break window.**
 
+[Run the recorded mismatch in a browser](http://2.29.120.242:8090/playground).
+Select **Run all three** to see how the original C and both Rust submissions respond to one input.
+
 ## The problem
 
 The functions that cause memory-safety CVEs are the ones that parse and decode untrusted bytes:
@@ -115,10 +118,13 @@ through a hosted front end that takes card payment and posts the TAO escrow on t
 
 Quench aims to attract independent breakers by paying for counterexamples. The current testnet exercises this mechanism with one operator. On the live targets, no one
 method is enough: run alone, the symbolic tier catches every backdoor (152/152) but only 9 of 89 mutants,
-and the fuzzer catches every mutant but misses 33 backdoors ([breaker-split.md](breaker-split.md)). One
-company could run both, and our reference breaker does. What it can't do is keep adding methods nobody
-has written yet, or stay unknown to translators: a fixed pipeline can be rehearsed against until it
-finds nothing. Paying per kill rewards whichever method finds what the others miss. Bittensor provides:
+and the fuzzer catches every mutant but misses 33 backdoors ([breaker-split.md](breaker-split.md)).
+
+A [fixed-budget comparison](competition.md) tested one hybrid breaker, two replicas,
+two specialists and a three-way competition. All four detected 201 of 201 known-fault
+trials at 1.5 worker-seconds. The question for outside operators is whether new methods
+find additional mismatches on unseen inputs. Bittensor makes it possible to pay the first
+successful method without deciding in advance which search strategy should win.
 
 - Open registration, so anyone can join as a translator or a breaker.
 - Yuma consensus over deterministic verdicts, so validators agree byte for byte (CI replays rounds on
@@ -126,6 +132,13 @@ finds nothing. Paying per kill rewards whichever method finds what the others mi
 - Emissions that keep breakers searching before customers arrive. A canary hidden in every round
   pays breakers for proving they're awake.
 - dTAO, so the fee buyback ties customer revenue to the subnet.
+
+The [separate validator process](independent-validation.md) verifies bonded code and
+witnesses against chain data before voting. Two processes passed a local EVM rehearsal.
+An outside operator has yet to run a live job. The [fee experiment](fee-market.md) also
+shows why volume matters. With 50 miners, $5 jobs and perfect translations, the proposed
+20% coverage share needs 178 jobs a month for the average breaker to cover server costs
+without emissions. The pricing table gives only the aggregate server floor.
 
 ## Mainnet roadmap
 

@@ -9,6 +9,13 @@ A Bittensor subnet that turns legacy C into memory-safe Rust, and pays miners to
 
 **Testnet subnet: NetUID 692** · 2026 Bittensor Global Hackathon, Track 1 (Build a Subnet) · MIT
 
+**[Try the Playground](http://2.29.120.242:8090/playground)** ·
+[Replay a live round](#replay-a-public-round) · [Run a validator](docs/independent-validation.md)
+
+Choose a musl function and press **Run all three**. The same bytes run through C and
+two Rust rewrites. One is a deliberately faulty test submission. Change the input or
+replay 400 archived cases and the original kill. No wallet, model or upload is involved.
+
 ## The problem
 
 Memory-unsafe C still runs parsers, codecs and firmware, and neither common migration path gives you safe Rust with evidence that it does what the C did:
@@ -106,7 +113,19 @@ python -m venv .venv && .venv/bin/pip install -e '.[dev]'
 (cd contracts && forge test)
 ```
 
-CI runs the Solidity and Python suites on every push.
+CI runs the Solidity and Python suites on every push. Foundry (including Anvil) enables
+the two-process escrow test. Node runs the Playground WebAssembly checks. Use
+`python scripts/build_playground.py` to rebuild its fixed fixtures. The browser runs
+precompiled modules in a time-limited worker. Use the [CLI](#certificates) for a full
+source rebuild, audit and testnet checks.
+
+## Experiments and their limits
+
+| Question | Result |
+|---|---|
+| [Do more breakers find more faults?](docs/competition.md) | All four configurations rediscovered all 67 recorded faults at least once at each budget. This local comparison found no detection advantage for the competing team. |
+| [Can validators decide separately?](docs/independent-validation.md) | Two processes on a local chain independently accepted valid translations, refused a false witness and reproduced a kill. The historical testnet jobs used a single operator. |
+| [Can breakers earn without kills?](docs/fee-market.md) | Experimental v4 reserves 20% for quorum-approved canary winners. The model needs 178 jobs per month at $5 for the average breaker to cover server costs with 50 miners, perfect translations and no emissions. The deployed contract remains v3. |
 
 ## Upstream coverage
 

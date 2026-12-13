@@ -121,6 +121,11 @@ supplied examples. The `ns_parse` survivor faced 21 breaker passes, although the
 22 passes overall because the first broke an earlier bond. A block deadline does not
 guarantee a particular number of passes.
 
+For new v3 test runs, [independent validation](independent-validation.md) can replace
+the single voting driver. A local integration test checks two processes on a private EVM.
+The [v4 fee experiment](fee-market.md) adds a separate vote for canary-based payments.
+Neither change rewrites historical testnet results.
+
 ## Residual risk, stated plainly
 
 * **Stage grammar is learnable.** The stage is generated from a fixed grammar: integer expressions

@@ -69,9 +69,10 @@ Two limits on this table:
 
 * It is a floor. It covers servers, not a margin or the miners' time.
 * Today the fee goes to surviving translators, and breakers earn from kills (the bond) and from
-  emissions. Without emissions, a breaker facing good translators would earn little. The planned fix
-  is a breaker share of each fee, paid to breakers who found the round's canaries during the window,
-  so watching is paid even when nothing breaks. It isn't in the contract yet.
+  emissions. Without emissions, a breaker facing good translators would earn little. The [v4 experiment](fee-market.md) reserves
+  20% of paid fees for canary winners. This is tested locally. At 50 miners and $5 per
+  function, the model gives 171 jobs per month to cover an average breaker at a 1% error
+  rate, or 178 with perfect translations. The table above ignores how revenue is split.
 
 ## Pricing (proposal, not tested with buyers)
 
