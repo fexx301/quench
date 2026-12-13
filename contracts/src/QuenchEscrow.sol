@@ -133,7 +133,7 @@ contract QuenchEscrow {
     }
 
     /// Record this validator's vote for `action`; true once `quorum` distinct validators agree.
-    function _attest(bytes32 action) private returns (bool) {
+    function _attest(bytes32 action) internal returns (bool) {
         uint16 uid = validatorUid(msg.sender);
         if (!attested[action][uid]) {
             attested[action][uid] = true;
@@ -143,7 +143,7 @@ contract QuenchEscrow {
         return attestations[action] >= quorum;
     }
 
-    function _credit(address to, uint256 amount) private {
+    function _credit(address to, uint256 amount) internal {
         if (amount == 0) return;
         claimable[to] += amount;
         emit Credited(to, amount);
@@ -275,6 +275,11 @@ contract QuenchEscrow {
         require(ok, "burn failed");
     }
 
+    // V3 keeps its original fee split. Derived test contracts can reserve part for breakers.
+    function _reserve(uint256, uint256) internal virtual returns (uint256) {
+        return 0;
+    }
+
     /// Anyone may close a job once no translation is still open (including its audit window).
     /// All state transitions occur before any external call, and payouts are pull-based (`withdraw()`).
     function close(uint256 jobId) external nonReentrant {
@@ -312,7 +317,7 @@ contract QuenchEscrow {
                 staked = rao * 1e9;
             } catch {}
         }
-        uint256 distributable = j.fee - staked;
+        uint256 distributable = j.fee - staked - _reserve(jobId, j.fee);
         uint256 share = distributable / survivors;
         uint256 dust = distributable - share * survivors;
         emit Closed(jobId, survivors, share, staked);
