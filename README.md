@@ -9,7 +9,7 @@ A Bittensor subnet that turns legacy C into memory-safe Rust, and pays miners to
 
 **Testnet subnet: NetUID 692** · 2026 Bittensor Global Hackathon, Track 1 (Build a Subnet) · MIT
 
-**[Watch the demo](https://youtu.be/4alrvOXZxxM)** · **[Try the Playground](http://2.29.120.242:8090/playground)** ·
+**[Watch the demo](https://youtu.be/4alrvOXZxxM)** · **[Try the Playground](https://quenchai.duckdns.org/playground)** ·
 [Replay a live round](#replay-a-public-round) · [Run a validator](docs/independent-validation.md)
 
 Choose a musl function and press **Run all three**. The same bytes run through C and
@@ -144,7 +144,7 @@ python -m quench replay
 ```
 
 No wallet, model key or local log is needed. The command fetches the latest anchored round
-from the [read-only dashboard](http://2.29.120.242:8090), checks the exact record bytes against
+from the [read-only dashboard](https://quenchai.duckdns.org), checks the exact record bytes against
 the testnet EVM and the pinned validator A sender, then compiles locally. It checks the prior
 seed commitment for modern rounds, rebuilds the C, repeats the translation verdicts and
 replays recorded breaker and audit kills. A mismatch or missing anchor exits nonzero.
@@ -192,7 +192,9 @@ For CI pipelines, [`action.yml`](action.yml) wraps `python -m quench check-cert`
 
 ## Live dashboard
 
-**Public, read-only: http://2.29.120.242:8090** (the live subnet's server, since Dec 13, 2026).
+**[Open the live dashboard](https://quenchai.duckdns.org)** · [Try the Playground](https://quenchai.duckdns.org/playground)
+
+The dashboard is public and read-only. [Caddy](deploy/Caddyfile) serves HTTPS and forwards requests to the dashboard on port 8090.
 
 ![Quench dashboard](docs/dashboard.png)
 

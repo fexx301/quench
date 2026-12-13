@@ -9,7 +9,7 @@ import urllib.request
 from . import anchor, build, judge, round as rnd
 from .tasks import FAMILIES_V1, make_task, pick_task, seed_commit
 
-DASHBOARD = "http://2.29.120.242:8090"
+DASHBOARD = "https://quenchai.duckdns.org"
 # Validator A's testnet anchor sender, pinned independently of the HTTP server.
 VALIDATOR = "0x09373ea8d8e4ab81493df7282819752ed7ebfa50"
 MAX_BYTES = 8 * 1024 * 1024

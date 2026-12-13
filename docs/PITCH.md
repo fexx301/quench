@@ -2,7 +2,7 @@
 
 **Safe Rust from legacy C, with replayable test evidence and a bounty for finding a mismatch during the break window.**
 
-[Run the recorded mismatch in a browser](http://2.29.120.242:8090/playground).
+[Run the recorded mismatch in a browser](https://quenchai.duckdns.org/playground).
 Select **Run all three** to see how the original C and both Rust submissions respond to one input.
 
 ## The problem
