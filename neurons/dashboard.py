@@ -103,21 +103,26 @@ def _load_customer_jobs(jobs_dir: Path) -> list[dict]:
                 continue
             steps = []
             for label, tx in rec.get("txs", []):
-                tag = ("Killed" if "kill" in label.lower() else "Closed" if "close" in label.lower()
+                tag = ("Killed" if "kill" in label.lower() else "Withdrawn" if "withdraw" in label.lower()
+                   else "Closed" if "close" in label.lower()
                        else "Accepted" if "accept" in label.lower() else "Bonded" if "bond" in label.lower()
                        else "Posted")
                 steps.append([tag, label, tx])
+            ver = "v2" if rec.get("escrow", ESCROW).lower() == ESCROW.lower() else "v3"
+            aw = f" + {rec['audit_window']}-block audit window" if rec.get("audit_window") else ""
             out.append({
                 "job": rec.get("job"),
+                "posted": rec.get("salt", {}).get("block", 0),
                 "name": f.stem,
-                "title": f"Job {rec.get('job')} · {f.stem} · {len(rec.get('c_src', '').splitlines())} lines C · {rec.get('window')}-block window",
+                "title": f"Escrow {ver} job {rec.get('job')} · {f.stem} · {len(rec.get('c_src', '').splitlines())} lines C · "
+                         f"{rec.get('window')}-block window{aw}",
                 "steps": steps,
                 "break_rounds": rec.get("break_rounds", 0),
                 "escrow": rec.get("escrow", ESCROW),
             })
         except (OSError, ValueError, KeyError):
             continue
-    return sorted(out, key=lambda x: x.get("job") or 0, reverse=True)
+    return sorted(out, key=lambda x: x["posted"], reverse=True)  # newest first: v3 restarts job numbers at 0
 
 
 class Log:
