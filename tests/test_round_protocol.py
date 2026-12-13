@@ -482,3 +482,16 @@ def test_validator_slots_stay_apart():
         assert 0 <= a - now < 900 and 0 <= b - now < 900
         assert a % 900 == 0 and (b - 450) % 900 == 0
         assert abs(a - b) == 450
+
+
+def test_dashboard_escrow_labels_follow_transactions_and_quorum():
+    from neurons import dashboard
+
+    jobs = dashboard._load_customer_jobs(dashboard.ROOT / "docs" / "jobs")
+    steps = {j["name"]: [tag for tag, _, _ in j["steps"]] for j in jobs}
+    assert steps["ns_parse"] == [
+        "Posted", "Bonded", "Accept vote", "Accepted", "Kill vote", "Killed",
+        "Bonded", "Accept vote", "Accepted", "Closed", "Withdrawn", "Withdrawn",
+    ]
+    assert steps["fnmatch"][-2:] == ["Killed", "Closed"]
+    assert steps["fnmatch-v3"][-3:] == ["Closed", "Withdrawn", "Withdrawn"]

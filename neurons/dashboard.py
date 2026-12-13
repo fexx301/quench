@@ -92,6 +92,25 @@ ESCROW_JOB = {  # fallback job summary (v2 testnet run)
 }
 
 
+def _job_step(label: str) -> str:
+    """Classify the transaction itself, not later actions mentioned in its description."""
+    if label.startswith("Window closes"):
+        return "Closed"
+    if " key withdraws " in label:
+        return "Withdrawn"
+    if label.startswith("Translator "):
+        return "Bonded"
+    vote = re.search(r"vote (\d+) of (\d+)", label)
+    pending = vote and int(vote[1]) < int(vote[2])
+    if label.startswith(("Breaker ", "Pre-payout audit ")):
+        return "Kill vote" if pending else "Killed"
+    if label.startswith("Validator:"):
+        if "reject" in label.lower():
+            return "Reject vote" if pending else "Rejected"
+        return "Accept vote" if pending else "Accepted"
+    return "Posted" if label.startswith("Customer posts") else "Transaction"
+
+
 def _load_customer_jobs(jobs_dir: Path) -> list[dict]:
     """Read live customer job records from `docs/jobs/*.json` (e.g., fnmatch, dn_comp)."""
     out = []
@@ -102,13 +121,7 @@ def _load_customer_jobs(jobs_dir: Path) -> list[dict]:
             rec = json.loads(f.read_text())
             if rec.get("kind") != "job":
                 continue
-            steps = []
-            for label, tx in rec.get("txs", []):
-                tag = ("Killed" if "kill" in label.lower() else "Withdrawn" if "withdraw" in label.lower()
-                   else "Closed" if "close" in label.lower()
-                       else "Accepted" if "accept" in label.lower() else "Bonded" if "bond" in label.lower()
-                       else "Posted")
-                steps.append([tag, label, tx])
+            steps = [[_job_step(label), label, tx] for label, tx in rec.get("txs", [])]
             ver = {ESCROW.lower(): "v2", ESCROW_V3_Q2.lower(): "v3 (quorum 2)"}.get(rec.get("escrow", ESCROW).lower(), "v3")
             aw = f" + {rec['audit_window']}-block audit window" if rec.get("audit_window") else ""
             out.append({

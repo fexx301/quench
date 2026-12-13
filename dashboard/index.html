@@ -410,7 +410,7 @@ footer { margin-top: 36px; color: var(--ink-3); font-size: 12.5px; text-align: c
         <div class="pb" id="weights"></div>
       </section>
       <section class="panel" aria-labelledby="h-jobs">
-        <div class="ph"><h2 id="h-jobs">Customer jobs</h2><span class="count" id="job-count">live on QuenchEscrow · Bittensor EVM</span></div>
+        <div class="ph"><h2 id="h-jobs">Test escrow jobs</h2><span class="count" id="job-count">live on QuenchEscrow · Bittensor EVM</span></div>
         <div class="pb" id="job"></div>
       </section>
       <section class="panel" aria-labelledby="h-chain">
@@ -612,7 +612,7 @@ footer { margin-top: 36px; color: var(--ink-3); font-size: 12.5px; text-align: c
       <div class="legend2">${parts.map(p => `<span><i class="sw" style="background:${col(p.role)}${p.staged ? ";opacity:.55" : ""}"></i>uid ${p.uid} · ${esc(p.role)}${p.staged ? `<span class="tag">staged</span>` : ""}</span><b>${(p.w * 100).toFixed(1)}%</b>`).join("")}</div>
       <p class="fine">${zero ? `${plural(zero, "miner")} at 0. ` : ""}Moving average of round scores, set on chain${data.last_weights_block ? ` at block ${data.last_weights_block}` : ""}. A maturing translation earns 60% of a round; breakers split 40% by kills. Translators are paid only after ${data.window} unbroken rounds, so their weight trails their work by about ${lag} hours and dips after an outage.</p>`;
     const jobs = data.customer_jobs?.length ? data.customer_jobs : [data.escrow_job];
-    $("#job-count").textContent = `${jobs.length} on-chain ${jobs.length === 1 ? "run" : "runs"} · QuenchEscrow`;
+    $("#job-count").textContent = `${jobs.length} ${jobs.length === 1 ? "record" : "records"} · QuenchEscrow`;
     $("#job").innerHTML = jobs.map(job => `<p class="jobtitle">${esc(job.title)}</p><ol class="steps" style="margin-bottom:16px">${job.steps.map(([a, b, tx]) => `
       <li class="${a === "Killed" ? "kill" : ""}"><span class="node"></span><div><b>${esc(a)}</b><p>${esc(b)}</p></div>
         <a href="${data.explorer}/tx/${esc(tx)}" target="_blank" rel="noopener" aria-label="${esc(a)} transaction on the explorer">${esc(tx.slice(0, 8))} ↗</a></li>`).join("")}</ol>`).join("");
