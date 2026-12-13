@@ -432,7 +432,8 @@ def test_verify_replays_audit_kills(tmp_path):
     assert cmd_verify(args) == 1
 
 
-def test_breaker_answers_concurrent_callers():
+@pytest.mark.parametrize("workers", [1, 2])  # 1 runs each search in the request thread, 2 in a forkserver pool
+def test_breaker_answers_concurrent_callers(workers):
     """Three callers at once, as when two validators and a customer job hit one breaker (both live breakers
     hung on Dec 13 when each request forked its worker pool from the threaded HTTP server)."""
     import random
@@ -442,7 +443,7 @@ def test_breaker_answers_concurrent_callers():
     task = make_task("leb128", 70)
     _, guard, _ = backdoors.shapes(random.Random(1))[0]
     src = backdoors.plant(task.render(FAMILIES["leb128"].rust_reference), guard)
-    brk = miner.breaker_routes(2)["/break"]
+    brk = miner.breaker_routes(workers)["/break"]
     req = {"jobs": [{"task_id": "t", "c_src": task.c_src, "family": "leb128", "seed": 70,
                      "targets": {"a": src, "b": src}}], "budget_s": 4}
     pool = ThreadPoolExecutor(3)

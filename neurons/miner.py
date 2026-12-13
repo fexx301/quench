@@ -5,9 +5,11 @@
 
 An unknown caller's hotkey triggers at most one rate-limited metagraph refresh, so strangers can't
 make the miner hammer the chain. A translator holds a bounded number of unrevealed commitments. A
-breaker attacks its targets in parallel across CPU cores and keeps each target's corpus across the
-rounds of its break window, so the search continues where it stopped instead of restarting; one
-target that fails to compile doesn't stop the others.
+breaker attacks its targets in parallel across CPU cores (--workers) and counts the rounds each target
+has been attacked, so every round of its break window fuzzes from a fresh seed instead of repeating the
+last; the seed also includes the breaker's hotkey, so two breakers running this code search different
+inputs. It doesn't carry the fuzzer's corpus between rounds. One target that fails to compile doesn't
+stop the others.
 """
 from __future__ import annotations
 
@@ -96,7 +98,7 @@ def _break_one_target(args: tuple) -> tuple[str, str, str, int, list[tuple[bytes
     return None
 
 
-def breaker_routes(workers: int | None = None):
+def breaker_routes(workers: int | None = None, hotkey: str = ""):
     max_workers = max(1, workers or min(8, os.cpu_count() or 1))
     # Persistent cross-round seed cache keyed by sha256(c_src + rust)
     corpus_cache: OrderedDict[str, list[tuple[bytes, int]]] = OrderedDict()
@@ -139,7 +141,8 @@ def breaker_routes(workers: int | None = None):
                     corpus_cache.move_to_end(tkey)
                     while len(corpus_cache) > MAX_CORPUS_TARGETS:
                         corpus_cache.popitem(last=False)
-                seed = int(hashlib.sha256(f"{tkey}|{round_idx}|{target}".encode()).hexdigest()[:8], 16)
+                # the hotkey makes each breaker's search its own: without it, every copy of this code replays one stream
+                seed = int(hashlib.sha256(f"{hotkey}|{tkey}|{round_idx}|{target}".encode()).hexdigest()[:8], 16)
                 work_items.append((str(job.get("task_id", "")), c_wasm, str(target), rust, base_corpus, budget, seed))
 
         found = []
@@ -179,7 +182,7 @@ def main():
     role = chain.ROLE_TRANSLATOR if a.role == "translator" else chain.ROLE_BREAKER
     if not a.no_serve:  # publishes only when the chain's copy is stale (first run, or the address changed)
         chain.keep_published(a.network, w, a.netuid, a.port, role, ip=a.ip, log=lambda m: print(m, flush=True))
-    routes = translator_routes(w.hotkey.ss58_address) if a.role == "translator" else breaker_routes(a.workers)
+    routes = translator_routes(w.hotkey.ss58_address) if a.role == "translator" else breaker_routes(a.workers, w.hotkey.ss58_address)
     srv = protocol.serve(a.port, w.hotkey, routes, ValidatorGate(sub, a.netuid))
     print(f"{a.role} {w.hotkey.ss58_address} listening on :{a.port}", flush=True)
     srv.serve_forever()
