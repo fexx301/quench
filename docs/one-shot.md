@@ -54,7 +54,7 @@ Quench is the evidence, not a high error rate:
 * A translation that is right and one that is wrong look the same until someone searches for the
   difference.
 * Honest misses are rare but real: Claude Haiku 5.5's first answers were wrong 3 times in 96 across
-  our task families, and 0 in 12 on the upstream musl and SipHash code ([difficulty.md](difficulty.md),
+  our task families, none of them among the 12 on upstream musl and SipHash code ([difficulty.md](difficulty.md),
   [difficulty-whole-programs.md](difficulty-whole-programs.md),
   [difficulty-whole-programs-2.md](difficulty-whole-programs-2.md),
   [difficulty-real-world.md](difficulty-real-world.md)).
