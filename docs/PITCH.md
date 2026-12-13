@@ -26,7 +26,7 @@ But teams still face two bad options:
 Send one C function. Get back Rust that compiles with `unsafe` forbidden, plus a certificate that anyone
 can re-check without trusting us (`python -m quench check-cert`). The certificate says:
 
-1. The Rust matched the C on 120 hidden tests, seeded by a block that didn't exist when the translation
+1. The Rust matched the C on 120 hidden tests (400 for a customer job), seeded by a block that didn't exist when the translation
    was committed.
 2. It then sat in a **break window** for 20 rounds. Any breaker who found one input where Rust and C
    disagree would have taken the translator's pay, and none did.
@@ -38,13 +38,13 @@ can re-check without trusting us (`python -m quench check-cert`). The certificat
 ## Why the guarantee holds: the live subnet, attacked on purpose
 
 NetUID 692 on testnet runs honest miners next to **staged cheaters**, all under one test owner key and
-labelled on the [dashboard](../README.md#live-dashboard). After 71 rounds (Dec 9, 2026):
+labelled on the [dashboard](../README.md#live-dashboard). After 160 rounds of validator A (Dec 13, 2026):
 
 | Miner | What it does | Result | Earned |
 |---|---|---|---|
-| Honest translator | LLM with a compile-and-fuzz repair loop | 60 of 60 accepted, 32 paid | 54% of all round scores |
-| Backdoor planter | translates honestly, then hides a trigger that returns a wrong answer | passed the hidden tests 5 of 5 times, broken inside the window 5 of 5 | **0** |
-| Lookup cheat | reads the family and every constant back out of the C, submits the public reference | rejected 5 of 5 (every task ends in a stage generated from a secret seed) | **0** |
+| Honest translator | LLM with a compile-and-fuzz repair loop | 147 of 147 accepted, 117 paid | 57% of all round scores |
+| Backdoor planter | translates honestly, then hides a trigger that returns a wrong answer | passed the hidden tests 91 of 91 times, broken inside the window 91 of 91 | **0** |
+| Lookup cheat | reads the family and every constant back out of the C, submits the public reference | rejected 89 of 89 (every task ends in a stage generated from a secret seed) | **0** |
 | Lazy breaker | never searches | no kills, no canaries | **0** |
 
 Copying an earlier round's answer fails in 230 of 230 seed pairs. Live numbers are on the dashboard.
@@ -57,13 +57,16 @@ open-source maintainers under memory-safety pressure. These functions fit Quench
 JSON, UTF-8, DEFLATE, a tar lister and a Forth interpreter. Three families are upstream code taken verbatim: musl libc's DNS name decoder (`dn_expand`) and address parser (`inet_pton`), and the SipHash reference.
 
 **Wedge:** run Quench over well-known open-source C decoders and publish the certificates and the
-kills. A public kill of plausible-looking translated code is the clearest demo. From there, a CLI
+kills. Five pieces of upstream code have already run on the live subnet (musl's `fnmatch`, `dn_comp`,
+`dn_expand` and `inet_pton`, and the SipHash reference); the next ones, DNS response parsing first,
+are named in [ECONOMICS.md](ECONOMICS.md#go-to-market). A public kill of plausible-looking translated code is the clearest demo. From there, a CLI
 (`python -m quench translate file.c`) and a CI step for teams already migrating.
 
 ## How it makes money
 
-A customer posts the C and a fee to `QuenchEscrow` on the Bittensor EVM. This was tested end to end on
-Dec 8 ([run](escrow-run.md)), and each step below is a contract call:
+A customer posts the C and a fee to `QuenchEscrow` on the Bittensor EVM. Four jobs have run end to end on
+testnet, the last three with live miners; the newest ran on escrow v3 with an audit window
+([job 3](jobs/fnmatch-v3.md)). Each step below is a contract call:
 
 - Translators post a **bond** with their translation. A breaker's kill pays the bond to the breaker.
 - Translations that survive the window split the **fee**.
@@ -93,12 +96,14 @@ independent breakers, which a single company's test suite can't supply. Bittenso
 
 ## Mainnet roadmap
 
-| Stage | What ships | Done when |
-|---|---|---|
-| 1. Testnet (now) | Live subnet with staged adversaries, certificates, anchored round log, escrow, seed commitments | already live on NetUID 692 |
-| 2. Pre-mainnet hardening | OS sandbox around the compiler on a Linux host, an escrow quorum of 2 or more validators, more upstream C families (three run today), a public dashboard | an outside validator re-judges the round log and agrees |
-| 3. Mainnet registration | Register the subnet. Emissions run the rotating task families so translators and breakers compete from day one | outside breakers find canaries every round |
-| 4. First paid jobs | Open-source parser certificates published. Escrow on EVM mainnet. Design-partner pilots with teams migrating decoders | first customer fee closes on chain with a buyback |
-| 5. Scale | Function extraction from multi-file C, libc shims, longer windows sold as higher-assurance tiers | a multi-file library certified function by function |
+Target dates are plans; the status column is what exists today.
+
+| Stage | Target | What ships | Status |
+|---|---|---|---|
+| 1. Testnet | done | Live subnet with staged adversaries, certificates, anchored round log, escrow, seed commitments | live on NetUID 692 since Dec 8, 2026, on a hosted server since Dec 13 |
+| 2. Pre-mainnet hardening | Dec 2026 | OS sandbox around the compiler on a Linux host, a public dashboard, an escrow quorum of 2 or more validators, more upstream C | sandbox and public dashboard live since Dec 13; five upstream pieces run. Done when an outside validator re-judges the round log and agrees |
+| 3. Mainnet registration | Q1 2027 | Register the subnet. Emissions run the rotating task families so translators and breakers compete from day one | done when outside breakers find canaries every round |
+| 4. First paid jobs | Q2 2027 | Open-source parser certificates published. Escrow on EVM mainnet. Design-partner pilots with teams migrating decoders | done when a first customer fee closes on chain with a buyback |
+| 5. Scale | H2 2027 | Function extraction from multi-file C, libc shims, longer windows sold as higher-assurance tiers | a multi-file library certified function by function, plus a breaker share of fees ([ECONOMICS.md](ECONOMICS.md#when-fees-can-replace-emissions)) |
 
 **The ask:** incubation (Bitstarter) to take Quench from stage 2 to stage 4.

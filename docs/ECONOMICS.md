@@ -48,9 +48,31 @@ Judging also scales with cores: each compile is its own `rustc` process, and 14 
 in 0.4 s against 1.9 s one at a time. Breaker time is capped per round; past the cap, targets are
 sharded so each still meets a breaker every round ([`docs/throughput.md`](throughput.md)).
 
-**Beyond emissions:** any fee above the all-in cost pays the translator and breakers for the work
-itself, before emissions, and 10% of it buys the subnet's own token. At a few dollars per function,
-the fee covers miner cost several hundred times over.
+**Beyond emissions:** any fee above the all-in cost pays for the work itself, before emissions, and
+10% of it buys the subnet's own token. At a few dollars per function, the fee covers the per-job cost
+several hundred times over.
+
+## When fees can replace emissions
+
+Per job, the variable cost is cents (above). What a miner really has to cover is a server running all
+month. The live subnet's nine processes run on one Hetzner CX23 (2 vCPU, 4 GB) at **$7.09 a month**
+(price shown on December 13, 2026), so this table assumes one such server per miner. It shows how many
+paid jobs a month cover every miner's server from fees alone, after the 10% buyback. Fee levels are
+proposals, not tested with buyers.
+
+| Miners (translators + breakers) | Servers per month | Jobs/month at $5 | at $20 | at $50 |
+|---|---|---|---|---|
+| 10 | $71 | 16 | 4 | 2 |
+| 50 | $354 | 79 | 20 | 8 |
+| 200 | $1,418 | 316 | 79 | 32 |
+
+Two limits on this table:
+
+* It is a floor. It covers servers, not a margin or the miners' time.
+* Today the fee goes to surviving translators, and breakers earn from kills (the bond) and from
+  emissions. Without emissions, a breaker facing good translators would earn little. The planned fix
+  is a breaker share of each fee, paid to breakers who found the round's canaries during the window,
+  so watching is paid even when nothing breaks. It isn't in the contract yet.
 
 ## Pricing (proposal, not tested with buyers)
 
@@ -64,7 +86,11 @@ the fee covers miner cost several hundred times over.
 ## Go-to-market
 
 1. **Open-source parsers first.** Run Quench over well-known C decoders and publish the certificates
-   and any kills. Public kills of LLM output are the clearest demonstration.
+   and any kills. Already run on the live subnet, all from musl v1.2.5 (pinned at commit `0784374d`):
+   `fnmatch` and `dn_comp` as customer jobs, `dn_expand` and `inet_pton` as task families, plus the
+   SipHash reference. Next, from the same pinned musl, network-input parsers first: `dns_parse.c` and
+   `ns_parse.c` (DNS response parsing), `dn_skipname.c`, `inet_aton.c`, `inet_ntop.c`, `ether.c`,
+   `strverscmp.c`. Each fits the `bytes in → bytes out` entry point with a short wrapper.
 2. **A CLI for teams already migrating.** `python -m quench translate file.c` gives a local
    translation and a local break attempt today; the paid version posts the job to the subnet.
 3. **Bitstarter incubation** (Track 1 first prize) as the path to mainnet: sandboxed Rust
