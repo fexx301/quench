@@ -41,6 +41,7 @@ def targets():
 
 def one_shot(model: str, c_src: str) -> str:
     os.environ["QUENCH_LLM_MODEL"] = model  # _chat reads it per call
+    os.environ.setdefault("QUENCH_LLM_MAX_TOKENS", "16000")
     return translate._extract(translate._chat([
         {"role": "system", "content": translate.CONTRACT},
         {"role": "user", "content": f"Translate this C:\n```c\n{c_src}\n```"}]))  # the same first message translate() sends

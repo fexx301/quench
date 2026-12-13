@@ -50,8 +50,11 @@ def _chat(messages: list[dict]) -> str:
     if os.environ.get("QUENCH_LLM_REPLAY"):
         raise RuntimeError("no recording for this prompt (replay mode)")
     api_key = os.environ.get("QUENCH_LLM_KEY") or os.environ.get("OPENAI_API_KEY", "")
+    body = {"model": model, "messages": messages, "temperature": 0}
+    if os.environ.get("QUENCH_LLM_MAX_TOKENS"):  # caps a reply's cost and the provider's up-front reservation
+        body["max_tokens"] = int(os.environ["QUENCH_LLM_MAX_TOKENS"])
     req = urllib.request.Request(base + "/chat/completions", method="POST",
-                                 data=json.dumps({"model": model, "messages": messages, "temperature": 0}).encode(),
+                                 data=json.dumps(body).encode(),
                                  headers={"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"})
     for wait in (5, 15, 45, 120, None):  # back off on rate limits and provider hiccups
         try:
