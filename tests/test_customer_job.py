@@ -72,3 +72,13 @@ def test_ns_parse_job_is_vendored_musl_plus_harness_and_matches_hand_worked_pack
     c = build.compile_c((d / "job.c").read_text())
     assert [sandbox.run(c, x, cap).observable() for x, cap in ex[:len(hand)]] == \
         [(rc, msg if rc >= 0 else b"") for *_, rc, msg in hand]
+
+
+def test_salt_requires_a_strictly_later_block(monkeypatch):
+    import pytest
+    from quench import chain
+
+    monkeypatch.setattr(chain, "block_hash", lambda sub: (8, "old"))
+    with pytest.raises(TimeoutError):
+        chain.wait_next_block(None, 8, timeout_s=0)
+    assert chain.wait_next_block(None, 7, timeout_s=0) == (8, "old")

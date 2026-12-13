@@ -57,8 +57,10 @@ def wait_next_block(sub: bt.Subtensor, after_block: int, timeout_s: float = 30.0
     deadline = time.monotonic() + timeout_s
     while True:
         n, bh = block_hash(sub)
-        if n > after_block or time.monotonic() >= deadline:
+        if n > after_block:
             return n, bh
+        if time.monotonic() >= deadline:
+            raise TimeoutError(f'no new block after {after_block} for hidden-test salt')
         time.sleep(2.0)
 
 

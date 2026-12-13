@@ -155,7 +155,7 @@ def run(a) -> int:
             step(f"Translator uid {uid}'s Rust bonded, 0.01 τ (bond {idx})", send("translator", "bond(uint256,bytes32)", job_id, h(rust.encode()), value=BOND))
 
     if "salt" not in st:
-        n, bh = chain.block_hash(sub)
+        n, bh = chain.wait_next_block(sub, max(block(), sub.block))
         st["salt"] = {"block": n, "hash": bh}
         save()
     salt = st["salt"]["hash"]
@@ -259,16 +259,16 @@ ROLES = {"1": "the LLM translator", "4": "staged backdoor adversary", "7": "stag
 def report(a) -> int:
     st = json.loads(Path(a.record).read_text())
     out = print
-    out(f"# Customer job {st['job']} on QuenchEscrow `{st['escrow']}` (Bittensor EVM testnet, chain 945)\n")
+    out(f"# Escrow job {st['job']} on QuenchEscrow `{st['escrow']}` (Bittensor EVM testnet, chain 945)\n")
     out(f"**C:** {a.what}. sha256 `{hashlib.sha256(st['c_src'].encode()).hexdigest()}`, {len(st['c_src'].splitlines())} lines. "
         f"**Customer examples:** {len(st['examples'])}. **Hidden tests:** {job.HIDDEN_TESTS}, the examples plus seeded mutations, "
-        f"salted by block {st['salt']['block']} (after the bonds). **Window:** {st['window']} blocks"
+        f"salted by block {st['salt']['block']}. **Window:** {st['window']} blocks"
         f"{f', then an audit window of {aw} blocks' if (aw := st.get('audit_window')) else ''}. **Code:** `{st['code'][:12]}`.\n")
     out("How it ran: `scripts/customer_job.py` plays the customer and drives the escrow. The Rust came from the live translator "
         "miners over the subnet protocol (commit, then reveal), and the live breaker miners attacked it during the window. The miners are the subnet's reference neurons, all under one test coldkey (quench-ops): uid 1 is the LLM translator (`neurons/miner.py`); uid 4 is a staged backdoor adversary (`neurons/adversary.py`) that translates honestly, then plants a guard that returns a wrong value on a narrow input set; uid 7 is a staged lookup adversary that only submits the repo's reference when the C matches a family template. One test "
         "EVM key per role (customer, translator, breaker, validator) signed and received on behalf of the miners; the escrow runs "
-        f"with quorum {st.get('quorum', 1)}" + (" (validators uid 0 and uid 3 each vote with their own linked EVM key; both belong to the subnet owner)" if st.get("quorum", 1) > 1 else "") + ". The translator miner caches model responses by prompt, so its model call here replayed the response recorded "
-        "when the same file was checked offline first.\n")
+        f"with quorum {st.get('quorum', 1)}" + (" (validators uid 0 and uid 3 each vote with their own linked EVM key; both belong to the subnet owner)" if st.get("quorum", 1) > 1 else "") + ". The translator miner can reuse cached responses "
+        "for identical prompts.\n")
     out("| Step | Transaction |\n|---|---|")
     for what, tx in st["txs"]:
         out(f"| {what} | [{tx[:12]}…]({EXPLORER}{tx}) |")
