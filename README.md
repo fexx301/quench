@@ -9,7 +9,7 @@ A Bittensor subnet that turns legacy C into memory-safe Rust, and pays miners to
 
 **Testnet subnet: NetUID 692** · 2026 Bittensor Global Hackathon, Track 1 (Build a Subnet) · MIT
 
-**[Try the Playground](http://2.29.120.242:8090/playground)** ·
+**[Watch the demo](https://youtu.be/4alrvOXZxxM)** · **[Try the Playground](http://2.29.120.242:8090/playground)** ·
 [Replay a live round](#replay-a-public-round) · [Run a validator](docs/independent-validation.md)
 
 Choose a musl function and press **Run all three**. The same bytes run through C and
@@ -157,6 +157,11 @@ It cannot establish freshness, observe omitted submissions, or verify Yuma payou
 For a local log, `python -m quench verify` also walks the full history.
 
 ## Certificates
+
+Some testnet records predate publication and contain the original commit IDs. The
+[commit map](docs/commit-map.tsv) pairs each original ID with its public equivalent.
+Search the first column for the recorded ID or prefix. Both revisions have the same
+source tree. The original certificates and on-chain digests are unchanged.
 
 An emission-round certificate follows one translation from acceptance to recorded maturity.
 
