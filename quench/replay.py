@@ -109,7 +109,8 @@ def check(data, requested=None, read_anchor=anchor.anchored_digest):
                                                   int(cap)).code == judge.SEMANTIC_DIVERGENCE_CAUGHT,
                      f"{target}: kill did not reproduce")
             who = f"breaker uid {breaker}" if kind == "breaker" else kind
-            lines.append(f"{who} · {target} kill reproduced · input {hx} · cap {cap}")
+            preview = hx[:32] + ("…" if len(hx) > 32 else "")
+            lines.append(f"{who} · {target} kill reproduced · {len(hx)//2} bytes {preview} · cap {cap}")
     return lines
 
 
