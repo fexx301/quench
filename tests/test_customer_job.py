@@ -48,3 +48,15 @@ def test_dn_comp_job_is_vendored_musl_plus_glue_and_matches_the_hand_worked_mess
     c = build.compile_c((d / "job.c").read_text())
     assert [sandbox.run(c, x, cap).observable() for x, cap in ex[:len(hand)]] == \
         [(rc, msg if rc >= 0 else b"") for *_, rc, msg in hand]
+
+
+def test_dns_parse_job_is_vendored_musl_plus_harness_and_matches_hand_worked_packets():
+    d = JOB.parent / "dns_parse"
+    m = runpy.run_path(str(d / "make.py"))
+    assert m["job_c"]() == (d / "job.c").read_text()
+    ex = job.load_examples((d / "examples.txt").read_text())
+    hand = m["EXAMPLES"]
+    assert [x for x, _ in ex[:len(hand)]] == [pkt for pkt, *_ in hand]
+    c = build.compile_c((d / "job.c").read_text())
+    assert [sandbox.run(c, x, cap).observable() for x, cap in ex[:len(hand)]] == \
+        [(rc, msg if rc >= 0 else b"") for *_, rc, msg in hand]
