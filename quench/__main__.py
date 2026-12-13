@@ -214,6 +214,13 @@ def main():
     t.add_argument("file")
     t.add_argument("-o", "--output")
     t.add_argument("--break-seconds", type=float, default=30)
+    w = sp.add_parser("escrow-watch", help="monitor v3 testnet or independently validate a mailbox")
+    w.add_argument("--once", action="store_true")
+    w.add_argument("--job", type=int)
+    w.add_argument("--material", type=Path, help="operator-approved job.c and examples.txt directory")
+    w.add_argument("--mailbox", type=Path, help="directory of public work requests and vote receipts")
+    w.add_argument("--breaker", help="operator-approved testnet breaker payee for direct kills")
+    w.add_argument("--sign", choices=("validator", "validator_b"), help="opt in to testnet voting with one isolated role")
     r = sp.add_parser("replay", help="download and rejudge a public round against its testnet anchor")
     r.add_argument("--block", type=int, help="round start block (default: latest anchored round)")
     v = sp.add_parser("verify")
@@ -231,6 +238,12 @@ def main():
     k.add_argument("--anchor", action="store_true", help="read the anchor transaction from the chain")
     k.add_argument("--validator-address", default=None, help="require anchor tx to come from this EVM address")
     a = ap.parse_args()
+    if a.cmd == "escrow-watch":
+        from . import observer
+        try:
+            sys.exit(observer.main(a))
+        except (ValueError, KeyError, OSError, TypeError):
+            ap.error("check the mailbox, operator material, testnet RPC and isolated role configuration")
     sys.exit({"replay": cmd_replay, "translate": cmd_translate, "verify": cmd_verify, "certify": cmd_certify, "check-cert": cmd_check_cert}[a.cmd](a))
 
 

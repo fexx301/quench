@@ -30,7 +30,7 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
-from quench import build, chain, job, judge, protocol, round as rnd, sandbox  # noqa: E402
+from quench import build, chain, job, judge, observer, protocol, round as rnd, sandbox  # noqa: E402
 import escrow_job  # noqa: E402
 from escrow_job import EXPLORER, KEYS, RPC, bal, block, call, h, send  # noqa: E402
 
@@ -80,7 +80,18 @@ def run(a) -> int:
     escrow_job.ESCROW = st.get("escrow", a.escrow)  # send() and call() read this module global
     v3 = escrow_job.ESCROW.lower() in job.V3_ESCROWS
     st["quorum"] = int(call("quorum()(uint8)").split()[0]) if v3 else 1
-    voters = ["validator", "validator_b"][:st["quorum"]]  # one test EVM key per validator, each linked to its hotkey
+    if a.mailbox:
+        if {"validator", "validator_b"} & KEYS.keys():
+            raise SystemExit("the independent driver must have only customer, translator and breaker EVM roles")
+        if not a.mailbox.is_dir():
+            raise SystemExit("create the shared mailbox before posting")
+        observer.check_network()
+        if escrow_job.ESCROW != observer.ESCROW or ("job" in st and "bond_txs" not in st):
+            raise SystemExit("independent mode needs a new or previously independent quorum-2 job")
+        st.setdefault("bond_txs", [])
+    elif "bond_txs" in st:
+        raise SystemExit("resume an independent job with --mailbox")
+    voters = [] if a.mailbox else ["validator", "validator_b"][:st["quorum"]]
 
     def save():
         rec_path.parent.mkdir(parents=True, exist_ok=True)
@@ -93,6 +104,13 @@ def run(a) -> int:
 
     def attest(what, sig, *args):
         """Every validator votes; the escrow acts on the vote that reaches its quorum. A re-sent vote is a no-op."""
+        if a.mailbox:
+            proposal, data = observer.proposal_for(st, sig, args)
+            votes = observer.collect(a.mailbox, proposal, data)
+            for i, (uid, tx) in enumerate(votes, 1):
+                if not any(t == tx for _, t in st["txs"]):
+                    step(f"{what} (validator uid {uid}, vote {i} of 2)", tx)
+            return
         for i, r in enumerate(voters):
             uid = call("validatorUid(address)(uint16)", KEYS[r]["address"]).split()[0]
             step(what if len(voters) == 1 else f"{what} (validator uid {uid}, vote {i + 1} of {len(voters)})", send(r, sig, *args))
@@ -152,14 +170,31 @@ def run(a) -> int:
         if uid not in st["bonds"]:
             idx = int(call("bondCount(uint256)(uint256)", job_id).split()[0])
             st["bonds"][uid] = {"idx": idx, "rust_sha256": hashlib.sha256(rust.encode()).hexdigest()}
-            step(f"Translator uid {uid}'s Rust bonded, 0.01 τ (bond {idx})", send("translator", "bond(uint256,bytes32)", job_id, h(rust.encode()), value=BOND))
+            tx = send("translator", "bond(uint256,bytes32)", job_id, h(rust.encode()), value=BOND)
+            if a.mailbox:
+                st["bond_txs"].append(tx)
+            step(f"Translator uid {uid}'s Rust bonded, 0.01 τ (bond {idx})", tx)
 
+    if not st["bonds"]:
+        raise SystemExit("no translator returned a bondable translation")
     if "salt" not in st:
-        n, bh = chain.wait_next_block(sub, max(block(), sub.block))
-        st["salt"] = {"block": n, "hash": bh}
+        if a.mailbox:
+            for attempt in range(20):
+                try:
+                    st["salt"] = observer.bond_salt(job_id, st["bond_txs"])
+                    break
+                except BlockingIOError:
+                    time.sleep(3)
+            else:
+                raise TimeoutError("waiting for next EVM block, resume this job")
+        else:
+            n, bh = chain.wait_next_block(sub, max(block(), sub.block))
+            st["salt"] = {"block": n, "hash": bh}
         save()
     salt = st["salt"]["hash"]
     tests = job.hidden_tests(c_src, examples, salt)
+    if a.mailbox and len(tests) != job.HIDDEN_TESTS:
+        raise SystemExit("independent jobs require a full hidden-test set")
     for uid, b in st["bonds"].items():
         if "verdict" not in b:
             v, fail = job.run_tests(c_src, st["translations"][uid], tests)
@@ -214,6 +249,9 @@ def run(a) -> int:
         note(f"break round {r_no}: {sum(len(w) for _, w in answers)} witnesses from {len(answers)} breakers; block {block()}, kills until {kill_end}")
         time.sleep(20)
 
+    if a.mailbox and not st.get("audited"):
+        while block() < end - aw:
+            time.sleep(3)
     if not st.get("audited"):
         survivors = [u for u, b in live.items() if "killed" not in b]
         found = rnd.audit([{"id": f"{job_id}:{u}", "task_id": tid, "rust": st["translations"][u]} for u in survivors],
@@ -264,7 +302,12 @@ def report(a) -> int:
         f"**Customer examples:** {len(st['examples'])}. **Hidden tests:** {job.HIDDEN_TESTS}, the examples plus seeded mutations, "
         f"salted by block {st['salt']['block']}. **Window:** {st['window']} blocks"
         f"{f', then an audit window of {aw} blocks' if (aw := st.get('audit_window')) else ''}. **Code:** `{st['code'][:12]}`.\n")
-    out("How it ran: `scripts/customer_job.py` plays the customer and drives the escrow. The Rust came from the live translator "
+    if "bond_txs" in st:
+        out("The driver published the bonded translations and proposed actions to a shared mailbox. "
+            "Separate testnet voters supplied receipts. Each recorded action required two permitted votes. "
+            "Distinct validator UIDs do not establish distinct owners.\n")
+    else:
+        out("How it ran: `scripts/customer_job.py` plays the customer and drives the escrow. The Rust came from the live translator "
         "miners over the subnet protocol (commit, then reveal), and the live breaker miners attacked it during the window. The miners are the subnet's reference neurons, all under one test coldkey (quench-ops): uid 1 is the LLM translator (`neurons/miner.py`); uid 4 is a staged backdoor adversary (`neurons/adversary.py`) that translates honestly, then plants a guard that returns a wrong value on a narrow input set; uid 7 is a staged lookup adversary that only submits the repo's reference when the C matches a family template. One test "
         "EVM key per role (customer, translator, breaker, validator) signed and received on behalf of the miners; the escrow runs "
         f"with quorum {st.get('quorum', 1)}" + (" (validators uid 0 and uid 3 each vote with their own linked EVM key; both belong to the subnet owner)" if st.get("quorum", 1) > 1 else "") + ". The translator miner can reuse cached responses "
@@ -302,6 +345,7 @@ def main():
     r.add_argument("c")
     r.add_argument("examples")
     r.add_argument("--record", required=True, help="job record (state while running, evidence after)")
+    r.add_argument("--mailbox", type=Path, help="delegate v3 votes to independent escrow-watch processes")
     r.add_argument("--window", type=int, default=60, help="break window in blocks (about 12 s each)")
     r.add_argument("--escrow", default=job.ESCROW_V3_Q2, help=f"escrow for a new job (default v3 quorum 2; v3 quorum 1: {ESCROW_V3}); a record resumes on its own")
     rp = sub.add_parser("report")
