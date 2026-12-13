@@ -32,14 +32,16 @@ breaker share (0.4) splits by kills. A real kill counts 1.0 and a canary kill 0.
   share is split equally and 20% in proportion to inverse mean fuel (wasmtime's instruction count)
   on the round's hidden tests. The tests are seeded by a block after commits closed, so fuel can't be
   tuned in advance, and code that drops a check to save fuel is what breakers are paid to break. With
-  two maturing, the faster one gets up to 1.2× an equal split, which makes a kill worth 0.56 of its pay
-  instead of 0.67; the hiding simulation below has that row.
-* **Junk witnesses cost.** Each malformed or out-of-domain witness (bad hex, over 4096 bytes, cap out
-  of range, an input on which the C is undefined, or an unknown target) takes 0.1 off that breaker's
-  kill tally, floored at 0.
+  n distinct translations maturing together, the fastest gets at most 0.8 + 0.2n times an equal split:
+  1.2× for n = 2, which makes a kill worth 0.56 of its pay instead of 0.67. The hiding simulation below
+  has that row (n = 2; more translations maturing in the same round is rarer and raises the cap).
+* **Junk witnesses cost.** Each junk witness takes 0.1 off that breaker's kill tally, floored at 0:
+  committed but never revealed, bad hex, over 4096 bytes, a cap outside 0–4096, an input on which the
+  C is undefined, or a target the round doesn't have.
 
-These three rules and the witness order below apply from the first round scored by the code that
-introduced them (December 13, 2026); earlier anchored rounds split equally with no penalty.
+These three rules and the witness order below apply from the first round scored on the code that
+introduced them (each round record's `code` field names the commit that scored it); earlier anchored
+rounds split equally with no penalty.
 `quench verify` replays translation verdicts and kills, which these rules don't change.
 
 **Canary.** A fresh mutant per round, built from a real survivor where one exists (otherwise from the
@@ -140,7 +142,8 @@ own translator loses for any outside discovery rate q ≥ 0.05.
   typed bit-vectors, follows loops and iterator chains, and asks Z3 for an input reaching each branch.
   Over three held-out sets on 20 families, each wrapped in its generated output stage (the third
   set, six loop and hash shapes, was written before the executor), it catches 320/320 planted
-  backdoors, against 231/320 for plain fuzzing and 254/320 with the dictionary (`docs/breaker-tiers.md`). These shapes are ours, so a harder trigger can still
+  backdoors over 20 families, against 231/320 for plain fuzzing and 254/320 with the dictionary (and
+  368/368 over all 23 families on the current executor) (`docs/breaker-tiers.md`). These shapes are ours, so a harder trigger can still
   escape; breakers who handle it earn more, and canary backdoors draw from all shapes, so the floor
   pay rewards breadth.
 * **Escrow trust.** A kill, accept or reject executes once `quorum` distinct permitted validators attest

@@ -4,8 +4,8 @@ quench.round.audit with its live budgets (z3 rlimit 20,000,000 per solve, 3000 s
 
 | set | planted | broken by the audit | mean time |
 |---|---|---|---|
-| held-out set 1 | 115 | 115/115 | 0.18 s |
-| held-out set 2 | 115 | 115/115 | 0.55 s |
-| held-out set 3 (loops) | 138 | 138/138 | 1.12 s |
+| held-out set 1 | 115 | 115/115 | 0.02 s |
+| held-out set 2 | 115 | 115/115 | 0.09 s |
+| held-out set 3 (loops) | 138 | 138/138 | 0.08 s |
 
 Correct references flagged: 0/23.

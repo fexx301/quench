@@ -4,7 +4,8 @@ version = "0.1.0"
 description = "Bittensor subnet: C to memory-safe Rust, with breaker miners that prove translations wrong"
 requires-python = ">=3.11"
 license = { text = "MIT" }
-dependencies = ["wasmtime==51.0.0", "bittensor>=11.3", "z3-solver==5.5.0.0", "ziglang==0.17.1"]
+dependencies = ["wasmtime==51.0.0", "bittensor>=11.3", "z3-solver==5.5.0.0", "ziglang==0.17.1",
+                "eth-account>=0.13", "eth-utils>=5"]  # anchor.py signs in-process; escrow_poller.py hashes selectors
 
 [project.optional-dependencies]
 dev = ["pytest"]

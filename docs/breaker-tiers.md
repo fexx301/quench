@@ -1,5 +1,10 @@
 # Breaker tiers against held-out backdoors
 
+**Re-run, Dec 13 2026, symbolic tier only, current `quench/harvest.py`, all 23 families**
+(`scripts/breaker_tiers_symbolic.py`): set 1 115/115 (mean 0.02 s), set 2 115/115 (0.07 s), set 3 138/138
+(0.08 s), so 368/368. The tables below are the original run over 20 families with the Python fuzzer;
+the fuzzing columns were not re-run, because breakers now fuzz with the native engine.
+
 Each backdoor is confirmed with a trigger input before it counts. Plain and dictionary fuzzing get 10 s each; the symbolic tier (loop-following executor, quench/harvest.py) gets up to 8 s. All 20 families, each wrapped in its generated output stage.
 
 ## held-out set 1
