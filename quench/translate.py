@@ -62,6 +62,8 @@ def _chat(messages: list[dict]) -> str:
             if wait is None or e.code not in (429, 500, 502, 503, 529):
                 raise
             time.sleep(wait)
+    if not content:  # e.g. a reasoning model that spent its output on thinking: never record it, or it replays forever
+        raise RuntimeError(f"empty reply from {model}")
     REC.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(f".{os.getpid()}.{threading.get_ident()}.json.tmp")
     tmp.write_text(json.dumps({"model": model, "base": base, "at": int(time.time()), "content": content}))
