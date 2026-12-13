@@ -1,8 +1,9 @@
 """Run a compiled WASM module in an import-free, fuel- and memory-metered wasmtime sandbox.
 
 Provides both one-shot `run(wasm, data, cap)` and a reusable `Runner(wasm)` that snapshots initial
-linear memory + mutable globals once and restores them before each call (4-8x faster in hot loops
-while remaining bit-identical to a fresh instantiation, including fuel and zero cross-input state).
+linear memory + mutable globals once and restores them before each call: bit-identical to a fresh
+instantiation (fuel included, no state carried between inputs) and 2.5-3x the throughput of `run`
+on 600 inputs of crc32 and json_min (scripts/bench_fuzz.py, Dec 13 2026).
 """
 from __future__ import annotations
 

@@ -25,7 +25,7 @@ MAX_CACHE_FILES = 2048
 MAX_SOURCE_BYTES = 256 * 1024        # 256 KiB ceiling against mega-source DoS
 MAX_WASM_BYTES = 1024 * 1024         # 1 MiB compiled binary ceiling
 COMPILE_TIMEOUT_S = 30               # normal compiles take 0.08-0.4 s; caps compile-bomb stalls
-WASM_STACK_BYTES = 131_072           # 128 KiB (2 pages) instead of rustc's 1 MiB default (8.5x smaller WASM RAM)
+WASM_STACK_BYTES = 131_072           # 128 KiB (2 pages) instead of rustc's 1 MiB default stack
 
 # Submissions are compiled on the judge's machine, so anything that reads host files or the environment at
 # compile time is refused before the compiler runs. Comments are scanned too (prevents lexer-mismatch hiding),
@@ -142,14 +142,17 @@ def _bwrap() -> str | None:
     if platform.system() != "Linux" or os.environ.get("QUENCH_NO_BWRAP"):
         return None
     bw = shutil.which("bwrap")
-    if not bw:
-        return None
-    try:
-        r = subprocess.run([bw, "--ro-bind", "/", "/", "--unshare-net", "--", "/bin/true"],
-                           capture_output=True, timeout=5)
-        return bw if r.returncode == 0 else None
-    except (OSError, subprocess.SubprocessError):
-        return None
+    ok = False
+    if bw:
+        try:
+            ok = subprocess.run([bw, "--ro-bind", "/", "/", "--unshare-net", "--", "/bin/true"],
+                                capture_output=True, timeout=5).returncode == 0
+        except (OSError, subprocess.SubprocessError):
+            pass
+    if not ok:  # say so once, loudly: compiles still run, with rlimits and an empty environment but no OS sandbox
+        print("WARNING: bubblewrap " + ("can't start" if bw else "isn't installed") + "; compilers run without the "
+              "OS sandbox (set QUENCH_NO_BWRAP=1 to silence)", file=sys.stderr, flush=True)
+    return bw if ok else None
 
 
 def _wrap_sandbox(cmd: list[str], d: Path, zig_cache: Path) -> list[str]:
@@ -279,44 +282,6 @@ def compile_rust(src: str) -> bytes:
             return (d / "out.wasm").read_bytes()
 
     return _cached(f"rust-{_rustc_version()}-{shim_hash}-stk{WASM_STACK_BYTES}", src, make)
-
-
-def check_c_asan(src: str, data: bytes, cap: int = 4096) -> bool | None:
-    """Optional native AddressSanitizer + UBSan oracle on one input (catches heap/adjacent-buffer
-    pointer over-reads that WASM local-bounds cannot see). Returns True if ASan/UBSan traps (UB),
-    False if C runs cleanly, or None if native clang/ASan is unavailable on this host."""
-    clang = shutil.which("clang")
-    if not clang:
-        return None
-    screen(src, "c")
-    harness = (
-        "#include <stdint.h>\n#include <stdlib.h>\n#include <string.h>\n#include <stdio.h>\n"
-        + src
-        + "\nint main(void) {\n"
-        "  uint32_t n = 0, cap = 0;\n"
-        "  if (fread(&n, 4, 1, stdin) != 1 || fread(&cap, 4, 1, stdin) != 1 || n > 4096 || cap > 4096) return 2;\n"
-        "  uint8_t *in = (uint8_t *)malloc(n ? n : 1);\n"
-        "  uint8_t *out = (uint8_t *)malloc(cap ? cap : 1);\n"
-        "  if (n && fread(in, 1, n, stdin) != n) return 2;\n"
-        "  (void)target(in, n, out, cap);\n"
-        "  free(in); free(out); return 0;\n}\n"
-    )
-    with tempfile.TemporaryDirectory() as t:
-        d = Path(t)
-        (d / "asan.c").write_text(harness)
-        bin_p = d / "asan_bin"
-        r = _run([clang, "-O1", "-fsanitize=address,undefined", "-fno-omit-frame-pointer",
-                  str(d / "asan.c"), "-o", str(bin_p)], d)
-        if r.returncode != 0:
-            return None
-        payload = len(data).to_bytes(4, "little") + cap.to_bytes(4, "little") + data
-        try:
-            rr = subprocess.run([str(bin_p)], input=payload, capture_output=True, timeout=5,
-                                env={"ASAN_OPTIONS": "detect_leaks=0:halt_on_error=1",
-                                     "UBSAN_OPTIONS": "halt_on_error=1"})
-            return rr.returncode != 0
-        except subprocess.TimeoutExpired:
-            return True
 
 
 def clear_cache() -> None:

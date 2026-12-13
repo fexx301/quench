@@ -1,12 +1,15 @@
 """Differential fuzzing: find an input where a translation differs from the C reference.
 
-Uses:
-- Pre-instantiated reusable `sandbox.Runner`s (4.5-8x faster than per-input Store creation).
-- Fuel-bucket + observable-diversity feedback corpus (replaces fixed 256-entry blind pool).
-- Richer dictionary extraction (WASM i32/i64 constants, data-segment slices, Rust byte/int literals).
-- Binary-search chunk shrinking (`ddmin`) before byte-by-byte minimization.
-- Automatic delegation to the native Rust coverage-guided + CMP-log `quench-fuzz` binary when
-  available and running in wall-clock mode (`max_execs is None`), delivering 100x+ throughput.
+Inputs run in reused sandbox.Runners. The corpus keeps inputs that reach new fuel buckets or new
+observable outputs; the dictionary takes WASM i32/i64 constants, data-segment slices and the Rust's
+byte and integer literals. A found witness is shrunk in chunks (ddmin), then byte by byte.
+
+With an exact execution count (`max_execs`, as the pre-payout audit and scripts/determinism.py run
+it) this is pure Python and deterministic. In wall-clock mode (breakers) it hands the search to the
+native coverage-guided engine in engine/ (with comparison logging), when built, and confirms any hit
+through the canonical judge. scripts/bench_fuzz.py, 14-core Mac, Dec 13 2026, on the references of
+crc32, json_min and inflate: Python 9,900-11,100 executions/s; native 27-40x that on one thread and
+150-175x (1.5-1.7 million/s) on 14 threads.
 """
 from __future__ import annotations
 

@@ -1,9 +1,12 @@
 """Customer jobs: arbitrary C (one `target` entry point) plus the customer's example inputs.
 
-Upgrades:
-- Uses reusable `sandbox.Runner`s + precomputed C outcomes in `hidden_tests`, `run_tests`, and
-  `mutation_score` (5-15x faster) and parallel compilation in `mutation_score`.
-- Direct JSON-RPC `escrow_call` (no mandatory `cast` subprocess) with fallback to `cast`.
+A family task has a structure-aware generator for its hidden tests. A customer's C has none, so a
+job's hidden tests are the customer's examples plus seeded mutations of them (byte inserts, deletes,
+overwrites, using bytes the examples contain), keeping only inputs on which the C is defined. They are
+a pure function of (C, examples, salt); the salt is a block hash from after the translations were
+bonded, so translators can't see them first and anyone can regenerate them. Generic tests are weaker
+than a family's, which is why `mutation_score` measures them against the accepted translation.
+C's outcomes are computed once and reused; mutants compile in parallel.
 """
 from __future__ import annotations
 
@@ -17,6 +20,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 from . import build, fuzz, judge, round as rnd, sandbox
 
+# A job has no structure-aware generator, so it gets more tests than a family's 120. On fnmatch, 400 lift the
+# mutation score from 104/200 to 110/200 (1000: 111/200); most mutants left are equivalent or need deeper search.
 HIDDEN_TESTS = 400
 ESCROW_V2 = "0x1Fde4C1FD9Aa3b909be00620883280CeCd9277DA"  # jobs 0-2 (docs/escrow-deployments.md)
 ESCROW_V3 = "0x62501B4843fA9Add2D9a3D96182CD10304B86522"  # new jobs
@@ -70,7 +75,10 @@ def run_tests(c_src: str, rust: str, tests: list[tuple[bytes, int]],
 
 
 def mutation_score(c_src: str, rust: str, tests: list[tuple[bytes, int]], limit: int = 200) -> tuple[int, int]:
-    """(caught, compiled): single-site slips from round.MUTATIONS tested in parallel against cached C outcomes."""
+    """(caught, compiled): every single-site slip from round.MUTATIONS applied to the translation, pattern
+    by pattern up to `limit`; a mutant counts if it compiles, and is caught if a test tells it from C.
+    Some uncaught mutants are equivalent to the original, so this is a lower bound on test strength.
+    Mutants compile in parallel and are tested against C outcomes computed once."""
     body_at = rust.index("{")  # every function body; the first signature stays as is
     head, body = rust[:body_at], rust[body_at:]
     c_run = sandbox.Runner(build.compile_c(c_src))
@@ -108,7 +116,10 @@ def escrow_call(escrow: str, sig: str, *args) -> str:
 
 
 def check(rec: dict, read_chain=None) -> list[tuple[str, bool, str]]:
-    """Re-check a job record (scripts/customer_job.py run): every bond the record says survived."""
+    """Re-check a job record (scripts/customer_job.py run): every bond the record says survived.
+    Offline it regenerates the hidden tests from the record's salt and re-runs the gate, the tests and
+    the audit; `read_chain(escrow, sig, *args)` also reads the job's C hash, each bond's Rust hash and
+    final state from QuenchEscrow (v2 or v3, by the record's escrow address)."""
     out = []
     add = lambda name, ok, detail="": out.append((name, bool(ok), detail))  # noqa: E731
     c_src, salt = rec["c_src"], rec["salt"]["hash"]

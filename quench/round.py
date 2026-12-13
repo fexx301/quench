@@ -1,13 +1,16 @@
 """One scoring round, as pure functions so every validator computes the same result.
 
-Upgrades:
-- Precomputes C reference outcomes once per round (eliminates N-1 redundant C runs in
-  `evaluate_translations` and up to 48x600 redundant C runs in `canary`).
-- Uses reusable `sandbox.Runner`s + short-circuiting in `canary` (~40x faster).
-- Parallelizes `audit()` across due entries using per-call `z3.Context()` + lazy short-circuiting.
-- Enforces `invalid_witnesses` penalty in `settle()` (as promised in MECHANISM.md).
-- Adds Sybil-resistant duplicate-WASM deduplication + gentle fuel/size efficiency weighting for
-  maturing translators and smallest-witness tie-breaking for breakers.
+Flow: translators commit then reveal Rust -> safe-Rust gate -> hidden tests (inputs seeded by a
+block hash that did not exist at commit time) -> survivors plus a canary go to breakers ->
+witnesses checked in priority order (shortest first, then a salt lottery), first valid break per
+target wins -> scores.
+
+Emission rounds only: the bonded bounty (translator bond paid to the breaker) settles in
+QuenchEscrow for customer jobs, not here.
+
+The C reference's outcomes are computed once per round and reused for every translation, and each
+module is instantiated once (sandbox.Runner) rather than per input. The pre-payout audit runs due
+entries in parallel, each in its own z3.Context, with the same verdicts as one at a time.
 """
 from __future__ import annotations
 
@@ -27,9 +30,9 @@ BREAKER_SHARE = 0.4
 CANARY_VALUE = 0.25          # a canary kill is worth a quarter of a real kill
 INVALID_WITNESS_PENALTY = 0.1  # per UB/malformed witness submitted by a breaker
 CANARY_ID = "canary"
-BREAK_WINDOW = 20            # rounds a survivor stays open before it pays
-AUDIT_RLIMIT = 20_000_000    # z3 resource units per solve in the pre-payout audit
-AUDIT_EXECS = 3000           # seeded fuzz executions per audited translation
+BREAK_WINDOW = 20            # rounds a survivor stays open before it pays; scripts/withholding.py row Q-emission: W=3 lets hiding pay up to q≈0.1, W=20 only below q≈0.02
+AUDIT_RLIMIT = 20_000_000    # z3 resource units per solve in the pre-payout audit (92/92 held-out backdoors at 2M)
+AUDIT_EXECS = 3000           # seeded fuzz executions per audited translation, as in scripts/determinism.py
 
 
 @dataclass
@@ -273,8 +276,12 @@ def _audit_one(e: dict, task: Task, salt: str, corpus: list[tuple[bytes, int]] |
 
 def audit(entries: list[dict], tasks: dict[str, Task], salt: str,
           corpus: list[tuple[bytes, int]] | None = None) -> dict[str, tuple[str, int]]:
-    """Pre-payout audit: deterministic (z3 rlimit + exact fuzz exec count, zero clock dependence),
-    parallelized across due entries because each call owns an isolated `z3.Context()`."""
+    """Pre-payout audit. Breakers have had the whole window; before a survivor pays, the validator runs
+    the symbolic tier and a seeded fuzz on it itself. Budgets are counts (z3 rlimit, fuzz executions)
+    and the fuzz seed comes from the round salt, so every validator reaches the same verdict.
+    `corpus` replaces the family generator's seeds (a customer job has no family: its examples).
+    Due entries are audited in parallel; each owns its z3.Context, so the result equals auditing them
+    one at a time. Returns {entry id: (witness hex, cap)}; a translation broken here pays nobody."""
     if not entries:
         return {}
     if len(entries) == 1:
@@ -294,15 +301,25 @@ def settle(pending: list[dict], kills: dict[str, tuple[int, str]], breakers: lis
            window: int = BREAK_WINDOW, live: bool = True,
            audited: frozenset[str] | set[str] = frozenset(),
            invalid: dict[int, int] | None = None) -> tuple[dict[int, float], list[dict], list[dict]]:
-    """Break-window settlement with Sybil-resistant deduplication, optional efficiency bonus, and
-    invalid-witness penalties.
+    """Break-window settlement (design C in emission form).
 
-    - Duplicate maturing translations (identical `wasm_sha256` from Sybil UIDs) share a single
-      cluster slot instead of diluting honest unique solutions.
-    - Invalid/UB witnesses subtract `INVALID_WITNESS_PENALTY` per offence from a breaker's tally.
-    - Audited-out translations leave unpaid and still occupy their cluster slot so co-maturers do
-      not profit from another translator's audit kill.
-    """
+    `pending` holds surviving translations, each {"id", "uid", "age", ...}, already including this
+    round's new survivors at age 0. A survivor that lasts `window` rounds unbroken matures and pays
+    its translator. A kill inside the window pays the breaker instead: the translator's pending reward
+    moves to the killer, so hiding a bug you found forfeits it. Canary kills pay CANARY_VALUE, which
+    keeps breakers working when real bugs are rare.
+    A round is `live` only if some breaker found its canary, which proves the break market was
+    working; a round that isn't live ages nothing, so knocking breakers offline (or running only lazy
+    ones) can't run out a backdoor's window.
+    `audited` holds due survivors the validator's own audit broke: they leave the pool unpaid and still
+    count in the maturity split, so a co-maturing translator doesn't collect their share.
+
+    The translator share is split per distinct compiled translation: entries with the same
+    `wasm_sha256` (copies) share one slot instead of each taking one. When two or more distinct
+    translations mature together, 80% of the share is split equally and 20% in proportion to inverse
+    mean fuel on the hidden tests (faster code earns more). `invalid` counts a breaker's malformed or
+    out-of-domain witnesses; each costs INVALID_WITNESS_PENALTY of its kill tally (floored at 0).
+    Returns (scores, still_pending, matured)."""
     killed = {e["id"] for e in pending if e["id"] in kills}
     ripe = due(pending, kills, live, window)
     matured = [e for e in ripe if e["id"] not in audited]

@@ -1,15 +1,12 @@
 """Source-level symbolic breaker tier: a fast, thread-safe symbolic executor for the target's Rust.
 
-Upgrades over v1:
-- Explicit per-call `z3.Context()` (no global `_main_ctx` mutation, zero C++ memory leaks, fully
-  thread-safe for parallel audits and multi-core breaking).
-- Lazy generator `iter_candidates()` yields each solved input immediately so `find()` and `audit()`
-  short-circuit on the very first valid witness (up to 250x faster on early hits) and avoids double
-  `s.check()` calls and redundant re-solving of identical length-free formulas across bases.
-- Closes v1 symbolic bypasses: strips nested `/* ... */` block comments, unrolls bounded `while`
-  loops, models `match` (slice patterns `[a, b, ..]`, tuples, literals, ranges, `Some`/`None`,
-  wildcards, guards), models `input.get(k)`, handles `let alias = &input[..]`, and inlines local
-  helper functions `fn helper(...)`.
+Every call owns its z3.Context (no shared global context), so audits and breakers can solve in
+parallel threads; four parallel audits of 8 entries gave the same witnesses as one at a time.
+`iter_candidates()` yields each solved input as soon as it is found, so `find()` and `audit()` stop at
+the first real witness, and identical formulas are not re-solved across seeds.
+The executor strips nested block comments, unrolls bounded `while` loops, models `match` (slice
+patterns `[a, b, ..]`, tuples, literals, ranges, `Some`/`None`, wildcards, guards) and
+`input.get(k)`, follows `let alias = &input[..]`, and inlines local helper functions.
 """
 from __future__ import annotations
 

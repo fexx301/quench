@@ -3,12 +3,9 @@ the validator's round log (rounds/*.json, state.json, anchors.json) plus custome
 
   python neurons/dashboard.py [--host 127.0.0.1] [--port 8080] [--rounds rounds/]
 
-Upgrades:
-- Incremental file-level `(mtime, digest, parsed)` cache so `summary()` is O(delta) instead of
-  re-reading and re-hashing every round JSON on disk every 5 seconds.
-- Surfaces live customer job records from `docs/jobs/*.json` (fnmatch, dn_comp) alongside Job 0,
-  plus `audit_kills` totals and details.
-- Hardened HTTP server (socket timeouts, daemon threads, gzip compression for JSON payloads).
+Round files are cached by modification time, so each refresh reads only what changed. Customer job
+records (docs/jobs/*.json) and the audit's kills are shown alongside the rounds. Requests time out,
+and JSON responses are gzip-compressed when the browser accepts it.
 """
 from __future__ import annotations
 

@@ -170,8 +170,8 @@ Full escrow run: [`docs/escrow-run.md`](docs/escrow-run.md).
 | Round-log digests anchored on the Bittensor EVM each round; `quench verify` reads them back | real |
 | Live dashboard (`neurons/dashboard.py`) over the round log | real |
 | Compiling untrusted code: source screen for host file/env access, empty environment, time limit, only error lines published | real |
-| OS sandbox around the compiler (Linux `bubblewrap` read-only, no network, secret dirs masked + `RLIMIT_CPU`/`RLIMIT_FSIZE`/`RLIMIT_AS`) | real (`quench/build.py` + `deploy/setup.sh`) |
-| Native coverage-guided + Redqueen CMP-log WASM differential fuzzer (`engine/`, zero external crates, >1M pair-exec/s across cores) | real |
+| OS sandbox around the compiler (Linux `bubblewrap`: read-only filesystem, no network, key directories masked; plus `RLIMIT_CPU`/`RLIMIT_FSIZE`/`RLIMIT_AS`) | code in place (`quench/build.py`, installed by `deploy/setup.sh`); Linux only and not yet run on the server; without bubblewrap compiles run with the rlimits and an empty environment, and a warning is printed |
+| Native coverage-guided WASM differential fuzzer with comparison logging (`engine/`, no external crates), used by breakers in wall-clock mode | real: 27–40× the Python fuzzer on one thread, 1.5–1.7 million executions/s on 14 cores ([`scripts/bench_fuzz.py`](scripts/bench_fuzz.py), crc32, json_min and inflate, Dec 13 2026); the audit keeps the deterministic Python fuzzer |
 
 ## Prior work and independent origin
 

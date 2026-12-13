@@ -3,12 +3,11 @@
   python neurons/miner.py --role translator --wallet quench-ops --hotkey translator1 --port 8101
   python neurons/miner.py --role breaker    --wallet quench-ops --hotkey breaker1    --port 8102
 
-Upgrades:
-- `ValidatorGate` rate-limits refreshes on unknown hotkeys (stops unauthenticated metagraph RPC DoS).
-- `translator_routes` caps uncommitted/unrevealed storage (prevents unbounded RAM leak).
-- `breaker_routes` breaks targets in parallel across CPU cores (`ProcessPoolExecutor`), persists
-  discovered corpora across the 20 rounds of a target's break window (turning 20 reset runs into a
-  continuous 200 s campaign), and isolates per-job compile errors.
+An unknown caller's hotkey triggers at most one rate-limited metagraph refresh, so strangers can't
+make the miner hammer the chain. A translator holds a bounded number of unrevealed commitments. A
+breaker attacks its targets in parallel across CPU cores and keeps each target's corpus across the
+rounds of its break window, so the search continues where it stopped instead of restarting; one
+target that fails to compile doesn't stop the others.
 """
 from __future__ import annotations
 
