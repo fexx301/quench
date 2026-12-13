@@ -125,6 +125,8 @@ The bundle holds every round record from the one that accepted the translation t
 
 It also states how many rounds breakers actually answered. A real one from the live subnet: [`docs/certificates/8618516-1.json`](docs/certificates/8618516-1.json) ([check output](docs/certificates/8618516-1.check.txt)).
 
+For CI pipelines, [`action.yml`](action.yml) wraps `python -m quench check-cert` as a composite GitHub Action (supporting both round certificates and escrow job records, with the `--anchor` RPC check off by default and opt-in via `anchor: true`); [`.github/workflows/verify-cert.yml`](.github/workflows/verify-cert.yml) runs it on committed certificates on every push.
+
 ## Live dashboard
 
 **Public, read-only: http://2.29.120.242:8090** (the live subnet's server, since Dec 13, 2026).

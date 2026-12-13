@@ -76,12 +76,20 @@ Two limits on this table:
 
 ## Pricing (proposal, not tested with buyers)
 
-* Per function, scaled by C size and window length: a longer window buys more attack time and a
-  stronger certificate.
-* The minimum bond scales with the fee, so a translator always has more at stake than a breaker
-  needs to justify the search.
-* Customers can buy a re-open: post the same C again to put a certified translation back in front of
-  breakers when new tools appear.
+Tied to the fees-vs-emissions table above ($5 / $20 / $50) and the measured variable cost in
+[`throughput.md`](throughput.md) ($0.0005 per LLM attempt + $0.0033 per 20 break rounds at 3 breakers
+× 10 s/round and $0.02/vCPU-hr, before ~0.0005 τ escrow gas):
+
+| Tier | Fee / function | Break window | Min translator bond | Variable cost (before gas) |
+|---|---|---|---|---|
+| Standard | $5 | 20 break rounds (600 CPU-s) | 1× fee | ~$0.004 |
+| Parser | $20 | 60 break rounds (1,800 CPU-s) | 1× fee | ~$0.011 |
+| High-assurance | $50 | 180 break rounds (5,400 CPU-s) | 2× fee | ~$0.031 |
+
+* Customers can also buy a re-open at any tier: post the same C again to put a certified translation
+  back in front of breakers when new tools appear.
+* Customers without TAO would pay via a hosted front end that takes card payment and posts the TAO
+  escrow on their behalf (**planned, not built**).
 
 ## Go-to-market
 
@@ -91,11 +99,14 @@ Two limits on this table:
    SipHash reference. Next, from the same pinned musl, network-input parsers first: `dns_parse.c` and
    `ns_parse.c` (DNS response parsing), `dn_skipname.c`, `inet_aton.c`, `inet_ntop.c`, `ether.c`,
    `strverscmp.c`. Each fits the `bytes in → bytes out` entry point with a short wrapper.
-2. **A CLI for teams already migrating.** `python -m quench translate file.c` gives a local
-   translation and a local break attempt today; the paid version posts the job to the subnet.
-3. **Bitstarter incubation** (Track 1 first prize) as the path to mainnet: sandboxed Rust
-   compilation (running on the server since Dec 13), a quorum from independent validators (quorum 2 runs on testnet
-   with the owner's two validators), and more whole-program families.
+2. **A CLI and CI step for teams already migrating.** `python -m quench translate file.c` gives a local
+   translation and a local break attempt today; the GitHub Action ([`action.yml`](../action.yml),
+   running in [`.github/workflows/verify-cert.yml`](../.github/workflows/verify-cert.yml)) verifies
+   committed certificates in CI; the paid version posts the job to the subnet.
+3. **Incubation or a validator partner** (Bitstarter is one example) as the path to mainnet: sandboxed
+   Rust compilation (running on the server since Dec 13), a quorum from independent validators (quorum 2
+   runs on testnet with the owner's two validators), mainnet subnet registration funding (192.40 τ on
+   Dec 13, 2026 via `btcli subnets create-cost --network finney`), and more whole-program families.
 
 ## What is not proven yet
 

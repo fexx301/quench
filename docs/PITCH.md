@@ -15,11 +15,10 @@ program funds automated C-to-Rust translation. How large the problem is, from pr
 - **CISA:** manufacturers "should publish a memory safety roadmap by the end of 2025" for existing products ([Product Security Bad Practices v2.0, January 17, 2025](https://www.cisa.gov/resources-tools/resources/product-security-bad-practices); non-binding guidance).
 - **DARPA:** TRACTOR "aims to automate the translation of legacy C code to Rust" ([darpa.mil](https://www.darpa.mil/research/programs/translating-all-c-to-rust)).
 
-But teams still face two bad options:
+Automated translation paths today leave a gap between safety and evidence:
 
-- **Transpilers** (c2rust) keep the C's behaviour by keeping its `unsafe`. On four of our tasks, c2rust's output matched the C on 120/120 hidden tests, and our safe-Rust gate refused all four ([c2rust.md](c2rust.md)).
-- **An LLM** gives safe-looking Rust with no evidence that it behaves like the C. Someone still has to
-  review every line, and review is the bottleneck.
+- **Transpilers** (c2rust) preserve the C's behaviour by keeping its `unsafe`: on four of our tasks, c2rust's output matched the C on 120/120 hidden tests, and our safe-Rust gate refused all four ([c2rust.md](c2rust.md)).
+- **One-shot LLMs** produce safe-looking Rust with no evidence attached ([one-shot.md](one-shot.md)); someone still has to review or test every line, and review is the bottleneck.
 
 ## The product
 
@@ -33,7 +32,16 @@ can re-check without trusting us (`python -m quench check-cert`). The certificat
 3. Every round of that history is hash-chained, and the chain is anchored on the Bittensor EVM about
    once an hour, so each anchor covers every earlier round.
 
-[A real certificate from the live subnet](certificates/8618516-1.json) passes all 11 checks.
+[A real certificate from the live subnet](certificates/8618516-1.json) passes every check and is re-verified in CI ([`verify-cert.yml`](../.github/workflows/verify-cert.yml)).
+
+## How the options compare
+
+| Approach | Memory-safe output | Behavioural evidence included | Scope and trade-offs |
+|---|---|---|---|
+| **c2rust-style transpilers** | No: output is `unsafe` and unidiomatic ("merely the first step in a longer migration process", [c2rust README](https://github.com/immunant/c2rust)). On 4 of our tasks, C2Rust 0.22.1 was refused 4/4 by `-F unsafe_code` ([c2rust.md](c2rust.md)). | Preserves C semantics ("test suites should continue to pass", [c2rust README](https://github.com/immunant/c2rust)); matched C on 120/120 hidden tests and 5 s fuzzing on all 4 tasks when `unsafe` was allowed ([c2rust.md](c2rust.md)). | Handles whole multi-file C projects via `compile_commands.json`, but leaves the `unsafe`-to-safe refactoring work to engineers or another tool. |
+| **One-shot LLM rewrites** | Usually compiles as safe Rust under `-F unsafe_code`. | None attached. On three upstream musl functions (`fnmatch`, `dn_comp`, `inet_pton`), 10 of 10 replies from four models matched the C on all unit and hidden tests and survived our breakers and audit; 8 of 18 calls returned no reply under the token/time cap ([one-shot.md](one-shot.md)). Across 96 first answers from Claude Haiku 5.5 on our task families, 3 of 96 were wrong, and a planted backdoor passed 120 hidden tests 91/91 times. Right and wrong answers look the same until checked. | Fast and cheap (~$0.0005/call on Haiku 5.5); works on arbitrary snippets, but leaves verification and review on the buyer. |
+| **Manual rewrite** | Yes: idiomatic safe Rust (e.g. ISRG Prossimo's `ntpd-rs`, `sudo-rs`, `zlib-rs`, [memorysafety.org](https://www.memorysafety.org/)). | Whatever test suite, fuzzing and third-party audit the team builds and funds separately. | Handles multi-file architecture, concurrency, FFI and performance tuning, at high engineering cost and regression risk ([Google Security Blog](https://security.googleblog.com/2024/09/eliminating-memory-safety-vulnerabilities-Android.html); [DARPA TRACTOR](https://www.darpa.mil/research/programs/translating-all-c-to-rust)). |
+| **Quench** | Yes: `#![no_std]` safe Rust compiled under `-F unsafe_code`. | Replayable certificate (`python -m quench check-cert`, or in CI via [`action.yml`](../action.yml)): 400 post-bond hidden tests, an open break window where outsiders take the translator's bond for any C-defined counterexample, a deterministic pre-payout audit and an on-chain anchor/escrow record. | **Quench's cuts:** takes single self-contained `bytes in → bytes out` functions (with explicit glue for any libc helpers); multi-file C extraction and libc shims are **roadmap stage 5**. Survival is bounded adversarial evidence from the window's breakers, not a formal proof of equivalence. |
 
 ## Why the guarantee holds: the live subnet, attacked on purpose
 
@@ -59,8 +67,7 @@ JSON, UTF-8, DEFLATE, a tar lister and a Forth interpreter. Three families are u
 **Wedge:** run Quench over well-known open-source C decoders and publish the certificates and the
 kills. Five pieces of upstream code have already run on the live subnet (musl's `fnmatch`, `dn_comp`,
 `dn_expand` and `inet_pton`, and the SipHash reference); the next ones, DNS response parsing first,
-are named in [ECONOMICS.md](ECONOMICS.md#go-to-market). A public kill of plausible-looking translated code is the clearest demo. From there, a CLI
-(`python -m quench translate file.c`) and a CI step for teams already migrating.
+are named in [ECONOMICS.md](ECONOMICS.md#go-to-market). A public kill of plausible-looking translated code is the clearest demo. From there, a CLI (`python -m quench translate file.c`) and a GitHub Action ([`action.yml`](../action.yml), running in [`.github/workflows/verify-cert.yml`](../.github/workflows/verify-cert.yml)) so migrating teams can verify certificates as a CI step.
 
 ## How it makes money
 
@@ -79,9 +86,24 @@ escrow gas for a whole job is about 0.0005 τ ([ECONOMICS.md](ECONOMICS.md)). A 
 deterministic WebAssembly runs, not a model's opinion, so adding validators adds re-checks, not
 disagreements.
 
-**Pricing (proposal):** per function, scaled by C size and window length. A longer window buys more
-attack time and a stronger certificate. The minimum bond scales with the fee, so a translator always
-has more at stake than a breaker needs to justify searching.
+### Proposed pricing tiers (untested with buyers)
+
+Each tier corresponds to a column in [ECONOMICS.md](ECONOMICS.md#when-fees-can-replace-emissions)
+($5, $20 and $50) and to the measured variable cost in [throughput.md](throughput.md) ($0.0005 per
+LLM attempt + $0.0033 per 20 break rounds at 3 breakers × 10 s/round and an assumed $0.02/vCPU-hr,
+before ~0.0005 τ escrow gas):
+
+| Tier | Proposed fee | Break window | Min translator bond | Measured variable cost (before gas) | Jobs/month to cover 50 miners' servers | Fit |
+|---|---|---|---|---|---|---|
+| **Standard** | **$5** / function | 20 break rounds (600 CPU-s) | 1× fee ($5 in TAO) | ~$0.004 | 79 | Small self-contained helpers and codecs |
+| **Parser** | **$20** / function | 60 break rounds (1,800 CPU-s) | 1× fee ($20 in TAO) | ~$0.011 | 20 | Untrusted-input parsers and decoders (e.g. `fnmatch`, `dn_comp`) |
+| **High-assurance** | **$50** / function | 180 break rounds (5,400 CPU-s) | 2× fee ($100 in TAO) | ~$0.031 | 8 | Security-critical parsers, or re-opens when new breaker tools land |
+
+Every tier stakes 10% of the paid fee into the subnet (0x805), leaving 90% for miners; the 1×–2×
+bond floor keeps hiding a found bug unprofitable once outside breakers find bugs in ≥ 5% of rounds
+([MECHANISM.md](MECHANISM.md#why-w--20-the-hiding-simulation)). Customers without TAO would pay
+through a hosted front end that takes card payment and posts the TAO escrow on their behalf
+(**planned, not built**).
 
 ## Why Bittensor
 
@@ -108,8 +130,8 @@ Target dates are plans; the status column is what exists today.
 |---|---|---|---|
 | 1. Testnet | done | Live subnet with staged adversaries, certificates, anchored round log, escrow, seed commitments | live on NetUID 692 since Dec 8, 2026, on a hosted server since Dec 13 |
 | 2. Pre-mainnet hardening | Dec 2026 | OS sandbox around the compiler on a Linux host, a public dashboard, an escrow quorum of 2 or more validators, more upstream C | sandbox and public dashboard live since Dec 13; escrow with quorum 2 ran its first job on Dec 13 (the owner's two validators); five upstream pieces run. Done when an outside validator re-judges the round log and agrees |
-| 3. Mainnet registration | Q1 2027 | Register the subnet. Emissions run the rotating task families so translators and breakers compete from day one | done when outside breakers find canaries every round |
+| 3. Mainnet registration | Q1 2027 | Register the subnet (current mainnet registration cost: **192.40 τ**, dynamic — exact `192.399998289 τ`, queried via `btcli subnets create-cost --network finney` on Dec 13, 2026 at 13:44 UTC / 14:44 WAT; funded by an incubation program or validator/launch partner, not self-funded). Emissions run the rotating task families so translators and breakers compete from day one | done when outside breakers find canaries every round |
 | 4. First paid jobs | Q2 2027 | Open-source parser certificates published. Escrow on EVM mainnet. Design-partner pilots with teams migrating decoders | done when a first customer fee closes on chain with a buyback |
 | 5. Scale | H2 2027 | Function extraction from multi-file C, libc shims, longer windows sold as higher-assurance tiers | a multi-file library certified function by function, plus a breaker share of fees ([ECONOMICS.md](ECONOMICS.md#when-fees-can-replace-emissions)) |
 
-**The ask:** incubation (Bitstarter) to take Quench from stage 2 to stage 4.
+**The ask:** incubation or a validator partner (Bitstarter is one example) to take Quench from stage 2 to stage 4: independent outside validators for quorum > 1, mainnet subnet registration funding, and initial parser migration pilots.
