@@ -22,7 +22,8 @@ can re-check without trusting us (`python -m quench check-cert`). The certificat
    was committed.
 2. It then sat in a **break window** for 20 rounds. Any breaker who found one input where Rust and C
    disagree would have taken the translator's pay, and none did.
-3. Every round of that history is hash-chained and anchored on the Bittensor EVM.
+3. Every round of that history is hash-chained, and the chain is anchored on the Bittensor EVM about
+   once an hour, so each anchor covers every earlier round.
 
 [A real certificate from the live subnet](certificates/8618516-1.json) passes all 11 checks.
 

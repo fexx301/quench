@@ -146,7 +146,7 @@ It reads the same files `python -m quench verify` checks, and it writes nothing.
 | Breaker miner (UID 2) | `5D7gKpsoN756Hnku5i2aJMDNCP33fivLNPDiLdDXRfXzmzbn` |
 | Weights (commit-reveal) | `btcli query weights --netuid 692 --network test` |
 | First Yuma payout | epoch 8616298: translator 58.6%, breaker 41.4% of miner emission |
-| Round-log anchor (record digest as calldata) | [0xd5fedafc39…](https://evm-testscan.dev.opentensor.ai/tx/0xd5fedafc3950bf894b997d1466cc201de724873a1120c7f3f41720fb15c1c993); every new round is anchored, `python -m quench verify` reads them back |
+| Round-log anchor (record digest as calldata) | [0xd5fedafc39…](https://evm-testscan.dev.opentensor.ai/tx/0xd5fedafc3950bf894b997d1466cc201de724873a1120c7f3f41720fb15c1c993); from Dec 13 every 6th round is anchored (about hourly; records are hash-chained, so each anchor covers every earlier record), `python -m quench verify` reads them back |
 | Escrow contract v3 (job 3 on) | [`0x62501B48…6522`](https://evm-testscan.dev.opentensor.ai/address/0x62501B4843fA9Add2D9a3D96182CD10304B86522) |
 | Escrow contract v2 (jobs 0–2) | [`0x1Fde4C1F…77DA`](https://evm-testscan.dev.opentensor.ai/address/0x1Fde4C1FD9Aa3b909be00620883280CeCd9277DA) |
 | Escrow kill with the witness on chain | [0x636a5fe96d…](https://evm-testscan.dev.opentensor.ai/tx/0x636a5fe96ddb68b00cb667d7b39fae013399a49d1f34d473cfca0bb02c9007db) |

@@ -251,6 +251,8 @@ def main():
     ap.add_argument("--escrow", default=None, help="optional QuenchEscrow contract address to poll each round")
     ap.add_argument("--no-weights", action="store_true")
     ap.add_argument("--no-anchor", action="store_true", help="don't anchor record digests on the EVM")
+    ap.add_argument("--anchor-every", type=int, default=1,
+                    help="anchor every Nth round (records are hash-chained, so one anchor covers all earlier ones)")
     ap.add_argument("--log-dir", default=str(ROUNDS), help="round log, state and seed secret (one per validator)")
     a = ap.parse_args()
     log = lambda m: print(time.strftime("%H:%M:%S"), m, flush=True)  # noqa: E731
@@ -280,7 +282,7 @@ def main():
         state["pending"] = pending
         save_secret(next_secret)  # before the record: a crash in between must never reuse a revealed secret
         digest = append_record(record)
-        if not a.no_anchor:
+        if not a.no_anchor and done % a.anchor_every == 0:  # the first round after a start always anchors
             try:
                 tx = anchor.anchor(digest)
                 anchors = json.loads(ANCHORS.read_text()) if ANCHORS.exists() else {}
