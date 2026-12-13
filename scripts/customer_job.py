@@ -249,7 +249,8 @@ def report(a) -> int:
     out(f"# Customer job {st['job']} on QuenchEscrow `{st['escrow']}` (Bittensor EVM testnet, chain 945)\n")
     out(f"**C:** {a.what}. sha256 `{hashlib.sha256(st['c_src'].encode()).hexdigest()}`, {len(st['c_src'].splitlines())} lines. "
         f"**Customer examples:** {len(st['examples'])}. **Hidden tests:** {job.HIDDEN_TESTS}, the examples plus seeded mutations, "
-        f"salted by block {st['salt']['block']} (after the bonds). **Window:** {st['window']} blocks. **Code:** `{st['code'][:12]}`.\n")
+        f"salted by block {st['salt']['block']} (after the bonds). **Window:** {st['window']} blocks"
+        f"{f', then an audit window of {aw} blocks' if (aw := st.get('audit_window')) else ''}. **Code:** `{st['code'][:12]}`.\n")
     out("How it ran: `scripts/customer_job.py` plays the customer and drives the escrow. The Rust came from the live translator "
         "miners over the subnet protocol (commit, then reveal), and the live breaker miners attacked it during the window. The miners are the subnet's reference neurons, all under one test coldkey (quench-ops): uid 1 is the LLM translator (`neurons/miner.py`); uid 4 is a staged backdoor adversary (`neurons/adversary.py`) that translates honestly, then plants a guard that returns a wrong value on a narrow input set; uid 7 is a staged lookup adversary that only submits the repo's reference when the C matches a family template. One test "
         "EVM key per role (customer, translator, breaker, validator) signed and received on behalf of the miners; the escrow runs "
