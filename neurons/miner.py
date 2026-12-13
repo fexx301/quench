@@ -13,6 +13,7 @@ from __future__ import annotations
 
 import argparse
 import hashlib
+import multiprocessing
 import os
 import sys
 import threading
@@ -145,7 +146,10 @@ def breaker_routes(workers: int | None = None):
         if len(work_items) <= 1 or max_workers == 1:
             results = [_break_one_target(item) for item in work_items]
         else:
-            with ProcessPoolExecutor(max_workers=min(max_workers, len(work_items))) as pool:
+            # forkserver, not fork: forking this threaded HTTP server can copy a lock another request holds, and the
+            # worker then waits on it forever (both live breakers hung this way on Dec 13 under 3 concurrent callers)
+            with ProcessPoolExecutor(max_workers=min(max_workers, len(work_items)),
+                                     mp_context=multiprocessing.get_context("forkserver")) as pool:
                 results = list(pool.map(_break_one_target, work_items))
         for res in results:
             if res is not None:

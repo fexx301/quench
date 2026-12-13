@@ -430,3 +430,25 @@ def test_verify_replays_audit_kills(tmp_path):
     assert found and cmd_verify(args) == 0
     write({"1:1": ["00", 64]})
     assert cmd_verify(args) == 1
+
+
+def test_breaker_answers_concurrent_callers():
+    """Three callers at once, as when two validators and a customer job hit one breaker (both live breakers
+    hung on Dec 13 when each request forked its worker pool from the threaded HTTP server)."""
+    import random
+    from concurrent.futures import ThreadPoolExecutor
+    from quench import backdoors
+    from neurons import miner
+    task = make_task("leb128", 70)
+    _, guard, _ = backdoors.shapes(random.Random(1))[0]
+    src = backdoors.plant(task.render(FAMILIES["leb128"].rust_reference), guard)
+    brk = miner.breaker_routes(2)["/break"]
+    req = {"jobs": [{"task_id": "t", "c_src": task.c_src, "family": "leb128", "seed": 70,
+                     "targets": {"a": src, "b": src}}], "budget_s": 4}
+    pool = ThreadPoolExecutor(3)
+    futs = [pool.submit(brk, "test", req) for _ in range(3)]
+    try:
+        outs = [f.result(timeout=120) for f in futs]
+    finally:
+        pool.shutdown(wait=False)  # a hung call must fail the test, not hang it
+    assert all(len(o["witnesses"]) == 2 for o in outs)
