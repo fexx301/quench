@@ -17,36 +17,36 @@ The C: musl v1.2.5 `fnmatch` and `dn_comp` (customer jobs 1 and 2, with their gl
 | fnmatch | anthropic/claude-haiku-5.5 | compiles, safe | 47/47 | 400/400 | nothing | nothing | nothing |
 | fnmatch | deepseek/deepseek-v4.1-flash-1017 | compiles, safe | 47/47 | 400/400 | nothing | nothing | nothing |
 | fnmatch | qwen/qwen4-35b-a3b | compiles, safe | 47/47 | 400/400 | nothing | nothing | nothing |
-| fnmatch | mistralai/mistral-large-4-0 | no reply (MaybeEncodingError) | – | – | – | – | – |
-| fnmatch | z-ai/glm-5.3-flashx | no reply (MaybeEncodingError) | – | – | – | – | – |
-| fnmatch | x-ai/grok-4.7 | no reply (MaybeEncodingError) | – | – | – | – | – |
+| fnmatch | mistralai/mistral-large-4-0 | no reply (RuntimeError) | – | – | – | – | – |
+| fnmatch | z-ai/glm-5.3-flashx | no reply (RuntimeError) | – | – | – | – | – |
+| fnmatch | x-ai/grok-4.7 | no reply (TimeoutError) | – | – | – | – | – |
 | dn_comp | anthropic/claude-haiku-5.5 | compiles, safe | 57/57 | 400/400 | nothing | nothing | nothing |
 | dn_comp | deepseek/deepseek-v4.1-flash-1017 | compiles, safe | 57/57 | 400/400 | nothing | nothing | nothing |
-| dn_comp | qwen/qwen4-35b-a3b | no reply (TypeError) | – | – | – | – | – |
-| dn_comp | mistralai/mistral-large-4-0 | no reply (TimeoutError) | – | – | – | – | – |
-| dn_comp | z-ai/glm-5.3-flashx | no reply (MaybeEncodingError) | – | – | – | – | – |
-| dn_comp | x-ai/grok-4.7 | no reply (MaybeEncodingError) | – | – | – | – | – |
-| inet_pton | anthropic/claude-haiku-5.5 | no reply (MaybeEncodingError) | – | – | – | – | – |
+| dn_comp | qwen/qwen4-35b-a3b | no reply (RuntimeError) | – | – | – | – | – |
+| dn_comp | mistralai/mistral-large-4-0 | no reply (RuntimeError) | – | – | – | – | – |
+| dn_comp | z-ai/glm-5.3-flashx | no reply (RuntimeError) | – | – | – | – | – |
+| dn_comp | x-ai/grok-4.7 | compiles, safe | 57/57 | 400/400 | nothing | nothing | nothing |
+| inet_pton | anthropic/claude-haiku-5.5 | compiles, safe | 16/16 | 400/400 | nothing | nothing | nothing |
 | inet_pton | deepseek/deepseek-v4.1-flash-1017 | compiles, safe | 16/16 | 400/400 | nothing | nothing | nothing |
 | inet_pton | qwen/qwen4-35b-a3b | compiles, safe | 16/16 | 400/400 | nothing | nothing | nothing |
-| inet_pton | mistralai/mistral-large-4-0 | no reply (MaybeEncodingError) | – | – | – | – | – |
-| inet_pton | z-ai/glm-5.3-flashx | no reply (MaybeEncodingError) | – | – | – | – | – |
-| inet_pton | x-ai/grok-4.7 | no reply (MaybeEncodingError) | – | – | – | – | – |
+| inet_pton | mistralai/mistral-large-4-0 | no reply (RuntimeError) | – | – | – | – | – |
+| inet_pton | z-ai/glm-5.3-flashx | no reply (RuntimeError) | – | – | – | – | – |
+| inet_pton | x-ai/grok-4.7 | compiles, safe | 16/16 | 400/400 | nothing | nothing | nothing |
 
-**Result: 0 of 7 translations were caught.** The pass condition set before the run was at least one
+**Result: 0 of 10 translations were caught.** The pass condition set before the run was at least one
 translation that passes the gate and every unit test, yet is caught by the hidden tests, a breaker or
-the audit. It was not met. All 7 replies matched the C on every test and survived both breakers and
-the audit.
+the audit. It was not met. All 10 replies, from four models, matched the C on every test and survived
+both breakers and the audit.
 
-**11 of 18 calls returned no translation, so this is a partial run:**
-* 9 were HTTP errors whose status the first version of the script lost. It now records the status
-  and the provider's message.
-* 1 was an empty reply (qwen, `dn_comp`).
-* 1 gave no reply within 15 minutes (mistral, `dn_comp`).
+**8 of 18 calls returned no translation.** The first run lost 11 calls, most likely because the
+account's credit was too low for 18 requests at once. The rerun, after a top-up and with each reply
+capped at 16,000 tokens, got 3 more:
+* 7 came back empty (GLM and Mistral on all three functions, Qwen on `dn_comp`). These models
+  reason before they answer, and the reasoning counts against the cap. A probe of GLM on `fnmatch`
+  stopped at the cap with 15,987 of 16,000 tokens spent reasoning and no answer written.
+* Grok gave no reply within 15 minutes on `fnmatch`.
 
-The account had about $1 of credit left at the time, and the provider reserves a request's maximum
-cost before running it, so 18 requests at once may have been refused for credit. That is not
-confirmed.
+A larger cap would let the reasoning models finish, at a higher cost. That wasn't run.
 
 **What it means for Quench.** On these three real functions, the models that answered translated
 correctly in one shot, so the README no longer says one-shot rewrites usually break. The case for
