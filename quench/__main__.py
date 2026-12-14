@@ -206,7 +206,10 @@ def cmd_certify(a) -> int:
 def cmd_check_cert(a) -> int:
     from . import anchor, cert, job
     c = json.loads(Path(a.cert).read_text())
-    if c.get("kind") == "job":  # a customer job record: --anchor reads the escrow contract instead
+    if c.get("kind") == "v4":
+        from . import v4_cert
+        results = v4_cert.check(c, a.anchor)
+    elif c.get("kind") == "job":  # a customer job record: --anchor reads the escrow contract instead
         results = job.check(c, job.escrow_call if a.anchor else None)
     else:
         read_a = (lambda tx: anchor.anchored_digest(tx, expected_from=a.validator_address)) if a.anchor else None

@@ -52,11 +52,13 @@ def response_context(path: str, caller: str, body: bytes) -> str:
     return f"response/v2/{caller}/{hashlib.sha256(body).hexdigest()}{path}"
 
 
-def call(url: str, path: str, payload: dict, keypair, expect_hotkey: str | None, timeout: float = 60) -> dict:
+def call(url: str, path: str, payload: dict, keypair, expect_hotkey: str | None, timeout: float = 60,
+         *, transcript: dict | None = None) -> dict:
     """POST a signed request; verify the signed response came from `expect_hotkey`."""
     body = json.dumps({"nonce": secrets.token_hex(32), "payload": payload}).encode()
+    signed = sign_headers(keypair, body, path)
     req = urllib.request.Request(url + path, data=body, method="POST",
-                                 headers={"Content-Type": "application/json", **sign_headers(keypair, body, path)})
+                                 headers={"Content-Type": "application/json", **signed})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         data = r.read(MAX_BODY + 1)
         if len(data) > MAX_BODY:
@@ -67,6 +69,9 @@ def call(url: str, path: str, payload: dict, keypair, expect_hotkey: str | None,
     parsed = json.loads(data)
     if not isinstance(parsed, dict):
         raise ValueError("response JSON must be an object")
+    if transcript is not None:
+        transcript.update(path=path, request=body.decode(), request_headers=signed, response=data.decode(),
+                          response_headers={k: r.headers[k] for k in signed})
     return parsed
 
 

@@ -1,13 +1,22 @@
 # Can breakers earn when translations are correct?
 
-[V4](../contracts/src/QuenchEscrowV4.sol) is a local experiment. The public
-escrow and independent mailbox driver remain on v3.
+[V4](../contracts/src/QuenchEscrowV4.sol) is deployed alongside v3 on
+[Bittensor EVM testnet](escrow-deployments.md). V3 remains the default for
+the general customer driver and the independent mailbox workflow.
+
+## Live coverage payment
+
+[Redis CRC16 job 0](jobs/redis_crc16_v4.md) settled on testnet. UID 2 withdrew
+0.006 test TAO from the job fee after reproducing a byte-order error in the
+separate control. The paid translation survived. This establishes that the
+payment path works. One owner operated all accounts and supplied the job.
+The cost scenarios below remain simulations.
 
 ## Testnet eligibility
 
 On December 14, 2026 the revised V4 contract passed a read-only simulation
 against the Bittensor testnet precompiles at block **8657839** (chain 945,
-subnet 692). The two miner associations are live. V3 still handles settlement.
+subnet 692). The two miner associations are live.
 
 | Role | UID | Association block | Result |
 |---|---:|---:|---|
@@ -61,7 +70,7 @@ UIDs. One to 32 distinct eligible breaker UIDs qualify. Customer and translator
 addresses and their associated UIDs are excluded. [The job slate builder](../quench/coverage.py)
 rechecks recorded canary results against the job C. Operators still have to
 authenticate the common log, winner ordering and UID snapshot. Multiple UIDs
-may share an owner. A live v4 voting service and testnet deployment remain pending.
+may share an owner. The [v4 trial driver](../scripts/v4_testnet.py) coordinates two accounts under one operator. A separate v4 voting service remains pending.
 
 A surviving job reserves 20% for coverage. The staking debit is measured from
 the escrow balance, capped at the whole-rao portion of 10%. Surviving modules

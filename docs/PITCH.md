@@ -33,7 +33,7 @@ results on defined C behaviour can disqualify a translation. Survival cannot pro
 |---|---|---|
 | What runs | One of 23 rotating task families | Supplied C, a byte-buffer harness and examples |
 | Tests | 120 family-specific cases seeded after commits | 400 cases including supplied examples and seeded mutations |
-| Break window | 20 counted rounds per validator, about five hours when every canary is found | The latest four jobs used 60 **blocks** per accepted bond plus 20 audit blocks. The number of breaker passes varies. |
+| Break window | 20 counted rounds per validator, about five hours when every canary is found | The latest five jobs used 60 **blocks** per accepted bond plus 20 audit blocks. The number of breaker passes varies. |
 | Evidence | Hash-linked records. Validator A anchors every sixth round, about every 90 minutes. | Bond hashes and decisions on the EVM, recorded counterexamples, settlement and withdrawals |
 | Try it | `python -m quench replay` fetches and rejudges a public round without a wallet | `python -m quench check-cert docs/jobs/ns_parse.json --anchor` replays the evidence and reads the escrow and receipts |
 
@@ -79,18 +79,19 @@ The next ones (`inet_aton.c`, `inet_ntop.c`, `ether.c`, `strverscmp.c`) are name
 
 ## How it makes money
 
-A customer posts the C and a fee to `QuenchEscrow` on the Bittensor EVM. Eight escrow jobs have run
-end to end on testnet, seven with live miners. Job 3 ran on escrow v3 with an audit window
-([job 3](jobs/fnmatch-v3.md)), and the last four on a v3 deployment with quorum 2, where each accept
-and kill took votes from two validators run by the same owner ([dn_comp-q2](jobs/dn_comp-q2.md),
-[dns_parse](jobs/dns_parse.md), [ns_parse](jobs/ns_parse.md) and [Redis CRC16](jobs/redis_crc16.md)).
+Nine test jobs have settled across [four escrow deployments](escrow-deployments.md).
+Eight involved live miners. The latest trial used Redis CRC16 and paid the
+breaker for checking a translation that survived. One operator controlled both
+validator accounts and the participating miners.
 
-- Translators post a **bond** with their translation. A breaker's kill pays the bond to the breaker.
-- Translations that survive the window split the **fee**.
-- **The contract targets 10% of the fee for subnet staking** through precompile 0x805. In the latest four jobs it staked 0.003 τ per job. If staking fails, the full fee goes to survivors.
+- Translators bond their submissions. A confirmed mismatch pays the bond to the breaker.
+- In [v4 job 0](jobs/redis_crc16_v4.md), 70% of the test fee went to the surviving
+  translator, 20% to the breaker for verified coverage and 10% to subnet staking.
+- The [monthly simulations](fee-market.md) show how job volume and voting reliability
+  affect the chance of covering operating costs.
 
 Measured costs per translation: an LLM attempt costs about $0.0005, judging takes under 0.3 s, and
-escrow gas for a whole job is about 0.0005 τ ([ECONOMICS.md](ECONOMICS.md)). A verdict is two
+the v4 trial used 0.01480808 test TAO in job gas ([accounting](jobs/redis_crc16_v4.md#accounting)). A verdict is two
 deterministic WebAssembly runs, not a model's opinion, so adding validators adds re-checks, not
 disagreements.
 
@@ -99,7 +100,7 @@ disagreements.
 Each tier corresponds to a column in [ECONOMICS.md](ECONOMICS.md#when-fees-can-replace-emissions)
 ($5, $20 and $50) and to the variable cost estimate in [throughput.md](throughput.md) ($0.0005 per
 LLM attempt + $0.0033 per 20 break rounds at 3 breakers × 10 s/round and an assumed $0.02/vCPU-hr,
-before ~0.0005 τ escrow gas):
+excluding escrow gas).
 
 | Tier | Proposed fee | Break window | Min translator bond | Estimated variable cost (before gas) | Jobs/month to cover 50 miners' servers | Fit |
 |---|---|---|---|---|---|---|
@@ -147,7 +148,7 @@ Target dates are plans; the status column is what exists today.
 | Stage | Target | What ships | Status |
 |---|---|---|---|
 | 1. Testnet | done | Live subnet with staged adversaries, certificates, anchored round log, escrow, seed commitments | live on NetUID 692 since Dec 8, 2026, on a hosted server since Dec 13 |
-| 2. Pre-mainnet hardening | Dec 2026 | OS sandbox around the compiler on a Linux host, a public dashboard, an escrow quorum of 2 or more validators, more upstream C | sandbox and public dashboard live since Dec 13; four quorum-2 jobs settled with two validators under one owner. Eight upstream targets have run. Done when an outside validator re-judges the round log and agrees |
+| 2. Pre-mainnet hardening | Dec 2026 | OS sandbox around the compiler on a Linux host, a public dashboard, an escrow quorum of 2 or more validators, more upstream C | sandbox and public dashboard live since Dec 13; five quorum-2 jobs settled with two validators under one owner. Eight upstream targets have run. Done when an outside validator re-judges the round log and agrees |
 | 3. Mainnet registration | Q1 2027 | Register the subnet (current mainnet registration cost: **192.40 τ**, dynamic — exact `192.399998289 τ`, queried via `btcli subnets create-cost --network finney` on Dec 13, 2026 at 13:44 UTC / 14:44 WAT; funded by an incubation program or validator/launch partner, not self-funded). Emissions run the rotating task families so translators and breakers compete from day one | done when outside breakers find canaries every round |
 | 4. First paid jobs | Q2 2027 | Open-source parser certificates published. Escrow on EVM mainnet. Design-partner pilots with teams migrating decoders | done when a first customer fee closes on chain with a buyback |
 | 5. Scale | H2 2027 | Function extraction from multi-file C, libc shims, longer windows sold as higher-assurance tiers | a multi-file library certified function by function, plus a breaker share of fees ([ECONOMICS.md](ECONOMICS.md#when-fees-can-replace-emissions)) |

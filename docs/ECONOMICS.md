@@ -34,7 +34,7 @@ there are customers. Fees then add demand: a successful buyback turns part of th
 | Translator LLM call | ~600 output tokens per reply (mean of 64 recorded replies) | At Claude Haiku 5.5's $0.10 / $0.50 per M tokens via OpenRouter, an attempt is roughly $0.0005; the repair loop allows up to 4 |
 | Validator judging, per translation | under 0.3 s including compile; 0.02 s for 120 hidden tests on a compiled module | `leb128` and the 200-line `calc` interpreter |
 | Witness check | one WASM run of each side, fuel-metered | deterministic, so every validator gets the same answer |
-| Escrow gas | about 0.0005 τ per customer job, all steps | from the testnet run (`docs/escrow-run.md`) |
+| Escrow gas | 0.01480808 test TAO for v4 job 0 | [Ten testnet transactions](jobs/redis_crc16_v4.md#accounting), excluding deployment and funding |
 | Breaker search over the window | 600 CPU-seconds (20 rounds x 10 s x 3 breakers) | the largest estimated cost, for active search |
 | **All-in, per certified function** | **about $0.004 plus gas** at an assumed $0.02 per vCPU-hour | [`docs/throughput.md`](throughput.md), measured cold on recorded live translations |
 
@@ -68,17 +68,22 @@ proposals, not tested with buyers.
 Two limits on this table:
 
 * It is a floor. It covers servers, not a margin or the miners' time.
-* Today the fee goes to surviving translators, and breakers earn from kills (the bond) and from
+* In v3 the fee after staking goes to surviving translators, and breakers earn from kills (the bond) and from
   emissions. Without emissions, a breaker facing good translators would earn little. The [v4 experiment](fee-market.md) reserves
-  20% of paid fees for canary winners. This is tested locally. At 50 miners and $5 per
+  20% of paid fees for canary winners. The first [live v4 job](jobs/redis_crc16_v4.md) paid that share. At 50 miners and $5 per
   function, the model gives 171 jobs per month to cover an average breaker at a 1% error
   rate, or 178 with perfect translations. The table above ignores how revenue is split.
+
+The [first v4 trial](jobs/redis_crc16_v4.md#accounting) used 0.01480808 test
+TAO for ten escrow transactions, or 49.36% of the 0.03 test fee. That excludes
+the funding transfer and one-time deployment. The simple estimates above do
+not model this observed gas burden.
 
 ## Pricing (proposal, not tested with buyers)
 
 Tied to the fees-vs-emissions table above ($5 / $20 / $50) and the variable cost estimate in
 [`throughput.md`](throughput.md) ($0.0005 per LLM attempt + $0.0033 per 20 break rounds at 3 breakers
-× 10 s/round and $0.02/vCPU-hr, before ~0.0005 τ escrow gas):
+× 10 s/round and $0.02/vCPU-hr, excluding escrow gas).
 
 | Tier | Fee / function | Break window | Min translator bond | Variable cost (before gas) |
 |---|---|---|---|---|
@@ -92,7 +97,7 @@ Tied to the fees-vs-emissions table above ($5 / $20 / $50) and the variable cost
   escrow on their behalf (**planned, not built**).
 
 These tiers describe proposed breaker search budgets. The deployed contract uses
-block deadlines. The four quorum-2 test jobs used 60 break blocks and 20 audit blocks,
+block deadlines. The five quorum-2 test jobs used 60 break blocks and 20 audit blocks,
 with a 0.01 τ bond and 0.03 τ test fee. The proposed bond ratios and round counts have
 yet to be tested with buyers.
 
@@ -116,10 +121,11 @@ yet to be tested with buyers.
 ## What is not proven yet
 
 * No buyer has paid. Pricing is a proposal.
-* Eight test jobs settled across [three escrow deployments](escrow-deployments.md).
+* Nine test jobs settled across [four escrow deployments](escrow-deployments.md).
   V2 ran the scripted example, fnmatch and dn_comp. Quorum-1 v3 ran fnmatch again.
   Quorum-2 v3 settled [dn_comp](jobs/dn_comp-q2.md), [dns_parse](jobs/dns_parse.md),
   [ns_parse](jobs/ns_parse.md) and [Redis CRC16](jobs/redis_crc16.md).
+  V4 paid a [Redis CRC16 coverage fee](jobs/redis_crc16_v4.md) without a kill on the paid submission.
   Both accounts that voted on each admission and kill belong to the subnet owner.
   The deployed validators do not poll escrow jobs automatically.
 * Real C codebases call libc and share state across files; Quench's entry point currently takes one

@@ -44,3 +44,8 @@ jobs:
         with:
           certificate: docs/jobs/redis_crc16.json
           anchor: ${{ inputs.anchor == true }}
+      - name: Verify Redis CRC16 v4 coverage evidence
+        uses: ./
+        with:
+          certificate: docs/jobs/redis_crc16_v4.json
+          anchor: ${{ inputs.anchor == true }}
