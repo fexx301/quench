@@ -27,11 +27,11 @@ def sha(text):
     return hashlib.sha256(text.encode()).digest()
 
 
-def exchange(t, path, miner):
+def exchange(t, path, miner, caller=CALLER):
     """Historical signatures use the recorded timestamps, without the live freshness gate."""
     require(t["path"] == path, "unexpected route")
-    context = protocol.response_context(path, CALLER, t["request"].encode())
-    for name, signer, domain in (("request", CALLER, path), ("response", miner, context)):
+    context = protocol.response_context(path, caller, t["request"].encode())
+    for name, signer, domain in (("request", caller, path), ("response", miner, context)):
         headers = t[name + "_headers"]
         msg = protocol._msg(t[name].encode(), headers["X-Ts"], domain)
         require(headers["X-Hotkey"] == signer and

@@ -240,6 +240,19 @@ def main():
     plan.add_argument("--window", type=int, default=60)
     plan.add_argument("--audit", type=int, default=20)
     plan.add_argument("--online", action="store_true", help="read testnet roles, balances and gas price")
+    review = sp.add_parser("v4-review", help="verify one v4 proposal on testnet without signing")
+    review.add_argument("proposal", type=Path)
+    review.add_argument("c", type=Path)
+    review.add_argument("examples", type=Path)
+    review.add_argument("--roster", type=Path, required=True)
+    review.add_argument("--job", type=int, required=True)
+    review.add_argument("--voter-uid", type=int, required=True)
+    review.add_argument("--caller-uid", type=int, required=True, help="validator who sent the signed miner requests")
+    review.add_argument("--ttl", type=int, required=True, help="approved bonding period in blocks")
+    review.add_argument("--window", type=int, default=60)
+    review.add_argument("--audit", type=int, default=20)
+    review.add_argument("--control", type=Path, help="locally approved coverage control")
+    review.add_argument("--block", type=int, help="historical review height (defaults to current testnet state)")
     w = sp.add_parser("escrow-watch", help="monitor v3 testnet or independently validate a mailbox")
     w.add_argument("--once", action="store_true")
     w.add_argument("--job", type=int)
@@ -264,6 +277,13 @@ def main():
     k.add_argument("--anchor", action="store_true", help="read the anchor transaction from the chain")
     k.add_argument("--validator-address", default=None, help="require anchor tx to come from this EVM address")
     a = ap.parse_args()
+    if a.cmd == "v4-review":
+        from . import v4_votes
+        try:
+            print(json.dumps(v4_votes.review_file(a), indent=2))
+        except (KeyError, TypeError, ValueError, IndexError, RuntimeError, OSError, build.CompileError) as exc:
+            ap.error(f"v4 review refused: {exc}")
+        return
     if a.cmd == "v4-plan":
         from . import v4_jobs
         try:

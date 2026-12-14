@@ -19,8 +19,8 @@ are estimates. Keep v3 as the default until the checks below pass.
 
 ## Try the first phase
 
-The planner and local rehearsal are available. The general live v4 signer,
-separate voting workflow and general certificate format are still pending.
+The planner, signed local rehearsal and read-only proposal reviewer are available.
+Live v4 signing by external operators and the general certificate format are pending.
 The existing Redis v4 certificate and all v2/v3 records keep their original paths.
 
 ### Wallet-free planning
@@ -80,6 +80,44 @@ nonces. The tests interrupt the local run seven times after broadcasts and
 require the same 26 unique transactions and the original assignment counts.
 Separate cases cover no coverage, no survivors and a replayed breaker claim.
 
+## Signed rehearsal and ballot review
+
+Add `--signed` to the rehearsal command above to use the regular commit, reveal
+and breaker HTTP protocol on loopback. The driver collects all commitments before
+requesting any reveal. Supplied Rust stands in for generated translations.
+Breaker fixtures compare only the approved examples and sign their responses.
+Two worker processes generate separate temporary Anvil accounts. Each
+independently reads the contract, checks registered hotkeys and the submitted
+commitment, then derives its own calldata from the approved inputs. The
+coordinator checks the decision before sending the local transaction.
+
+The [signed rehearsal](../scripts/v4_signed.py) uses one operator on one machine.
+Its temporary worker files disappear when the rehearsal exits. The restart test
+checks that an interrupted worker returns the original pending vote. This does
+not test a lost host, independent ownership or live testnet recovery.
+
+For wallet-free historical verification run the following from the repository
+root with the Quench environment active. This needs a
+testnet RPC that retains state at the historical blocks.
+
+```sh
+d=examples/jobs/redis_crc16
+python scripts/v4_replay_votes.py --export .cache/v4-review
+quench v4-review .cache/v4-review/attestCoverage.json "$d/live.c" "$d/examples.txt" \
+  --roster "$d/roster.json" --job 0 --voter-uid 0 --caller-uid 3 --ttl 12 \
+  --control .cache/v4-review/control.rs --block 8658109
+```
+
+The [replay script](../scripts/v4_replay_votes.py) reconstructs both admission
+votes and both coverage votes from the signed Redis trial. It compares each
+payload byte for byte against the actual transaction using the preceding block.
+The read-only CLI prints a digest of the verified payload. Omit `--block` for
+an open job to use a snapshot of current state. For any new proposal, use
+operator-owned files, a trusted roster and the agreed job ID, caller UID,
+bonding period and window lengths. Supply a locally approved Rust control for
+coverage. A matching vote verifies the submitted evidence. It cannot establish
+that the coordinator included every response.
+
 ## Rollout checklist
 
 ### December 14–15 · General customer driver
@@ -99,12 +137,14 @@ Separate cases cover no coverage, no survivors and a replayed breaker claim.
 
 ### December 15–16 · Voting, recovery and verification
 
-- [ ] Extend the separate voter workflow to v4. Each voter verifies the source,
+- [x] Rehearse the separate voter workflow on local v4. Each voter verifies the source,
   examples, commitments, compiled modules, hidden cases, witnesses and coverage
   evidence before signing. Test two isolated signers and record their ownership.
 - [x] Persist transaction intent and reconcile receipts after interruption on local Anvil.
   Test restarts without duplicate posts, bonds, votes or withdrawals.
-- [ ] Verify restart behavior across separate signing processes and pending testnet receipts.
+- [x] Reproduce the four Redis testnet votes at their historical blocks using
+  the new reviewer, and test restart of a local signing process.
+- [ ] Verify recovery with separately operated signers and pending testnet receipts.
 - [ ] Generalize certificate replay beyond Redis job 0. Check the exact contract,
   participants, event order, fee split, refunds and withdrawals. Keep historical
   v2 and v3 certificates in CI.

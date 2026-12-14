@@ -11,6 +11,13 @@ Omit `--once` to poll once a minute. For historical evidence, run
 `python -m quench check-cert docs/jobs/dns_parse.json --anchor` with Foundry installed.
 For a public emission round use `python -m quench replay`. These are three separate checks.
 
+## V4 review
+
+The [v4 rehearsal and review instructions](v4-migration.md#signed-rehearsal-and-ballot-review)
+cover signed loopback requests, isolated local voting and read-only checks of
+testnet proposals with `quench v4-review`. The signing commands below remain
+specific to v3.
+
 ## Rehearse the voting path locally
 
 ```sh

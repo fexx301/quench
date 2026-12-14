@@ -20,6 +20,10 @@ class Flow:
         self.customer = plan["participants"][0]["address"]
         self.group = {role: {m["uid"]: m["address"] for m in plan["participants"] if m["role"] == role}
                       for role in ("translator", "breaker", "validator")}
+        if submissions is not None:
+            self.bind_sources(submissions)
+
+    def bind_sources(self, submissions):
         require(set(submissions) == set(self.group["translator"]), "unexpected translation cohort")
         self.sources = submissions
         hashes = {str(uid): sha(rust) for uid, rust in submissions.items()}

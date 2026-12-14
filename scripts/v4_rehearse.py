@@ -46,6 +46,7 @@ def anvil():
                 time.sleep(.05)
         else:
             raise TimeoutError("Anvil unavailable")
+        rpc.url = url
         yield rpc
     finally:
         proc.terminate()
@@ -80,8 +81,10 @@ class LocalChain:
 
     def add_account(self, uid=None, role=None):
         account = Account.create()
-        addr = account.address
-        self.accounts[addr] = account
+        self.accounts[account.address] = account
+        return self.register(account.address, uid, role)
+
+    def register(self, addr, uid, role):
         self.rpc("anvil_setBalance", [addr, hex(10**19)])
         if uid is None:
             return addr
@@ -188,11 +191,18 @@ def main():
     parser.add_argument("examples", type=Path)
     parser.add_argument("--candidate", type=Path, action="append", required=True)
     parser.add_argument("--breakers", type=int, default=2)
+    parser.add_argument("--signed", action="store_true", help="use signed loopback peers and two isolated validators")
     parser.add_argument("--control", type=Path, help="optional deliberately incorrect Rust to rehearse coverage")
     args = parser.parse_args()
     source, examples = args.c.read_text(), args.examples.read_text()
     candidates = [file.read_text() for file in args.candidate]
     with anvil() as rpc, tempfile.TemporaryDirectory() as folder:
+        if args.signed:
+            from scripts.v4_signed import rehearse
+            result = rehearse(rpc, Path(folder), source, examples, candidates, args.breakers,
+                              args.control.read_text() if args.control else None)
+            print(json.dumps(result, indent=2))
+            return
         chain = LocalChain(rpc)
         p, subs = prepare(chain, source, examples, candidates, args.breakers)
         flow = Flow(p, Path(folder)/"journal.json", chain, source, examples, subs)
