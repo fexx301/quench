@@ -29,6 +29,10 @@ quench check-cert docs/jobs/redis_multi_v4.json --anchor
 quench check-cert docs/jobs/dns_multi_v4.json --anchor
 ```
 
+[Local v5 settlement benchmark](docs/settlement-gas.md) · Five functions
+settled at 87% less gas per function than separate local v4 jobs. One
+function saved 36.6%. V5 has no live deployment.
+
 ## Redis CRC16 on testnet
 
 **V4 paid a breaker 0.006 test TAO without a fault in the paid translation.**

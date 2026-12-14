@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "environment": "fresh local Anvil chain, default hardfork, identical mock Bittensor precompiles, no stake debit, Solc optimizer 200",
+  "sizes": [1, 5, 10, 20],
+  "arms": ["v4_immediate", "v4_accumulated", "v5_batch"],
+  "fee_per_function_wei": 30000000000000000,
+  "bond_per_function_wei": 10000000000000000,
+  "break_blocks": 60,
+  "audit_blocks": 20,
+  "gas_price_wei_for_projection": 10000000000,
+  "workload": "one customer, one surviving translator, two validators, same two eligible coverage winners on every function. Deterministic distinct synthetic digests. Settle all credits. No kill in the common path.",
+  "metric": "Sum transaction receipt gasUsed from first posting through final withdrawal divided by functions. Count failed scenarios explicitly. Exclude fixture setup, mining and deployment. Report deployment separately.",
+  "denominator": "v4_immediate at matching size",
+  "targets_percent_reduction": [70, 85]
+}

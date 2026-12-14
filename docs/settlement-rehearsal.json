@@ -1,0 +1,37 @@
+{
+  "rehearsal": true,
+  "files": [
+    "redis_multi_v4.json",
+    "dns_multi_v4.json"
+  ],
+  "gas": {
+    "post": [
+      118021
+    ],
+    "bond": [
+      152623
+    ],
+    "disclose": [
+      39793
+    ],
+    "review": [
+      193445
+    ],
+    "coverage": [
+      356159
+    ],
+    "close": [
+      157201
+    ],
+    "withdraw": [
+      32418,
+      32418,
+      32418
+    ]
+  },
+  "paid_wei": {
+    "0x70997970C51812dc3A010C7d01b50e0d17dc79C8": 68000000000000000,
+    "0x3C44CdDdB6a900fa2b585dd299e03d12FA4293BC": 6000000000000000,
+    "0x90F79bf6EB2c4f870365E785982E1f101E93b906": 6000000000000000
+  }
+}

@@ -79,6 +79,11 @@ TAO for ten escrow transactions, or 49.36% of the 0.03 test fee. That excludes
 the funding transfer and one-time deployment. The simple estimates above do
 not model this observed gas burden.
 
+The [local settlement benchmark](settlement-gas.md) compares immediate
+v4 withdrawals, pooled v4 withdrawals and the experimental v5 contract.
+Savings depend on batch size and shared participants. The pricing model
+below does not assume the local results will transfer to testnet.
+
 ## Pricing (proposal, not tested with buyers)
 
 Tied to the fees-vs-emissions table above ($5 / $20 / $50) and the variable cost estimate in
