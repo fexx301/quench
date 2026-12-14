@@ -97,7 +97,7 @@ Tied to the fees-vs-emissions table above ($5 / $20 / $50) and the variable cost
   escrow on their behalf (**planned, not built**).
 
 These tiers describe proposed breaker search budgets. The deployed contract uses
-block deadlines. The five quorum-2 test jobs used 60 break blocks and 20 audit blocks,
+block deadlines. The first five quorum-2 test jobs used 60 break blocks and 20 audit blocks,
 with a 0.01 τ bond and 0.03 τ test fee. The proposed bond ratios and round counts have
 yet to be tested with buyers.
 
@@ -121,11 +121,11 @@ yet to be tested with buyers.
 ## What is not proven yet
 
 * No buyer has paid. Pricing is a proposal.
-* Nine test jobs settled across [four escrow deployments](escrow-deployments.md).
+* Eleven test jobs settled across [four escrow deployments](escrow-deployments.md).
   V2 ran the scripted example, fnmatch and dn_comp. Quorum-1 v3 ran fnmatch again.
   Quorum-2 v3 settled [dn_comp](jobs/dn_comp-q2.md), [dns_parse](jobs/dns_parse.md),
   [ns_parse](jobs/ns_parse.md) and [Redis CRC16](jobs/redis_crc16.md).
-  V4 paid a [Redis CRC16 coverage fee](jobs/redis_crc16_v4.md) without a kill on the paid submission.
+  V4 paid a [Redis CRC16 coverage fee](jobs/redis_crc16_v4.md) without a kill on the paid submission. [Jobs 1 and 2](jobs/v4-migration.md) split the coverage fee between two breakers.
   Both accounts that voted on each admission and kill belong to the subnet owner.
   The deployed validators do not poll escrow jobs automatically.
 * Real C codebases call libc and share state across files; Quench's entry point currently takes one

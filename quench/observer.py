@@ -221,6 +221,9 @@ def scan(folder, jid, material, beneficiary=None, account=None):
 
 
 def main(args):
+    from .v4_cert import ESCROW as V4, RUNTIME
+    version = getattr(args, "version", "all")
+    require(not args.mailbox or version != "4", "use v4-review for v4 proposals")
     account = None
     if args.sign:
         from eth_account import Account
@@ -239,12 +242,19 @@ def main(args):
             if args.mailbox:
                 scan(args.mailbox, args.job, args.material, args.breaker, account)
             else:
-                check_network()
-                count = int(chain._eth_call(ESCROW, chain.SEL_JOB_COUNT), 16)
-                print(f"testnet 692 · escrow v3 · quorum 2 · {count} jobs", flush=True)
-                for jid in range(max(0, count - 16), count):
-                    state = chain.read_job(ESCROW, jid)
-                    print(f"job {jid} · {'closed' if state['closed'] else 'open'} · {state['c_hash']}", flush=True)
+                require(rpc_number("eth_chainId") == 945, "wrong network")
+                for label, addr in (("4", V4), ("3", ESCROW)):
+                    if version not in (label,"all"):
+                        continue
+                    if label == "4":
+                        require(keccak(hexstr=anchor._rpc("eth_getCode",[addr,"latest"])).hex() == RUNTIME,
+                                "wrong v4 runtime")
+                    require(int(chain._eth_call(addr,chain._sel("quorum()")),16)==2,"wrong quorum")
+                    count = int(chain._eth_call(addr, chain.SEL_JOB_COUNT), 16)
+                    print(f"testnet 692 · escrow v{label} · quorum 2 · {count} jobs", flush=True)
+                    for jid in range(max(0, count - 16), count):
+                        state = chain.read_job(addr, jid)
+                        print(f"job {jid} · {'closed' if state['closed'] else 'open'} · {state['c_hash']}", flush=True)
         except (OSError, RuntimeError, ValueError) as exc:
             print(f"monitor unavailable ({type(exc).__name__})", flush=True)
             if args.once:

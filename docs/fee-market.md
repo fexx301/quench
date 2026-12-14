@@ -1,8 +1,7 @@
 # Can breakers earn when translations are correct?
 
 [V4](../contracts/src/QuenchEscrowV4.sol) is deployed alongside v3 on
-[Bittensor EVM testnet](escrow-deployments.md). V3 remains the default for
-the general customer driver and the independent mailbox workflow.
+[Bittensor EVM testnet](escrow-deployments.md). V4 is the default for new customer jobs. The legacy mailbox remains on v3.
 
 ## Live coverage payment
 
@@ -70,7 +69,7 @@ UIDs. One to 32 distinct eligible breaker UIDs qualify. Customer and translator
 addresses and their associated UIDs are excluded. [The job slate builder](../quench/coverage.py)
 rechecks recorded canary results against the job C. Operators still have to
 authenticate the common log, winner ordering and UID snapshot. Multiple UIDs
-may share an owner. The [v4 trial driver](../scripts/v4_testnet.py) coordinates two accounts under one operator. A separate v4 voting service remains pending.
+may share an owner. The [v4 trial driver](../scripts/v4_testnet.py) coordinates two accounts under one operator. The [general driver](../scripts/v4_live.py) uses separate signer processes under common ownership. [Two further trials](jobs/v4-migration.md) paid two breakers each.
 
 A surviving job reserves 20% for coverage. The staking debit is measured from
 the escrow balance, capped at the whole-rao portion of 10%. Surviving modules

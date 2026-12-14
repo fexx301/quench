@@ -28,7 +28,7 @@ def plan(members=None):
 
 
 def test_version_pinning():
-    assert jobs.route() == (3, job.ESCROW_V3_Q2)
+    assert jobs.route() == (4, jobs.ESCROW)
     for escrow, version in ((job.ESCROW_V2,2), (job.ESCROW_V3,3), (job.ESCROW_V3_Q2,3), (jobs.ESCROW,4)):
         record = {"job": 9, "escrow": escrow}
         assert jobs.route(record)[0] == version
@@ -200,3 +200,43 @@ def test_break_window_accepts_only_verified_witness(tmp_path, monkeypatch):
         assert flow.assignments(chain.height()) == {101:{}}
         flow.close()
         assert flow.withdraw() == {flow.customer:jobs.FEE,flow.group["breaker"][101]:jobs.BOND}
+
+
+def test_default_routes_to_v4_without_sending(tmp_path, monkeypatch):
+    from scripts import customer_job, v4_live
+    args = SimpleNamespace(c=D/"live.c", examples=D/"examples.txt", record=tmp_path/"new.json",
+                           escrow=None, mailbox=None, roster=D/"roster.json", gas_budget_wei=v4_live.CAP,
+                           confirm_testnet=False)
+    with pytest.raises(SystemExit, match="confirm-testnet"):
+        customer_job.run(args)
+    args.confirm_testnet = True
+    monkeypatch.setattr(v4_live, "run", lambda a:"v4")
+    assert customer_job.run(args) == "v4"
+    args.mailbox = tmp_path
+    with pytest.raises(SystemExit, match="legacy mailbox"):
+        customer_job.run(args)
+
+
+def test_general_certificate_and_dashboard():
+    from quench import v4_replay
+    from neurons import dashboard
+    record = json.loads((ROOT/"docs/jobs/redis_multi_v4.json").read_text())
+    assert "2 coverage recipients" in v4_replay.offline(record)
+    assert not v4_replay.check(record | {"job":0})[0][1]
+    assert not v4_replay.check(record | {"withdrawals":{}})[0][1]
+    rows = {j["name"]:j for j in dashboard._load_customer_jobs(ROOT/"docs/jobs")}
+    assert len(rows["redis_multi_v4"]["steps"]) == 11
+    assert rows["redis_crc16_v4"]["job"] == 0
+    assert rows["redis_crc16"]["job"] == 3
+
+
+@pytest.mark.parametrize("name", ["redis_multi_v4", "dns_multi_v4"])
+def test_funded_general_v4_trials(name):
+    from quench import v4_replay
+    record = json.loads((ROOT/f"docs/jobs/{name}.json").read_text())
+    assert record["gas_wei"] <= 25*10**15
+    assert len(record["transactions"]) == 11
+    assert sorted(record["withdrawals"].values()) == [3*10**15,3*10**15,31*10**15]
+    assert v4_replay.check(record)[0][1]
+    record["attempts"][0]["transcript"]["response"] += " "
+    assert not v4_replay.check(record)[0][1]

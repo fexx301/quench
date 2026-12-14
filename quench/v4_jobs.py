@@ -38,7 +38,7 @@ def route(record=None, requested=None):
     """Only new jobs have a default. Never infer a missing contract on resume."""
     require(record is None or isinstance(record, dict), "invalid job record")
     if record is None:
-        address = requested if requested is not None else job.ESCROW_V3_Q2
+        address = requested if requested is not None else ESCROW
     else:
         address = record.get("escrow")
         require(address and record.get("chain_id", CHAIN) == CHAIN, "missing escrow or wrong chain")

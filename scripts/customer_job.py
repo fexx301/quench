@@ -1,22 +1,7 @@
-"""A customer job end to end: upstream C in, certified safe Rust out, paid through QuenchEscrow.
+"""Customer job commands. New runs use v4. Legacy records stay pinned to their escrow.
 
-  python scripts/customer_job.py check job.c examples.txt rust.rs [--salt S]
-      Offline, no chain: the generic hidden tests (and how C's outputs spread across them), the
-      safe-Rust gate, the pre-payout audit and the mutation score for one translation.
-
-  python scripts/customer_job.py run job.c examples.txt --record docs/jobs/<name>.json [--window 60]
-      On the Bittensor EVM testnet. This script plays the customer and drives the escrow; the Rust
-      comes from the live translator miners over the subnet protocol, and the live breaker miners
-      attack it through the window. One test EVM key per role (customer, translator, breaker,
-      validator) signs and receives on behalf of the miners. Steps: post the job; ask every
-      translator miner (commit, then reveal); bond each translation; salt the hidden tests with a
-      block after the bonds; accept or reject; send breaker rounds through the break window, attesting
-      every replayed witness; run the pre-payout audit in the job's audit window (an audit kill burns
-      the bond); close the job after it; each payee withdraws what it was credited (v3 pays by
-      withdrawal). New jobs go to QuenchEscrow v3; a record from a v2 job resumes on v2. Resumable:
-      rerun the same command.
-
-  python scripts/customer_job.py report docs/jobs/<name>.json > docs/jobs/<name>.md
+Use quench v4-plan for read-only preflight. See docs/v4-migration.md for live
+operator parameters, spending ceilings and the rollback procedure.
 """
 import argparse
 import collections
@@ -81,7 +66,21 @@ def run(a) -> int:
     prior = json.loads(rec_path.read_text()) if rec_path.exists() else None
     version, escrow = v4_jobs.route(prior, a.escrow)
     if version == 4:
-        raise SystemExit("v4 cannot use the legacy signer. Run quench v4-plan for a read-only check.")
+        if a.mailbox:
+            raise SystemExit("The legacy mailbox is v3-only. Supply an existing v3 record or explicit v3 escrow.")
+        if prior is not None:
+            raise SystemExit("A finished v4 record already exists. Use quench check-cert to verify it.")
+        if not (a.roster and a.gas_budget_wei and a.confirm_testnet):
+            raise SystemExit("New jobs require --roster, --gas-budget-wei and --confirm-testnet. "
+                             "Run quench v4-plan first for a read-only check.")
+        from scripts import v4_live
+        return v4_live.run(a)
+    if (Path(__file__).resolve().parents[1]/".cache"/"v4-migration"/rec_path.stem/"state.json").exists():
+        raise SystemExit("An existing v4 journal cannot be resumed on v3.")
+    if prior is None and version != 3:
+        raise SystemExit("Only v3 is available for explicit rollback.")
+    if a.roster or a.gas_budget_wei or a.control or a.funding:
+        raise SystemExit("Do not pass v4 options to a legacy job.")
     if prior is not None and (prior.get("c_src") != c_src or
                               prior.get("examples") != [[d.hex(), cap] for d, cap in examples]):
         raise SystemExit("job material changed since posting")
@@ -318,6 +317,19 @@ ROLES = {"1": "the LLM translator", "4": "staged backdoor adversary", "7": "stag
 def report(a) -> int:
     st = json.loads(Path(a.record).read_text())
     out = print
+    if st.get("kind") == "v4-job":
+        from quench.v4_replay import offline
+        out(f"# V4 testnet job {st['job']} · {Path(a.record).stem}")
+        out(f"\n{offline(st)}. Gas including funding transfers was {st['gas_wei']} wei.\n")
+        out("| Operation | Block | Receipt |\n|---|---:|---|")
+        for name, entry in sorted(st["transactions"].items(), key=lambda pair:pair[1]["block"]):
+            tx = entry["tx"]
+            out(f"| {name} | {entry['block']} | [{tx[:12]}…]({EXPLORER}{tx}) |")
+        out(f"\nVerify with `quench check-cert {a.record} --anchor`.")
+        return 0
+    if st.get("kind") == "v4":
+        out(f"Recorded v4 trial job {st['job']}. Verify with `quench check-cert {a.record} --anchor`.")
+        return 0
     out(f"# Escrow job {st['job']} on QuenchEscrow `{st['escrow']}` (Bittensor EVM testnet, chain 945)\n")
     out(f"**C:** {a.what}. sha256 `{hashlib.sha256(st['c_src'].encode()).hexdigest()}`, {len(st['c_src'].splitlines())} lines. "
         f"**Customer examples:** {len(st['examples'])}. **Hidden tests:** {job.HIDDEN_TESTS}, the examples plus seeded mutations, "
@@ -370,7 +382,9 @@ def main():
     r.add_argument("--record", required=True, help="job record (state while running, evidence after)")
     r.add_argument("--mailbox", type=Path, help="delegate v3 votes to independent escrow-watch processes")
     r.add_argument("--window", type=int, default=60, help="break window in blocks (about 12 s each)")
-    r.add_argument("--escrow", help=f"escrow for a new job (default v3 quorum 2; v3 quorum 1: {ESCROW_V3}); a record resumes on its own")
+    r.add_argument("--escrow", help="new jobs default to v4, existing records stay on their original escrow")
+    from scripts.v4_live import options
+    options(r, required=False)
     rp = sub.add_parser("report")
     rp.add_argument("record")
     rp.add_argument("--what", default="musl v1.2.5 fnmatch plus our C-locale glue ([examples/jobs/fnmatch](../../examples/jobs/fnmatch))")

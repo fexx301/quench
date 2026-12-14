@@ -33,7 +33,7 @@ results on defined C behaviour can disqualify a translation. Survival cannot pro
 |---|---|---|
 | What runs | One of 23 rotating task families | Supplied C, a byte-buffer harness and examples |
 | Tests | 120 family-specific cases seeded after commits | 400 cases including supplied examples and seeded mutations |
-| Break window | 20 counted rounds per validator, about five hours when every canary is found | The latest five jobs used 60 **blocks** per accepted bond plus 20 audit blocks. The number of breaker passes varies. |
+| Break window | 20 counted rounds per validator, about five hours when every canary is found | The two migration trials used 24 or 30 break blocks and 30 audit blocks. The number of breaker passes varies. |
 | Evidence | Hash-linked records. Validator A anchors every sixth round, about every 90 minutes. | Bond hashes and decisions on the EVM, recorded counterexamples, settlement and withdrawals |
 | Try it | `python -m quench replay` fetches and rejudges a public round without a wallet | `python -m quench check-cert docs/jobs/ns_parse.json --anchor` replays the evidence and reads the escrow and receipts |
 
@@ -79,9 +79,8 @@ The next ones (`inet_aton.c`, `inet_ntop.c`, `ether.c`, `strverscmp.c`) are name
 
 ## How it makes money
 
-Nine test jobs have settled across [four escrow deployments](escrow-deployments.md).
-Eight involved live miners. The latest trial used Redis CRC16 and paid the
-breaker for checking a translation that survived. One operator controlled both
+Eleven test jobs have settled across [four escrow deployments](escrow-deployments.md).
+Ten involved live miners. The [last two trials](jobs/v4-migration.md) paid two breakers each for checking a translation that survived. One operator controlled both
 validator accounts and the participating miners.
 
 - Translators bond their submissions. A confirmed mismatch pays the bond to the breaker.
@@ -148,7 +147,7 @@ Target dates are plans; the status column is what exists today.
 | Stage | Target | What ships | Status |
 |---|---|---|---|
 | 1. Testnet | done | Live subnet with staged adversaries, certificates, anchored round log, escrow, seed commitments | live on NetUID 692 since Dec 8, 2026, on a hosted server since Dec 13 |
-| 2. Pre-mainnet hardening | Dec 2026 | OS sandbox around the compiler on a Linux host, a public dashboard, an escrow quorum of 2 or more validators, more upstream C | sandbox and public dashboard live since Dec 13; five quorum-2 jobs settled with two validators under one owner. Eight upstream targets have run. Done when an outside validator re-judges the round log and agrees |
+| 2. Pre-mainnet hardening | Dec 2026 | OS sandbox around the compiler on a Linux host, a public dashboard, an escrow quorum of 2 or more validators, more upstream C | sandbox and public dashboard live since Dec 13; seven quorum-2 jobs settled with two validators under one owner. Eight upstream targets have run. Done when an outside validator re-judges the round log and agrees |
 | 3. Mainnet registration | Q1 2027 | Register the subnet (current mainnet registration cost: **192.40 τ**, dynamic — exact `192.399998289 τ`, queried via `btcli subnets create-cost --network finney` on Dec 13, 2026 at 13:44 UTC / 14:44 WAT; funded by an incubation program or validator/launch partner, not self-funded). Emissions run the rotating task families so translators and breakers compete from day one | done when outside breakers find canaries every round |
 | 4. First paid jobs | Q2 2027 | Open-source parser certificates published. Escrow on EVM mainnet. Design-partner pilots with teams migrating decoders | done when a first customer fee closes on chain with a buyback |
 | 5. Scale | H2 2027 | Function extraction from multi-file C, libc shims, longer windows sold as higher-assurance tiers | a multi-file library certified function by function, plus a breaker share of fees ([ECONOMICS.md](ECONOMICS.md#when-fees-can-replace-emissions)) |

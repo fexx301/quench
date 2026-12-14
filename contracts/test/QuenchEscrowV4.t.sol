@@ -273,4 +273,20 @@ contract QuenchEscrowV4Test is Test {
         vote(address(102), root);
         assertEq(e.coverageRoot(id), bytes32(0));
     }
+
+    function test_missingDisclosureExpiresAndReturnsBothAmounts() public {
+        vm.prank(customer);
+        uint256 job = e.postJobWithAudit{value:1 ether}(root, 10, 5, 6);
+        commit(address(31), job);
+        vm.roll(block.number + 6 + e.DISCLOSURE());
+        vm.expectRevert(QuenchEscrow.InvalidParams.selector);
+        vm.prank(address(101));
+        e.acceptModule(job, 0, root);
+        vm.expectRevert(QuenchEscrow.WindowOpen.selector);
+        e.close(job);
+        vm.roll(block.number + e.REVIEW());
+        e.close(job);
+        assertEq(e.claimable(address(31)), 1 ether);
+        assertEq(e.claimable(customer), 1 ether);
+    }
 }

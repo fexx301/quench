@@ -111,7 +111,7 @@ is seeded from the round's hidden salt, so it can't be rehearsed exactly; the sy
 
 Emission rounds settle in score units. Escrow jobs settle in TAO through `QuenchEscrow` on the
 Bittensor EVM: the translator posts a bond, a kill inside the window pays the killer that bond, and
-survivors recover their bonds and share the fee after staking. The general customer driver defaults to [v3 with quorum 2](escrow-deployments.md) at `0x3bFfFeC4Ed50104E5c32dD737220fa3CBAf018Bd`.
+survivors recover their bonds and share the fee after staking. The customer driver defaults to [v4 with quorum 2](escrow-deployments.md) at `0x6b053b56c96517d084aD501354D75C7b25d5Ce01`. V4 reserves 20% for coverage or a customer refund.
 The break window is measured in blocks from each acceptance. It is followed by an audit window in which
 validators run the same pre-payout audit as emission rounds and attest an audit kill (`auditKill`)
 without racing breakers. An audit kill burns the bond, so it pays nobody: neither a breaker nor the
@@ -127,7 +127,7 @@ supplied examples. The `ns_parse` survivor faced 21 breaker passes, although the
 22 passes overall because the first broke an earlier bond. A block deadline does not
 guarantee a particular number of passes.
 
-For new v3 test runs, [independent validation](independent-validation.md) can replace
+For explicit v3 test runs, [independent validation](independent-validation.md) can replace
 the single voting driver. A local integration test checks two processes on a private EVM.
 The [v4 trial contract](fee-market.md) runs alongside v3 and adds a separate vote for canary-based payments.
 Neither change rewrites historical testnet results.

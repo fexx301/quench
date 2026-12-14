@@ -77,7 +77,7 @@ quench verify rounds-rehearsal --rejudge 1 --anchors 0
 Check the round for responses, counted windows and replayable results. A missing
 canary pauses window progress. Keep the next round's secret private. Coordinate
 weight submissions and anchoring separately. For escrow voting follow the
-[independent operator guide](independent-validation.md). That driver targets v3.
+[independent operator guide](independent-validation.md). The mailbox targets v3. See the [v4 customer guide](v4-migration.md) for the default path.
 
 ## Evidence for an external trial
 
@@ -87,6 +87,6 @@ before the job. Agree on job and spending limits. Have the independent operator
 recompute the result from their own copy and retain their vote receipts. Publish the
 complete certificate, including unsuccessful outcomes, with the code revision.
 A third party can run `quench check-cert FILE --anchor` with Foundry and RPC access
-for a supported v3 job. Distinct UIDs alone cannot demonstrate independent ownership.
+for a supported v3 or v4 job. Distinct UIDs alone cannot demonstrate independent ownership.
 
 For a public-source rehearsal, use the [Redis CRC16 job](../examples/jobs/redis_crc16/README.md).

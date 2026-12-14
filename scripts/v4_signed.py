@@ -33,13 +33,17 @@ def _worker(conn, url, folder):
         with keyfile.open("xb") as f:
             keyfile.chmod(0o600)
             f.write(bytes(account.key))
+    serve_ballots(conn, rpc, account, folder, LOCAL_CHAIN)
+
+
+def serve_ballots(conn, rpc, account, folder, chain_id):
     conn.send(account.address)
     config = conn.recv()
     if config is None:
         return
     reviewer = votes.Reviewer(rpc, **config)
     plan = reviewer.p
-    require(plan["chain_id"] == LOCAL_CHAIN and account.address in reviewer.roles["validator"].values(),
+    require(plan["chain_id"] == chain_id and account.address in reviewer.roles["validator"].values(),
             "wrong signer configuration")
     ledger = folder/"history.json"
     if ledger.exists():
@@ -65,7 +69,7 @@ def _worker(conn, url, folder):
                 price = int(rpc("eth_gasPrice", []), 16)
                 require(gas <= plan["max_gas_per_tx"] and price <= plan["max_gas_price_wei"], "gas cap exceeded")
                 nonce = int(rpc("eth_getTransactionCount", [account.address,"pending"]), 16)
-                sig = account.sign_transaction(dict(tx, nonce=nonce, chainId=LOCAL_CHAIN, gas=gas, gasPrice=price))
+                sig = account.sign_transaction(dict(tx, nonce=nonce, chainId=chain_id, gas=gas, gasPrice=price))
                 signed[slot] = dict(data=payload, gas=gas, price=price, tx="0x"+bytes(sig.hash).hex(),
                                     raw="0x"+bytes(sig.raw_transaction).hex())
             observer.atomic(ledger, history)
@@ -184,15 +188,18 @@ def example_breaker(_, request):
 
 
 def rehearse(rpc, folder, source, examples, candidates, breakers, control=None, *,
-             before_review=None, before_coverage=None):
+             before_review=None, before_coverage=None, on_settlement=None):
     with ExitStack() as stack:
         chain = SeparateChain(rpc, stack)
         p, subs = prepare(chain, source, examples, candidates, breakers)
         caller = Keypair.create_from_uri("//Local" + secrets.token_hex(16))
         hk = caller.ss58_address
+        p["control_sha256"] = votes.sha(control) if control else None
         flow = SignedFlow(p, folder/"signed.json", chain, source, examples, None)
         flow.post()
         s = flow.state
+        s.update(attempts=[], funding={}, caller_uid=201, caller=hk, c_src=source, examples=examples, control=control,
+                 hotkeys={str(uid):key.ss58_address for uid,key in chain.miners.items()})
         task = votes.task_id(p, s["job"])
         runtime = keccak(hexstr=rpc("eth_getCode", [chain.escrow,"latest"])).hex()
         for signer in chain.signers.values():
@@ -230,7 +237,8 @@ def rehearse(rpc, folder, source, examples, candidates, breakers, control=None, 
                 transcript = {}
                 protocol.call(url, "/break", req, caller, key, transcript=transcript)
                 hits = votes.check_response(transcript, hk, key, task, source, flow.examples, rust, control, block)
-                evidence = dict(uid=uid, block=n, transcript=transcript)
+                evidence = dict(uid=uid, block=n, transcript=transcript, returned=n, block_hash=block)
+                s["attempts"].append(evidence)
                 if "paid" in hits:
                     s["responses"][f"kill-{t['idx']}"] = [evidence]
                     flow.journal.save()
@@ -250,6 +258,11 @@ def rehearse(rpc, folder, source, examples, candidates, breakers, control=None, 
                 break
         flow.close()
         payouts = flow.withdraw()
+        if on_settlement:
+            receipts = {e["tx"]:chain.receipt(e["tx"]) for e in s["transactions"].values()}
+            from quench.v4_replay import fee
+            on_settlement(dict({k:v for k,v in s.items() if k!="nonces"}, receipts=receipts,
+                               gas_wei=sum(map(fee,receipts.values())),kind="v4-job"))
         return dict(local_only=True, ownership="one local operator", job=s["job"], decisions=s["decisions"],
                     signed_translations=len(s["proofs"]), coverage_payees=s.get("payees", []),
                     signer_processes=[signer.proc.pid for signer in chain.signers.values()],

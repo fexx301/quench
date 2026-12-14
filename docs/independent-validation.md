@@ -1,7 +1,6 @@
 # Run an independent escrow validator
 
-After the [quick start](../README.md#quick-start), inspect the last 16 jobs on the public
-quorum-2 v3 contract. This mode uses read-only JSON-RPC and needs no wallet.
+After the [quick start](../README.md#quick-start), inspect up to 16 jobs per public quorum-2 contract (v4 and v3). This mode uses read-only JSON-RPC and needs no wallet.
 
 ```sh
 python -m quench escrow-watch --once
@@ -62,7 +61,7 @@ python -m quench escrow-watch --job "$JOB_ID" --material examples/jobs/redis_crc
    a wallet or store a key in the mailbox. A read-only observer needs no key.
 4. The job driver runs separately with the customer, translator and breaker test EVM
    roles only. It still uses the existing permitted subnet hotkey to contact miners.
-   Add `--mailbox "$MAILBOX"` to the usual `scripts/customer_job.py run` command.
+   For legacy jobs add `--escrow 0x3bFfFeC4Ed50104E5c32dD737220fa3CBAf018Bd --mailbox "$MAILBOX"` to the usual `scripts/customer_job.py run` command.
    Without that flag, the driver retains its earlier scripted voting mode. Sharing the
    directory requires a trusted filesystem or external file synchronization. Exchange
    only the public `.request` and `.vote` files, with atomic writes and access controls.
@@ -86,6 +85,6 @@ python -m quench escrow-watch --job "$JOB_ID" --material examples/jobs/redis_crc
   transaction status and on-chain vote before recovery. The local journal is separate
   from the mailbox. A timeout never falls back to the driver's keys.
 
-The four historical quorum-2 jobs used the owner's two validator keys and the original
+The four historical v3 quorum-2 jobs used the owner's two validator keys and the original
 scripted path. The new path has not been used to spend testnet funds. No signing worker
 is enabled by default.

@@ -206,7 +206,10 @@ def cmd_certify(a) -> int:
 def cmd_check_cert(a) -> int:
     from . import anchor, cert, job
     c = json.loads(Path(a.cert).read_text())
-    if c.get("kind") == "v4":
+    if c.get("kind") == "v4-job":
+        from . import v4_replay
+        results = v4_replay.check(c, a.anchor)
+    elif c.get("kind") == "v4":
         from . import v4_cert
         results = v4_cert.check(c, a.anchor)
     elif c.get("kind") == "job":  # a customer job record: --anchor reads the escrow contract instead
@@ -253,7 +256,8 @@ def main():
     review.add_argument("--audit", type=int, default=20)
     review.add_argument("--control", type=Path, help="locally approved coverage control")
     review.add_argument("--block", type=int, help="historical review height (defaults to current testnet state)")
-    w = sp.add_parser("escrow-watch", help="monitor v3 testnet or independently validate a mailbox")
+    w = sp.add_parser("escrow-watch", help="monitor v4/v3 testnet or validate a legacy mailbox")
+    w.add_argument("--version", choices=("3","4","all"), default="all")
     w.add_argument("--once", action="store_true")
     w.add_argument("--job", type=int)
     w.add_argument("--material", type=Path, help="operator-approved job.c and examples.txt directory")

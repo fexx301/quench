@@ -2,8 +2,8 @@
 
 | Version | Address | Source | Used by |
 |---|---|---|---|
-| v4, quorum 2 (trial) | [`0x6b053b56c96517d084aD501354D75C7b25d5Ce01`](https://evm-testscan.dev.opentensor.ai/address/0x6b053b56c96517d084aD501354D75C7b25d5Ce01) | `contracts/src/QuenchEscrowV4.sol` | [Redis CRC16 coverage trial](fee-market.md) |
-| v3, quorum 2 (default) | [`0x3bFfFeC4Ed50104E5c32dD737220fa3CBAf018Bd`](https://evm-testscan.dev.opentensor.ai/address/0x3bFfFeC4Ed50104E5c32dD737220fa3CBAf018Bd) | `contracts/src/QuenchEscrow.sol` | job 0: [`jobs/dn_comp-q2.md`](jobs/dn_comp-q2.md), job 1: [`jobs/dns_parse.md`](jobs/dns_parse.md), job 2: [`jobs/ns_parse.md`](jobs/ns_parse.md), job 3: [Redis CRC16](jobs/redis_crc16.md) |
+| v4, quorum 2 (default) | [`0x6b053b56c96517d084aD501354D75C7b25d5Ce01`](https://evm-testscan.dev.opentensor.ai/address/0x6b053b56c96517d084aD501354D75C7b25d5Ce01) | `contracts/src/QuenchEscrowV4.sol` | [job 0](fee-market.md), [jobs 1 and 2](jobs/v4-migration.md) |
+| v3, quorum 2 (legacy) | [`0x3bFfFeC4Ed50104E5c32dD737220fa3CBAf018Bd`](https://evm-testscan.dev.opentensor.ai/address/0x3bFfFeC4Ed50104E5c32dD737220fa3CBAf018Bd) | `contracts/src/QuenchEscrow.sol` | job 0: [`jobs/dn_comp-q2.md`](jobs/dn_comp-q2.md), job 1: [`jobs/dns_parse.md`](jobs/dns_parse.md), job 2: [`jobs/ns_parse.md`](jobs/ns_parse.md), job 3: [Redis CRC16](jobs/redis_crc16.md) |
 | v3, quorum 1 | [`0x62501B4843fA9Add2D9a3D96182CD10304B86522`](https://evm-testscan.dev.opentensor.ai/address/0x62501B4843fA9Add2D9a3D96182CD10304B86522) | `contracts/src/QuenchEscrow.sol` | job 3 on: [`jobs/fnmatch-v3.md`](jobs/fnmatch-v3.md) (v3's job 0) |
 | v2 | [`0x1Fde4C1FD9Aa3b909be00620883280CeCd9277DA`](https://evm-testscan.dev.opentensor.ai/address/0x1Fde4C1FD9Aa3b909be00620883280CeCd9277DA) | `contracts/src/QuenchEscrowV2.sol` | jobs 0–2: [`escrow-run.md`](escrow-run.md), [`jobs/fnmatch.md`](jobs/fnmatch.md), [`jobs/dn_comp.md`](jobs/dn_comp.md) |
 

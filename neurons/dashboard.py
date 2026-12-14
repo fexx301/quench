@@ -119,6 +119,21 @@ def _load_customer_jobs(jobs_dir: Path) -> list[dict]:
     for f in sorted(jobs_dir.glob("*.json")):
         try:
             rec = json.loads(f.read_text())
+            if rec.get("kind") in {"v4","v4-job"}:
+                if rec["kind"] == "v4":
+                    steps = [(name, rec["txs"][name]) for name in (
+                        "post","bond","disclose","accept-validator","accept-validator_b",
+                        "coverage-validator","coverage-validator_b","close","withdraw-translator","withdraw-breaker")]
+                    posted = rec["salt"]["block"]
+                else:
+                    steps = [(key, val["tx"]) for key,val in sorted(rec["transactions"].items(),
+                             key=lambda entry:entry[1]["block"])]
+                    posted = rec["transactions"]["post"]["block"]
+                out.append(dict(job=rec["job"], posted=posted, name=f.stem, escrow=rec["escrow"],
+                                title=f"Escrow v4 job {rec['job']} · {f.stem} · {len(rec['attempts'])} breaker responses",
+                                steps=[[name.split("-")[0].capitalize(),name,tx] for name,tx in steps],
+                                break_rounds=len(rec["attempts"])))
+                continue
             if rec.get("kind") != "job":
                 continue
             steps = [[_job_step(label), label, tx] for label, tx in rec.get("txs", [])]

@@ -49,3 +49,13 @@ jobs:
         with:
           certificate: docs/jobs/redis_crc16_v4.json
           anchor: ${{ inputs.anchor == true }}
+      - name: Verify multi-breaker Redis settlement
+        uses: ./
+        with:
+          certificate: docs/jobs/redis_multi_v4.json
+          anchor: ${{ inputs.anchor == true }}
+      - name: Verify default-routed DNS settlement
+        uses: ./
+        with:
+          certificate: docs/jobs/dns_multi_v4.json
+          anchor: ${{ inputs.anchor == true }}

@@ -1,26 +1,69 @@
 # Make v4 the default for new customer jobs
 
-**December 14, 2026 — implementation in progress.** Target December
-16–17 for the switch on Bittensor testnet 692 (EVM chain 945). The dates
-are estimates. Keep v3 as the default until the checks below pass.
+**Default switched on Bittensor testnet 692, December 14, 2026.**
+The [live coordinator](../scripts/v4_live.py) settled [Redis job 1 and
+DNS job 2](jobs/v4-migration.md). The second run used the default route.
+Both used the same operator, separate validator processes, one translator
+and two breakers. No external operator or paying customer participated.
 
-## Starting point
+## Running the default customer path
 
-- [V4 is deployed](escrow-deployments.md). [Redis job 0](jobs/redis_crc16_v4.md)
-  paid a 20% coverage fee to one breaker. Quench operated both validators.
-- The [trial driver](../scripts/v4_testnet.py) is specific to that job.
-  The general [customer driver](../scripts/customer_job.py) and
-  [independent voting workflow](independent-validation.md) still use v3.
-- [Eligibility](fee-market.md#testnet-eligibility) was verified for translator
-  UID 1, breaker UID 2 and validators 0 and 3. Additional participating miners
-  need their own eligible payout addresses.
-- The first job used 0.01480808 test TAO in gas, 49.36% of its fee.
-  Budget deployment, funding transfers, fees, bonds and transaction gas separately.
+`python scripts/customer_job.py run C EXAMPLES --record PATH.json` now selects
+[QuenchEscrow v4](escrow-deployments.md). It refuses to post without a public
+`--roster`, explicit `--gas-budget-wei` and `--confirm-testnet`. Start with
+the read-only planner below. The live Quench profile supports one translator,
+one or two breakers, validators 0 and 3, and the testnet-only role wallets.
+The general local rehearsal can handle more translators. Additional operator
+profiles and an external v4 mailbox remain future work.
+
+Use the [public roster](../examples/jobs/v4-roster.json) for reference. Each
+operator needs matching local signing accounts. The Quench profile reads its
+test-only EVM wallet store and the separate breaker2-testnet file for UID 5.
+Validator workers sign in separate processes on one host with shared filesystem
+access. Process separation does not establish independent custody or ownership.
+The registered validator hotkey authenticates miner requests. Do not commit
+wallets, raw transactions, approval files or the private journal.
+
+The following command shape documents the first default-routed job. Substitute
+a fresh private record name only for a separately authorized run. It spends
+test TAO and sends the C to live miners. There is no automatic wallet funding.
+
+```sh
+d=examples/jobs/dns_parse
+python scripts/customer_job.py run "$d/job.c" "$d/examples.txt" \
+  --roster examples/jobs/v4-roster.json --control "$d/length_control.rs" \
+  --record "$RECORD" --ttl 32 --window 30 --audit 30 \
+  --gas-budget-wei 25000000000000000 --confirm-testnet
+```
+
+The live profile uses a 0.03 test TAO fee, 0.01 bond, 10 gwei price ceiling
+and a 0.025 maximum aggregate gas budget. Before each broadcast the coordinator
+checks confirmed gas plus the new transaction's gas limit. To include earlier
+funding gas supply `--funding FILE` containing a JSON object of public transfer
+labels to hashes. The two live runs included funding gas. The read-only
+planner's conservative per-call budget differs from these live role reserves.
+
+Reuse exactly the same arguments and record basename after interruption.
+The journal lives under `.cache/v4-migration/<record stem>/`. The coordinator
+checks previously recorded transaction hashes before issuing subsequent
+actions. An unresolved receipt or changed material stops the run. Reconcile
+the original on-chain job before doing anything else. The CLI publishes the
+certificate to the selected path only after withdrawal and local verification.
+Do not clear the cache during a job. The two approved trials have concluded.
+
+```sh
+quench escrow-watch --once
+quench check-cert docs/jobs/redis_multi_v4.json --anchor
+quench check-cert docs/jobs/dns_multi_v4.json --anchor
+```
+
+The old testnet trial `scripts/v4_testnet.py` covers only Redis job 0. The
+v3 mailbox remains available with explicit v3 selection. Existing jobs always
+use their recorded address, including when a different version becomes default.
 
 ## Try the first phase
 
-The planner, signed local rehearsal and read-only proposal reviewer are available.
-Live v4 signing by external operators and the general certificate format are pending.
+The planner, signed local rehearsal, read-only reviewer and general certificate replay are available.
 The existing Redis v4 certificate and all v2/v3 records keep their original paths.
 
 ### Wallet-free planning
@@ -132,8 +175,7 @@ that the coordinator included every response.
   disclosure, review, break and audit boundaries. Assign one target per
   accepted WASM digest and account for duplicate refunds.
 
-- [ ] Connect the general flow to signed miner responses and isolated testnet
-  signers. Keep general live posting disabled until the remaining checks pass.
+- [x] Connect signed miners to two Quench-operated signer processes and check both funded jobs.
 
 ### December 15–16 · Voting, recovery and verification
 
@@ -145,32 +187,31 @@ that the coordinator included every response.
 - [x] Reproduce the four Redis testnet votes at their historical blocks using
   the new reviewer, and test restart of a local signing process.
 - [ ] Verify recovery with separately operated signers and pending testnet receipts.
-- [ ] Generalize certificate replay beyond Redis job 0. Check the exact contract,
+- [x] Generalize certificate replay beyond Redis job 0. Check the exact contract,
   participants, event order, fee split, refunds and withdrawals. Keep historical
   v2 and v3 certificates in CI.
 
 ### December 16–17 · Validation and switch
 
-- [ ] Pass Python, Foundry, local Anvil and cross-platform determinism checks.
+- [x] Pass Python, Foundry, local Anvil and cross-platform determinism checks.
   Include missing disclosure, duplicate submissions, split votes, a failed
   coverage quorum, a broken translation and no survivors.
-- [ ] Within approved testnet spending limits, run additional jobs through the
+- [x] Within approved testnet spending limits, run additional jobs through the
   general driver, including a multi-miner job and a surviving translation with
   a coverage payment. Publish successes and failures, receipts, gas and replay
   commands. Verify completed certificates offline and against testnet.
-- [ ] Switch only new jobs to the [verified v4 address](v4-testnet.json).
+- [x] Switch only new jobs to the [verified v4 address](v4-testnet.json).
   Update the CLI, observer, dashboard and operator documentation together.
   Verify the first default-routed job from posting through withdrawal.
 
 ## Hold and rollback
 
-If any required check fails, keep new jobs on v3 and record the failure.
+For a deliberate rollback, explicitly select the quorum-2 v3 address with `--escrow 0x3bFfFeC4Ed50104E5c32dD737220fa3CBAf018Bd` for new jobs only. Never silently fall back.
 After the switch, pause new submissions if routing, quorum, accounting or
 certificate checks fail. Reconcile pending transactions before restoring v3
 for new jobs. Never repost an existing job automatically. Resume every open
 job against its original contract and keep both versions observable until
 all funds are accounted for.
 
-Record the release commit, job IDs, certificate links, operator ownership and
-any rollback here when the switch happens. Independent ownership remains a
+The change follows local checkpoints `8060e0b` and `84f6f06`. No escrow rollback occurred during either funded run. Independent ownership remains a
 separate milestone until an outside operator participates.

@@ -14,7 +14,7 @@ MATERIAL = ROOT/"examples/jobs/redis_crc16"
 
 
 @pytest.mark.skipif(not shutil.which("anvil") or not shutil.which("forge"), reason="requires Foundry")
-def test_signed_multiminer_restart_and_refusals(tmp_path):
+def test_signed_multiminer_restart_and_refusals(tmp_path, monkeypatch):
     source = (MATERIAL/"live.c").read_text()
     examples = (MATERIAL/"examples.txt").read_text()
     rust = (MATERIAL/"reference.rs").read_text()
@@ -57,9 +57,21 @@ def test_signed_multiminer_restart_and_refusals(tmp_path):
                 assert "error" in signer.send(item)
         observed.append("coverage")
 
+    def on_settlement(record):
+        from quench import v4_replay, v4_jobs
+        with monkeypatch.context() as patch:
+            patch.setattr(v4_jobs, "CHAIN", v4_rehearse.LOCAL_CHAIN)
+            patch.setattr(v4_jobs, "ESCROW", record["escrow"])
+            assert "2 coverage recipients" in v4_replay.offline(record)
+            for change in ({"survivors":3},{"withdrawals":{}},{"gas_wei":0},{"coverage":"00"*32}):
+                assert not v4_replay.check(record | change)[0][1]
+            bad = copy.deepcopy(record)
+            bad["transactions"]["bond-1"]["intent"]["value"] = 0
+            assert not v4_replay.check(bad)[0][1]
+
     with v4_rehearse.anvil() as rpc:
         result = v4_signed.rehearse(rpc, tmp_path, source, examples, [rust,rust,other,control], 2, control,
-                                    before_review=before_review, before_coverage=before_coverage)
+                                    before_review=before_review, before_coverage=before_coverage, on_settlement=on_settlement)
     assert observed == ["restart","coverage"]
     assert result["local_only"] and result["signed_translations"] == 4
     assert len(set(result["signer_processes"])) == 2
