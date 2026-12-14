@@ -121,8 +121,8 @@ break window and sent the bond to a burn address. `check6_withholding.py` (in th
 models this as design C. With bond b = 1 and a 20-round window, hiding a counterexample against your
 own translator loses for any outside discovery rate q ≥ 0.05.
 
-The six archived live-miner jobs used the block containing the final bond as the recorded
-salt height. The driver now waits for a strictly later block. The 400 cases include the
+The first six live-miner jobs used the block containing the final bond as the recorded
+salt height. The [Redis CRC16 trial](jobs/redis_crc16.md) used a strictly later block. The 400 cases include the
 supplied examples. The `ns_parse` survivor faced 21 breaker passes, although the job ran
 22 passes overall because the first broke an earlier bond. A block deadline does not
 guarantee a particular number of passes.
@@ -170,7 +170,7 @@ Neither change rewrites historical testnet results.
   mutants, and the fuzzer 89/89 mutants but 119/152 backdoors (`docs/breaker-split.md`).
 * **Escrow trust.** A kill, accept or reject executes once `quorum` distinct permitted validators attest
   to the same action. The current testnet deployment uses quorum 2: both of NetUID 692's validators
-  (uid 0 and uid 3) have linked EVM keys, and its three test jobs took two votes for each accept and kill
+  (uid 0 and uid 3) have linked EVM keys, and its four test jobs took two votes for each accept and kill
   (`docs/escrow-deployments.md`). Both validators have one owner here, so on testnet this shows the
   mechanism, not independence. With
   quorum 1, a validator colluding with a breaker could take an honest bond, but the witness bytes are on

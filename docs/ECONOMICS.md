@@ -92,16 +92,16 @@ Tied to the fees-vs-emissions table above ($5 / $20 / $50) and the variable cost
   escrow on their behalf (**planned, not built**).
 
 These tiers describe proposed breaker search budgets. The deployed contract uses
-block deadlines. The three quorum-2 test jobs used 60 break blocks and 20 audit blocks,
+block deadlines. The four quorum-2 test jobs used 60 break blocks and 20 audit blocks,
 with a 0.01 τ bond and 0.03 τ test fee. The proposed bond ratios and round counts have
 yet to be tested with buyers.
 
 ## Go-to-market
 
 1. **Open-source parsers first.** Run Quench over well-known C decoders and publish the certificates
-   and any kills. Already run on the live subnet, all from musl v1.2.5 (pinned at commit `0784374d`):
+   and any kills. The live subnet has covered six targets from musl v1.2.5 (commit `0784374d`),
    `fnmatch`, `dn_comp`, `dns_parse` and `ns_parse` (with `dn_skipname`) as escrow jobs, `dn_expand`
-   and `inet_pton` as task families, plus the SipHash reference (seven upstream pieces in all). Next,
+   and `inet_pton` as task families. The SipHash reference and [Redis CRC16](jobs/redis_crc16.md) bring the total to eight. Next,
    from the same pinned musl: `inet_aton.c`, `inet_ntop.c`, `ether.c`, `strverscmp.c`. Each fits the
    `bytes in → bytes out` entry point with a short wrapper.
 2. **A CLI and CI step for teams already migrating.** `python -m quench translate file.c` gives a local
@@ -116,7 +116,12 @@ yet to be tested with buyers.
 ## What is not proven yet
 
 * No buyer has paid. Pricing is a proposal.
-* Seven escrow jobs have run on testnet (all test jobs, no paying buyer). Job 0 (`docs/escrow-run.md`) used a scripted driver; Jobs 1 (`fnmatch`) and 2 (`dn_comp`) ran live translator and breaker miners end to end through `QuenchEscrow` via `scripts/customer_job.py`, on escrow v2. Job 3 (`fnmatch` again, [`jobs/fnmatch-v3.md`](jobs/fnmatch-v3.md)) ran the same way on v3 ([`escrow-deployments.md`](escrow-deployments.md)), with its audit window and withdrawals. The fifth, sixth and seventh escrow jobs (`dn_comp`, [`jobs/dn_comp-q2.md`](jobs/dn_comp-q2.md); `dns_parse`, [`jobs/dns_parse.md`](jobs/dns_parse.md); and `ns_parse`, [`jobs/ns_parse.md`](jobs/ns_parse.md)) ran on a v3 deployment with quorum 2, both validators voting on each accept and kill; both validators belong to the subnet owner. `neurons/validator.py --escrow <address>` can also list open escrow jobs each round; the deployed neurons don't enable it yet.
+* Eight test jobs settled across [three escrow deployments](escrow-deployments.md).
+  V2 ran the scripted example, fnmatch and dn_comp. Quorum-1 v3 ran fnmatch again.
+  Quorum-2 v3 settled [dn_comp](jobs/dn_comp-q2.md), [dns_parse](jobs/dns_parse.md),
+  [ns_parse](jobs/ns_parse.md) and [Redis CRC16](jobs/redis_crc16.md).
+  Both accounts that voted on each admission and kill belong to the subnet owner.
+  The deployed validators do not poll escrow jobs automatically.
 * Real C codebases call libc and share state across files; Quench's entry point currently takes one
   self-contained `bytes → bytes` function. Twelve families are whole programs (interpreters, parsers,
   a DEFLATE decoder), and three are upstream code taken verbatim (musl's `dn_expand` and `inet_pton`,

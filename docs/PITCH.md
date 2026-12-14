@@ -33,7 +33,7 @@ results on defined C behaviour can disqualify a translation. Survival cannot pro
 |---|---|---|
 | What runs | One of 23 rotating task families | Supplied C, a byte-buffer harness and examples |
 | Tests | 120 family-specific cases seeded after commits | 400 cases including supplied examples and seeded mutations |
-| Break window | 20 counted rounds per validator, about five hours when every canary is found | The latest three jobs used 60 **blocks** per accepted bond plus 20 audit blocks. The number of breaker passes varies. |
+| Break window | 20 counted rounds per validator, about five hours when every canary is found | The latest four jobs used 60 **blocks** per accepted bond plus 20 audit blocks. The number of breaker passes varies. |
 | Evidence | Hash-linked records. Validator A anchors every sixth round, about every 90 minutes. | Bond hashes and decisions on the EVM, recorded counterexamples, settlement and withdrawals |
 | Try it | `python -m quench replay` fetches and rejudges a public round without a wallet | `python -m quench check-cert docs/jobs/ns_parse.json --anchor` replays the evidence and reads the escrow and receipts |
 
@@ -72,22 +72,22 @@ open-source maintainers under memory-safety pressure. These functions fit Quench
 JSON, UTF-8, DEFLATE, a tar lister and a Forth interpreter. Three families are upstream code taken verbatim: musl libc's DNS name decoder (`dn_expand`) and address parser (`inet_pton`), and the SipHash reference.
 
 **Wedge:** run Quench over well-known open-source C decoders and publish the certificates and the
-kills. Seven pieces of upstream code have already run on the live subnet (musl's `fnmatch`, `dn_comp`,
-`dns_parse`, `ns_parse` with `dn_skipname`, `dn_expand` and `inet_pton`, plus the SipHash reference);
-the next ones (`inet_aton.c`, `inet_ntop.c`, `ether.c`, `strverscmp.c`) are named in
+kills. Eight pieces of upstream code have already run on the live subnet (musl's `fnmatch`, `dn_comp`,
+`dns_parse`, `ns_parse` with `dn_skipname`, `dn_expand` and `inet_pton`, plus the SipHash reference and [Redis CRC16](jobs/redis_crc16.md)).
+The next ones (`inet_aton.c`, `inet_ntop.c`, `ether.c`, `strverscmp.c`) are named in
 [ECONOMICS.md](ECONOMICS.md#go-to-market). A public kill of plausible-looking translated code is the clearest demo. From there, a CLI (`python -m quench translate file.c`) and a GitHub Action ([`action.yml`](../action.yml), running in [`.github/workflows/verify-cert.yml`](../.github/workflows/verify-cert.yml)) so migrating teams can verify certificates as a CI step.
 
 ## How it makes money
 
-A customer posts the C and a fee to `QuenchEscrow` on the Bittensor EVM. Seven escrow jobs have run
-end to end on testnet, the last six with live miners. Job 3 ran on escrow v3 with an audit window
-([job 3](jobs/fnmatch-v3.md)), and the last three on a v3 deployment with quorum 2, where each accept
+A customer posts the C and a fee to `QuenchEscrow` on the Bittensor EVM. Eight escrow jobs have run
+end to end on testnet, seven with live miners. Job 3 ran on escrow v3 with an audit window
+([job 3](jobs/fnmatch-v3.md)), and the last four on a v3 deployment with quorum 2, where each accept
 and kill took votes from two validators run by the same owner ([dn_comp-q2](jobs/dn_comp-q2.md),
-[dns_parse](jobs/dns_parse.md), [ns_parse](jobs/ns_parse.md)). Each step below is a contract call:
+[dns_parse](jobs/dns_parse.md), [ns_parse](jobs/ns_parse.md) and [Redis CRC16](jobs/redis_crc16.md)).
 
 - Translators post a **bond** with their translation. A breaker's kill pays the bond to the breaker.
 - Translations that survive the window split the **fee**.
-- **The contract targets 10% of the fee for subnet staking** through precompile 0x805. In the latest three jobs it staked 0.003 τ per job. If staking fails, the full fee goes to survivors.
+- **The contract targets 10% of the fee for subnet staking** through precompile 0x805. In the latest four jobs it staked 0.003 τ per job. If staking fails, the full fee goes to survivors.
 
 Measured costs per translation: an LLM attempt costs about $0.0005, judging takes under 0.3 s, and
 escrow gas for a whole job is about 0.0005 τ ([ECONOMICS.md](ECONOMICS.md)). A verdict is two
@@ -147,7 +147,7 @@ Target dates are plans; the status column is what exists today.
 | Stage | Target | What ships | Status |
 |---|---|---|---|
 | 1. Testnet | done | Live subnet with staged adversaries, certificates, anchored round log, escrow, seed commitments | live on NetUID 692 since Dec 8, 2026, on a hosted server since Dec 13 |
-| 2. Pre-mainnet hardening | Dec 2026 | OS sandbox around the compiler on a Linux host, a public dashboard, an escrow quorum of 2 or more validators, more upstream C | sandbox and public dashboard live since Dec 13; escrow with quorum 2 ran three test jobs on Dec 13 (`dn_comp`, `dns_parse` and `ns_parse`, owner's two validators); seven upstream pieces run. Done when an outside validator re-judges the round log and agrees |
+| 2. Pre-mainnet hardening | Dec 2026 | OS sandbox around the compiler on a Linux host, a public dashboard, an escrow quorum of 2 or more validators, more upstream C | sandbox and public dashboard live since Dec 13; four quorum-2 jobs settled with two validators under one owner. Eight upstream targets have run. Done when an outside validator re-judges the round log and agrees |
 | 3. Mainnet registration | Q1 2027 | Register the subnet (current mainnet registration cost: **192.40 τ**, dynamic — exact `192.399998289 τ`, queried via `btcli subnets create-cost --network finney` on Dec 13, 2026 at 13:44 UTC / 14:44 WAT; funded by an incubation program or validator/launch partner, not self-funded). Emissions run the rotating task families so translators and breakers compete from day one | done when outside breakers find canaries every round |
 | 4. First paid jobs | Q2 2027 | Open-source parser certificates published. Escrow on EVM mainnet. Design-partner pilots with teams migrating decoders | done when a first customer fee closes on chain with a buyback |
 | 5. Scale | H2 2027 | Function extraction from multi-file C, libc shims, longer windows sold as higher-assurance tiers | a multi-file library certified function by function, plus a breaker share of fees ([ECONOMICS.md](ECONOMICS.md#when-fees-can-replace-emissions)) |

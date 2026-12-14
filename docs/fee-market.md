@@ -3,6 +3,29 @@
 [V4](../contracts/src/QuenchEscrowV4.sol) is a local experiment. The public
 escrow and independent mailbox driver remain on v3.
 
+## Testnet eligibility
+
+On December 14, 2026, the read-only preflight for subnet 692 returned no
+UID association for either the translator or breaker payout address. The
+validator addresses resolved to UIDs 0 and 3. At testnet block 8657732 the
+metagraph precompile at `0x802` returned the following values.
+
+| Miner UIDs | getIsActive | getValidatorStatus |
+|---|---|---|
+| 1, 2, 5 | false | true |
+| 4, 6, 7 | false | false |
+
+All six answered signed application requests. The on-chain activity field
+and service availability measure different things. V4 currently requires
+one associated UID per miner address, on-chain activity and no validator
+permit. No current miner satisfied these checks. The local mock returning
+true for activity does not establish testnet eligibility.
+
+Before a funded trial, confirm the intended registration and activity
+semantics with eligible operators, verify the linked payout addresses, and
+exercise the job-specific vote path against the real precompiles. A deployment
+simulation estimated 3,779,411 gas. No v4 deployment transaction was sent.
+
 ## V4 settlement
 
 Use a funded job with a nonzero audit window and at least two validators.

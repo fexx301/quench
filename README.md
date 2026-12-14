@@ -31,7 +31,11 @@ python -m quench check-cert docs/jobs/redis_crc16.json --anchor
 
 After [setup](#quick-start), omit `--anchor` for offline replay. The trial used the
 deployed protocol at `cb166479dbbc`. See [deployment status](#what-is-real-and-what-isnt-yet)
-for changes tested locally.
+for the subsequent miner and validator upgrade.
+
+The first upgraded validator A round was [8657735](https://evm-testscan.dev.opentensor.ai/tx/0x52f2c779cf7cf6d281c6269ce2f2d080aba5cfeda5302d911e560fb0dcb3c480).
+Run `python -m quench replay --block 8657735` to check the anchor, task selection,
+three translation verdicts and both recorded mismatches.
 
 ## The problem
 
@@ -261,9 +265,9 @@ Full escrow run: [`docs/escrow-run.md`](docs/escrow-run.md).
 | Translator miner: LLM (any OpenAI-compatible API) + compile/fuzz repair loop | real |
 | Breaker miner: loop-following symbolic executor (Z3; 368/368 held-out backdoors over all 23 staged families on the current executor, 320/320 over the first 20, [`docs/breaker-tiers.md`](docs/breaker-tiers.md)), then differential fuzzing with family seeds and a constant dictionary. Run apart on 241 live targets, neither catches all: symbolic 152/152 backdoors and 9/89 mutants, fuzzing 89/89 mutants and 119/152 backdoors ([`docs/breaker-split.md`](docs/breaker-split.md)) | real |
 | [QuenchEscrow v3](docs/escrow-deployments.md) | Deployed on chain 945. Four quorum-2 jobs settled with live miners and two validator accounts under one owner. |
-| Request-bound responses, UID participation checks, pre-assignment WASM deduplication and separate C fuel verdicts | Tested locally. The new protocol requires a coordinated miner and validator rollout. |
-| [Named function CLI, bounded C library support and operator guides](docs/operators.md) | Available in this checkout. The deployed compiler still supplies its own stdint.h. |
-| [V4 escrow](docs/fee-market.md) | Local Foundry and Anvil tests only. Separate bonding and disclosure, UID checks, module deduplication and the 20% coverage pool have no live deployment. |
+| Request-bound responses, UID participation checks, pre-assignment WASM deduplication and separate C fuel verdicts | Deployed to six miners and both validators on testnet 692 in [ae2bcd8](https://github.com/fexx301/quench/commit/ae2bcd8f9a032930439907ad7d0e3868b4f001a7). All six miners returned request-bound replies. |
+| [Named function CLI, bounded C library support and operator guides](docs/operators.md) | Installed and checked on the testnet host. The compiler accepts the documented standard headers. |
+| [V4 escrow](docs/fee-market.md) | Local Foundry and Anvil tests passed. The [testnet eligibility check](docs/fee-market.md#testnet-eligibility) found no eligible current miners. V3 remains live. |
 | [Independent validator workflow](docs/independent-validation.md) | Rehearsed locally. Independent operators and a customer-supplied job remain outstanding. |
 | `QuenchEscrow` v2 at `0x1Fde4C1FD9Aa3b909be00620883280CeCd9277DA` (`contracts/src/QuenchEscrowV2.sol`) | real; Job 0 ([`docs/escrow-run.md`](docs/escrow-run.md)) used a scripted driver; Jobs 1 (`fnmatch`) and 2 (`dn_comp`) ran live miner traffic end to end |
 | Validator A anchors every sixth round on the Bittensor EVM. `quench replay` checks a public round and `quench verify` reads local anchors back | real |
