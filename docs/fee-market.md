@@ -5,26 +5,44 @@ escrow and independent mailbox driver remain on v3.
 
 ## Testnet eligibility
 
-On December 14, 2026, the read-only preflight for subnet 692 returned no
-UID association for either the translator or breaker payout address. The
-validator addresses resolved to UIDs 0 and 3. At testnet block 8657732 the
-metagraph precompile at `0x802` returned the following values.
+On December 14, 2026 the revised V4 contract passed a read-only simulation
+against the Bittensor testnet precompiles at block **8657839** (chain 945,
+subnet 692). The two miner associations are live. V3 still handles settlement.
 
-| Miner UIDs | getIsActive | getValidatorStatus |
-|---|---|---|
-| 1, 2, 5 | false | true |
-| 4, 6, 7 | false | false |
+| Role | UID | Association block | Result |
+|---|---:|---:|---|
+| Translator | 1 | 8657822 | Protocol 1, eligible |
+| Breaker | 2 | 8657825 | Protocol 2, eligible |
+| Validator A | 0 | 8616231 | Active permit |
+| Validator B | 3 | 8650364 | Active permit |
 
-All six answered signed application requests. The on-chain activity field
-and service availability measure different things. V4 currently requires
-one associated UID per miner address, on-chain activity and no validator
-permit. No current miner satisfied these checks. The local mock returning
-true for activity does not establish testnet eligibility.
+From an installed checkout with Foundry and the Solidity compiler cached,
+run `python scripts/v4_eligibility.py` for a fresh check. To replay the
+snapshot use `python scripts/v4_eligibility.py --block 8657839` with an RPC
+that retains that block. The [script](../scripts/v4_eligibility.py) reads
+the payout and voter addresses from the Redis job receipts. It uses
+`eth_call` to run the [compiled probe](../contracts/test/V4EligibilityProbe.sol)
+without a wallet or a persistent deployment. It checks the four distinct UIDs,
+rejects swapped miner roles and confirms neither miner can vote.
 
-Before a funded trial, confirm the intended registration and activity
-semantics with eligible operators, verify the linked payout addresses, and
-exercise the job-specific vote path against the real precompiles. A deployment
-simulation estimated 3,779,411 gas. No v4 deployment transaction was sent.
+### Why eligibility changed
+
+The first preflight at block 8657732 found all six miners inactive, including
+UIDs 1 and 2 with unused validator permits. Both miner addresses were unlinked.
+Bittensor's [activity cutoff](https://www.bittensor.com/docs/hyperparameters/activity-cutoff)
+measures validator weight updates. It cannot tell whether a miner is serving.
+Quench now checks the [registered axon and UID association](https://www.bittensor.com/docs/guides/evm/read-chain-state)
+for miners. A payout address needs exactly one UID, a nonzero hotkey, a
+published endpoint and the correct protocol. An active permitted validator
+cannot mine. A dormant permit alone does not disqualify a miner.
+
+For each job the contract pins the address, UID, association block, hotkey and
+role at first participation. Reusing a UID or address in another role fails.
+A published endpoint alone cannot prove work or independent ownership.
+Validators must still check signed responses, commitment matches and replayable
+evidence before voting. Each participating miner needs its own association.
+The v3 driver that shares payout accounts across several miners must not be
+used for a multi-miner v4 job. Recheck the mappings before any funded trial.
 
 ## V4 settlement
 
@@ -39,7 +57,7 @@ opens a window. Copies receive bond refunds. Unreviewed bonds expire after revie
 The old two-argument accept entry point is disabled in v4.
 
 The coverage vote binds the evidence, job, bond, sorted addresses and associated
-UIDs. One to 32 distinct active non-validator UIDs qualify. Customer and translator
+UIDs. One to 32 distinct eligible breaker UIDs qualify. Customer and translator
 addresses and their associated UIDs are excluded. [The job slate builder](../quench/coverage.py)
 rechecks recorded canary results against the job C. Operators still have to
 authenticate the common log, winner ordering and UID snapshot. Multiple UIDs

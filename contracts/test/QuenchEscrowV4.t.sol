@@ -37,6 +37,9 @@ contract QuenchEscrowV4Test is Test {
         id = e.postJobWithAudit{value:10 ether}(root, 10, 5, 50);
         for (uint16 i = 30; i <= 42; ++i) {
             MockUidLookup(address(0x806)).set(address(uint160(i)), i);
+            // Match the observed testnet combination of an unused permit and no weight updates.
+            MockMetagraph(address(0x802)).set(i, true);
+            MockMetagraph(address(0x802)).setMiner(i, i < 40 ? 1 : 2, false, bytes32(uint256(i)));
         }
         commit(translator, id);
         vm.roll(block.number + 50);
@@ -221,5 +224,53 @@ contract QuenchEscrowV4Test is Test {
             + e.claimable(address(41)) + e.claimable(address(42));
         assertEq(credits + DebitStake(address(0x805)).total() * 1e9, fee + 1 ether);
         assertEq(address(e).balance, credits + 11 ether);
+    }
+
+    function test_minerRoleAndActivity() public {
+        MockMetagraph meta = MockMetagraph(address(0x802));
+        assertEq(e.minerUid(translator, 1), 30);
+        assertEq(e.minerUid(address(41), 2), 41);
+        vm.expectRevert(QuenchEscrow.InvalidParams.selector);
+        e.minerUid(address(41), 1);
+        vm.expectRevert(QuenchEscrow.InvalidParams.selector);
+        e.minerUid(address(55), 2);
+        meta.setMiner(41, 2, true, root);
+        vm.expectRevert(QuenchEscrow.InvalidParams.selector);
+        e.minerUid(address(41), 2);
+        meta.set(41, false);
+        assertEq(e.minerUid(address(41), 2), 41);
+        meta.setMiner(41, 2, false, bytes32(0));
+        vm.expectRevert(QuenchEscrow.InvalidParams.selector);
+        e.minerUid(address(41), 2);
+    }
+
+    function test_breakerCannotBecomeVoterOrChangeIdentity() public {
+        MockMetagraph meta = MockMetagraph(address(0x802));
+        vm.prank(address(41));
+        e.submitWitness(id, 0, hex"01", 1);
+        meta.setMiner(41, 2, true, root);
+        vm.expectRevert(QuenchEscrow.InvalidParams.selector);
+        vm.prank(address(41));
+        e.auditKill(id, 0, hex"01", 1);
+        meta.setMiner(41, 2, false, root);
+        vm.expectRevert(QuenchEscrow.InvalidParams.selector);
+        vm.prank(address(101));
+        e.attestKill(id, 0, 0, hex"01");
+    }
+
+    function test_voterCannotBecomeBreaker() public {
+        MockMetagraph(address(0x802)).setMiner(1, 2, false, bytes32(uint256(2)));
+        vm.expectRevert(QuenchEscrow.InvalidParams.selector);
+        vm.prank(address(101));
+        e.submitWitness(id, 0, hex"01", 1);
+    }
+
+    function test_payeeCannotSwitchUidBetweenVotes() public {
+        vm.roll(block.number + 10);
+        vote(address(101), root);
+        MockUidLookup(address(0x806)).set(address(41), 40);
+        vm.expectRevert(QuenchEscrow.InvalidParams.selector);
+        vote(address(102), root);
+        assertEq(e.coverageRoot(id), bytes32(0));
     }
 }

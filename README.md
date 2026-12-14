@@ -267,7 +267,7 @@ Full escrow run: [`docs/escrow-run.md`](docs/escrow-run.md).
 | [QuenchEscrow v3](docs/escrow-deployments.md) | Deployed on chain 945. Four quorum-2 jobs settled with live miners and two validator accounts under one owner. |
 | Request-bound responses, UID participation checks, pre-assignment WASM deduplication and separate C fuel verdicts | Deployed to six miners and both validators on testnet 692 in [ae2bcd8](https://github.com/fexx301/quench/commit/ae2bcd8f9a032930439907ad7d0e3868b4f001a7). All six miners returned request-bound replies. |
 | [Named function CLI, bounded C library support and operator guides](docs/operators.md) | Installed and checked on the testnet host. The compiler accepts the documented standard headers. |
-| [V4 escrow](docs/fee-market.md) | Local Foundry and Anvil tests passed. The [testnet eligibility check](docs/fee-market.md#testnet-eligibility) found no eligible current miners. V3 remains live. |
+| [V4 escrow](docs/fee-market.md) | Local Foundry and Anvil tests passed. The [read-only testnet check](docs/fee-market.md#testnet-eligibility) passed for translator UID 1, breaker UID 2 and voters 0 and 3. V3 remains live. V4 has no public deployment yet. |
 | [Independent validator workflow](docs/independent-validation.md) | Rehearsed locally. Independent operators and a customer-supplied job remain outstanding. |
 | `QuenchEscrow` v2 at `0x1Fde4C1FD9Aa3b909be00620883280CeCd9277DA` (`contracts/src/QuenchEscrowV2.sol`) | real; Job 0 ([`docs/escrow-run.md`](docs/escrow-run.md)) used a scripted driver; Jobs 1 (`fnmatch`) and 2 (`dn_comp`) ran live miner traffic end to end |
 | Validator A anchors every sixth round on the Bittensor EVM. `quench replay` checks a public round and `quench verify` reads local anchors back | real |

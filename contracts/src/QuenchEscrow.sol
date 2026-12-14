@@ -213,7 +213,7 @@ contract QuenchEscrow {
         _credit(jobs[jobId].customer, b.amount);
     }
 
-    function _checkBreaker(uint256, address) internal view virtual {}
+    function _checkBreaker(uint256, address) internal virtual {}
     function _closeAfter(Job storage j) internal view virtual returns (uint256) { return j.deadline; }
 
     /// Register a candidate witness on chain, with the sender as its breaker, so all validators can replay

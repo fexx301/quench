@@ -8,7 +8,23 @@ contract MockMetagraph {
     mapping(uint16 => bool) public permit;
     function set(uint16 uid, bool p) external { permit[uid] = p; }
     function getValidatorStatus(uint16, uint16 uid) external view returns (bool) { return permit[uid]; }
-    function getIsActive(uint16, uint16) external pure returns (bool) { return true; }
+    mapping(uint16 => bool) public inactive;
+    mapping(uint16 => uint8) public role;
+    mapping(uint16 => bytes32) public hotkey;
+
+    function setMiner(uint16 uid, uint8 protocol, bool active, bytes32 key) external {
+        role[uid] = protocol;
+        inactive[uid] = !active;
+        hotkey[uid] = key;
+    }
+    function getIsActive(uint16, uint16 uid) external view returns (bool) { return !inactive[uid]; }
+    function getHotkey(uint16, uint16 uid) external view returns (bytes32) {
+        if (role[uid] == 0 && permit[uid]) return bytes32(uint256(uid) + 1);
+        return hotkey[uid];
+    }
+    function getAxon(uint16, uint16 uid) external view returns (uint64,uint32,uint128,uint16,uint8,uint8) {
+        return (1, 0, 127, 8101, 4, role[uid]);
+    }
 }
 
 contract MockUidLookup {

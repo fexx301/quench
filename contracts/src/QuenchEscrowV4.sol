@@ -3,9 +3,32 @@ pragma solidity ^0.8.24;
 
 import {QuenchEscrow, IUidLookup} from "./QuenchEscrow.sol";
 
+interface IQuenchAxons {
+    struct Axon {
+        uint64 updated;
+        uint32 version;
+        uint128 ip;
+        uint16 port;
+        uint8 ipType;
+        uint8 protocol;
+    }
+    function getAxon(uint16 netuid, uint16 uid) external view returns (Axon memory);
+    function getHotkey(uint16 netuid, uint16 uid) external view returns (bytes32);
+}
+
 /// Experimental. Validators verify canary evidence off chain and attest an identical
 /// sorted list of participating breakers. A kill still transfers the full bond.
 contract QuenchEscrowV4 is QuenchEscrow {
+    // Quench's published axon protocols. A permit alone does not mean the UID votes.
+    uint8 public constant TRANSLATOR = 1;
+    uint8 public constant BREAKER = 2;
+    uint8 private constant VOTER = 3;
+    IQuenchAxons private constant AXONS = IQuenchAxons(address(METAGRAPH));
+
+    // Pin both sides of the association through the job, including UID recycling.
+    mapping(uint256 => mapping(uint16 => bytes32)) private participantByUid;
+    mapping(uint256 => mapping(address => bytes32)) private participantByAddress;
+
     uint256 public constant COVERAGE_BPS = 2000;
     uint256 public constant MAX_PAYEES = 32;
     mapping(uint256 => address[]) private eligible;
@@ -39,32 +62,68 @@ contract QuenchEscrowV4 is QuenchEscrow {
         return super._postJob(cHash, window, auditWindow, ttl);
     }
 
-    function _miner(uint256 id, address who) internal view returns (uint16 uid) {
-        if (who == jobs[id].customer || who == address(0) || translatorAddress[id][who]) revert InvalidParams();
+    function _association(address who) private view returns (IUidLookup.LookupItem memory) {
+        if (who == address(0)) revert InvalidParams();
         IUidLookup.LookupItem[] memory items = UID_LOOKUP.uidLookup(netuid, who, 64);
         if (items.length != 1) revert InvalidParams();
-        uid = items[0].uid;
-        if (translatorUid[id][uid] || !METAGRAPH.getIsActive(netuid, uid)
-            || METAGRAPH.getValidatorStatus(netuid, uid)) revert InvalidParams();
+        return items[0];
+    }
+
+    function _requireMiner(uint16 uid, uint8 role) private view {
+        if (role != TRANSLATOR && role != BREAKER) revert InvalidParams();
+        // getIsActive measures weight updates. Only active, permitted validators
+        // qualify for voting. Miner work is verified separately by quorum.
+        if (METAGRAPH.getValidatorStatus(netuid, uid) && METAGRAPH.getIsActive(netuid, uid)) {
+            revert InvalidParams();
+        }
+        IQuenchAxons.Axon memory axon = AXONS.getAxon(netuid, uid);
+        if (axon.protocol != role || axon.updated == 0 || axon.ip == 0 || axon.port == 0) revert InvalidParams();
+    }
+
+    /// Read-only eligibility before posting. Job-specific exclusions apply in _participate.
+    function minerUid(address who, uint8 role) external view returns (uint16 uid) {
+        uid = _association(who).uid;
+        _requireMiner(uid, role);
+        if (AXONS.getHotkey(netuid, uid) == 0) revert InvalidParams();
+    }
+
+    function _participate(uint256 id, address who, uint8 role) private returns (uint16 uid) {
+        if (who == jobs[id].customer || translatorAddress[id][who]) revert InvalidParams();
+        IUidLookup.LookupItem memory item = _association(who);
+        uid = item.uid;
+        if (translatorUid[id][uid]) revert InvalidParams();
+        if (role == VOTER) {
+            if (validatorUid(who) != uid) revert NotAValidator();
+        } else {
+            _requireMiner(uid, role);
+        }
         IUidLookup.LookupItem[] memory customers = UID_LOOKUP.uidLookup(netuid, jobs[id].customer, 64);
         for (uint256 i; i < customers.length; ++i) if (customers[i].uid == uid) revert InvalidParams();
+
+        bytes32 hotkey = AXONS.getHotkey(netuid, uid);
+        if (hotkey == 0) revert InvalidParams();
+        bytes32 identity = keccak256(abi.encode(who, item, hotkey, role));
+        bytes32 byUid = participantByUid[id][uid];
+        bytes32 byAddress = participantByAddress[id][who];
+        if (byUid == 0 && byAddress == 0) {
+            participantByUid[id][uid] = identity;
+            participantByAddress[id][who] = identity;
+        } else if (byUid != identity || byAddress != identity) {
+            revert InvalidParams();
+        }
     }
 
     function _attest(uint256 id, bytes32 action) internal override returns (bool) {
-        uint16 uid = validatorUid(msg.sender);
-        if (translatorUid[id][uid] || translatorAddress[id][msg.sender] || msg.sender == jobs[id].customer)
-            revert InvalidParams();
-        IUidLookup.LookupItem[] memory customers = UID_LOOKUP.uidLookup(netuid, jobs[id].customer, 64);
-        for (uint256 i; i < customers.length; ++i) if (customers[i].uid == uid) revert InvalidParams();
+        _participate(id, msg.sender, VOTER);
         return super._attest(id, action);
     }
 
-    function _checkBreaker(uint256 id, address who) internal view override {
-        _miner(id, who);
+    function _checkBreaker(uint256 id, address who) internal override {
+        _participate(id, who, BREAKER);
     }
 
     function bond(uint256 id, bytes32 commitment) public payable override returns (uint256) {
-        uint16 uid = _miner(id, msg.sender);
+        uint16 uid = _participate(id, msg.sender, TRANSLATOR);
         translatorUid[id][uid] = true;
         translatorAddress[id][msg.sender] = true;
         return super.bond(id, commitment);
@@ -142,7 +201,7 @@ contract QuenchEscrowV4 is QuenchEscrow {
         address last;
         for (uint256 i; i < breakers.length; ++i) {
             if (breakers[i] <= last || breakers[i] == j.customer) revert InvalidParams();
-            uids[i] = _miner(jobId, breakers[i]);
+            uids[i] = _participate(jobId, breakers[i], BREAKER);
             for (uint256 k; k < i; ++k) if (uids[k] == uids[i]) revert InvalidParams();
             last = breakers[i];
         }

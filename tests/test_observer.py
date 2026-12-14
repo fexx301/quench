@@ -189,8 +189,10 @@ def _exercise_v4(send, configure, artifact, meta, lookup, material, rec):
     owner, miner, breaker, a, b = rpc("eth_accounts", [])[:5]
     for uid, account in enumerate([miner, breaker, a, b], 1):
         configure(lookup, "set(address,uint16)", ["address", "uint16"], [account, uid])
-        if uid > 2:
-            configure(meta, "set(uint16,bool)", ["uint16", "bool"], [uid, True])
+        configure(meta, "set(uint16,bool)", ["uint16", "bool"], [uid, True])
+        if uid <= 2:
+            configure(meta, "setMiner(uint16,uint8,bool,bytes32)", ["uint16", "uint8", "bool", "bytes32"],
+                      [uid, uid, False, uid.to_bytes(32, "big")])
     bytecode = artifact("QuenchEscrowV4.sol", "QuenchEscrowV4")["bytecode"]["object"]
     args = encode(["uint16", "uint256", "bytes32", "uint8"], [692, 10**16, bytes(32), 2])
     contract = send(bytecode + args.hex())["contractAddress"]
