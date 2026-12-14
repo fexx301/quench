@@ -31,8 +31,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 from quench import build, chain, job, judge, observer, protocol, round as rnd, sandbox  # noqa: E402
-import escrow_job  # noqa: E402
-from escrow_job import EXPLORER, KEYS, RPC, bal, block, call, h, send  # noqa: E402
+from quench import anchor, v4_jobs  # noqa: E402
+
+EXPLORER = anchor.EXPLORER
 
 FEE, BOND = 30_000_000_000_000_000, 10_000_000_000_000_000   # 0.03 and 0.01 TAO
 ESCROW_V3 = job.ESCROW_V3                                    # docs/escrow-deployments.md
@@ -69,6 +70,7 @@ def url(n):  # same rule as the validator: miners on this host are reached over 
 
 
 def bond_field(job_id, idx, k):  # bonds(job, idx) -> (translator, rustHash, amount, acceptedAt, state)
+    from escrow_job import call
     return call("bonds(uint256,uint256)(address,bytes32,uint256,uint64,uint8)", job_id, idx).split("\n")[k].split()[0]
 
 
@@ -76,8 +78,17 @@ def run(a) -> int:
     c_src = Path(a.c).read_text()
     examples = job.load_examples(Path(a.examples).read_text())
     rec_path = Path(a.record)
-    st = json.loads(rec_path.read_text()) if rec_path.exists() else {}
-    escrow_job.ESCROW = st.get("escrow", a.escrow)  # send() and call() read this module global
+    prior = json.loads(rec_path.read_text()) if rec_path.exists() else None
+    version, escrow = v4_jobs.route(prior, a.escrow)
+    if version == 4:
+        raise SystemExit("v4 cannot use the legacy signer. Run quench v4-plan for a read-only check.")
+    if prior is not None and (prior.get("c_src") != c_src or
+                              prior.get("examples") != [[d.hex(), cap] for d, cap in examples]):
+        raise SystemExit("job material changed since posting")
+    st = prior or {}
+    import escrow_job
+    from escrow_job import KEYS, bal, block, call, h, send
+    escrow_job.ESCROW = escrow
     v3 = escrow_job.ESCROW.lower() in job.V3_ESCROWS
     st["quorum"] = int(call("quorum()(uint8)").split()[0]) if v3 else 1
     if a.mailbox:
@@ -359,7 +370,7 @@ def main():
     r.add_argument("--record", required=True, help="job record (state while running, evidence after)")
     r.add_argument("--mailbox", type=Path, help="delegate v3 votes to independent escrow-watch processes")
     r.add_argument("--window", type=int, default=60, help="break window in blocks (about 12 s each)")
-    r.add_argument("--escrow", default=job.ESCROW_V3_Q2, help=f"escrow for a new job (default v3 quorum 2; v3 quorum 1: {ESCROW_V3}); a record resumes on its own")
+    r.add_argument("--escrow", help=f"escrow for a new job (default v3 quorum 2; v3 quorum 1: {ESCROW_V3}); a record resumes on its own")
     rp = sub.add_parser("report")
     rp.add_argument("record")
     rp.add_argument("--what", default="musl v1.2.5 fnmatch plus our C-locale glue ([examples/jobs/fnmatch](../../examples/jobs/fnmatch))")

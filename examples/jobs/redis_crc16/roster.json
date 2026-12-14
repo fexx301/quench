@@ -1,0 +1,25 @@
+{
+  "customer": "0xFFaE227Da73e6824F7D3A50E760B7Ee81CF69447",
+  "translators": [
+    {
+      "uid": 1,
+      "address": "0x32Db3663c534893c40C76275920836aDd511e421"
+    }
+  ],
+  "breakers": [
+    {
+      "uid": 2,
+      "address": "0xc1d31446fac4aa0Fb735f5059AC186017C53B717"
+    }
+  ],
+  "validators": [
+    {
+      "uid": 0,
+      "address": "0x09373ea8D8E4Ab81493dF7282819752ED7ebFa50"
+    },
+    {
+      "uid": 3,
+      "address": "0x6e5aD6534C4142d503cd7ED036F7dd596722Fb87"
+    }
+  ]
+}

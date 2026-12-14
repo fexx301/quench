@@ -25,6 +25,10 @@ the audit. The breaker withdrew 20% of the 0.03 fee. Quench operated both
 validator accounts. [Replay the evidence](docs/jobs/redis_crc16_v4.json)
 with `python -m quench check-cert docs/jobs/redis_crc16_v4.json --anchor`.
 
+[Plan a v4 job or rehearse a multi-miner settlement](docs/v4-migration.md#try-the-first-phase).
+The planner is read-only and the rehearsal runs on local Anvil. V3 remains
+the default for new customer jobs during migration.
+
 ### Earlier v3 trial
 
 [Job 3](docs/jobs/redis_crc16.md) on the quorum-2 v3 escrow used the public Redis 7.2.4

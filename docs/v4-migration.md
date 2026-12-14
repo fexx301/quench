@@ -1,0 +1,136 @@
+# Make v4 the default for new customer jobs
+
+**December 14, 2026 — implementation in progress.** Target December
+16–17 for the switch on Bittensor testnet 692 (EVM chain 945). The dates
+are estimates. Keep v3 as the default until the checks below pass.
+
+## Starting point
+
+- [V4 is deployed](escrow-deployments.md). [Redis job 0](jobs/redis_crc16_v4.md)
+  paid a 20% coverage fee to one breaker. Quench operated both validators.
+- The [trial driver](../scripts/v4_testnet.py) is specific to that job.
+  The general [customer driver](../scripts/customer_job.py) and
+  [independent voting workflow](independent-validation.md) still use v3.
+- [Eligibility](fee-market.md#testnet-eligibility) was verified for translator
+  UID 1, breaker UID 2 and validators 0 and 3. Additional participating miners
+  need their own eligible payout addresses.
+- The first job used 0.01480808 test TAO in gas, 49.36% of its fee.
+  Budget deployment, funding transfers, fees, bonds and transaction gas separately.
+
+## Try the first phase
+
+The planner and local rehearsal are available. The general live v4 signer,
+separate voting workflow and general certificate format are still pending.
+The existing Redis v4 certificate and all v2/v3 records keep their original paths.
+
+### Wallet-free planning
+
+From an installed checkout, run
+
+```sh
+d=examples/jobs/redis_crc16
+quench v4-plan "$d/live.c" "$d/examples.txt" --roster "$d/roster.json" \
+  --max-gas 600000 --max-gas-price-wei 10000000000
+```
+
+Use another supported C file, examples and public roster to plan a different
+job. The C must expose the Quench target ABI. The roster contains one customer
+address and lists of translators, breakers and two validators. Each entry needs
+an integer UID and a distinct public EVM address. Never put private keys in a roster.
+
+The example assumes 600,000 gas units per transaction at up to 10 gwei.
+These are example ceilings, not a cost estimate or spending authorization.
+For one translator and one breaker the planner budgets up to 13 calls including
+refunds, a possible kill and a coverage ballot. The resulting upper bound
+is 0.118 test TAO (0.03 fee, 0.01 bond and 0.078 gas). This excludes any
+funding transfers, provider charges or contract deployment costs.
+
+Append `--online` for a read-only check of chain 945, runtime, quorum, role
+eligibility, gas price and balances. A failed check exits nonzero. At block
+8658225 the sample roster passed eligibility but the customer and validator
+UID 3 had less than the example ceilings. No funds moved. Recheck before
+posting. A successful plan alone cannot guarantee inclusion before a deadline.
+
+### Disposable multi-miner rehearsal
+
+Install Foundry and forge-std as in the project setup. Run from the repository root.
+
+```sh
+d=examples/jobs/redis_crc16
+python scripts/v4_rehearse.py "$d/live.c" "$d/examples.txt" \
+  --candidate "$d/reference.rs" --candidate "$d/reference.rs" \
+  --candidate docs/jobs/redis_crc16.rs --candidate examples/add.rs \
+  --breakers 2 --control examples/add.rs
+python -m pytest -q tests/test_v4_migration.py
+```
+
+The script starts a private Anvil process on loopback (chain 31337) with
+mock precompiles and fresh disposable accounts. It reserves job zero first.
+The repeated candidate tests duplicate refunds. The unrelated addition
+function tests rejection and acts as a separate negative control. Breaker
+wins are simulated using examples, not live miner responses. No real
+staking transfer occurs in this local fixture. The run uses supplied Rust,
+with no model calls, and removes the temporary journal on exit.
+
+The [flow](../quench/v4_flow.py) reads job and bond indices from receipts.
+The [transaction journal](../quench/v4_jobs.py) records intent and transaction
+hash before broadcast. On restart an unknown receipt stops progress for
+reconciliation. Never publish the in-progress journal since it holds disclosure
+nonces. The tests interrupt the local run seven times after broadcasts and
+require the same 26 unique transactions and the original assignment counts.
+Separate cases cover no coverage, no survivors and a replayed breaker claim.
+
+## Rollout checklist
+
+### December 14–15 · General customer driver
+
+- [x] Reject legacy resume requests with changed source, examples or escrow.
+- [x] Accept arbitrary supported C and examples, derive the job ID from the
+  confirmed posting event and persist chain ID, escrow address and version.
+- [x] Check miner registrations, roles, distinct payout addresses, quorum and
+  balances before posting. Show the maximum fee, bond exposure and gas budget.
+  Stop before spending if the required participants or funding are missing.
+- [x] Support multiple translators and breakers in the local rehearsal. Respect the on-chain bonding,
+  disclosure, review, break and audit boundaries. Assign one target per
+  accepted WASM digest and account for duplicate refunds.
+
+- [ ] Connect the general flow to signed miner responses and isolated testnet
+  signers. Keep general live posting disabled until the remaining checks pass.
+
+### December 15–16 · Voting, recovery and verification
+
+- [ ] Extend the separate voter workflow to v4. Each voter verifies the source,
+  examples, commitments, compiled modules, hidden cases, witnesses and coverage
+  evidence before signing. Test two isolated signers and record their ownership.
+- [x] Persist transaction intent and reconcile receipts after interruption on local Anvil.
+  Test restarts without duplicate posts, bonds, votes or withdrawals.
+- [ ] Verify restart behavior across separate signing processes and pending testnet receipts.
+- [ ] Generalize certificate replay beyond Redis job 0. Check the exact contract,
+  participants, event order, fee split, refunds and withdrawals. Keep historical
+  v2 and v3 certificates in CI.
+
+### December 16–17 · Validation and switch
+
+- [ ] Pass Python, Foundry, local Anvil and cross-platform determinism checks.
+  Include missing disclosure, duplicate submissions, split votes, a failed
+  coverage quorum, a broken translation and no survivors.
+- [ ] Within approved testnet spending limits, run additional jobs through the
+  general driver, including a multi-miner job and a surviving translation with
+  a coverage payment. Publish successes and failures, receipts, gas and replay
+  commands. Verify completed certificates offline and against testnet.
+- [ ] Switch only new jobs to the [verified v4 address](v4-testnet.json).
+  Update the CLI, observer, dashboard and operator documentation together.
+  Verify the first default-routed job from posting through withdrawal.
+
+## Hold and rollback
+
+If any required check fails, keep new jobs on v3 and record the failure.
+After the switch, pause new submissions if routing, quorum, accounting or
+certificate checks fail. Reconcile pending transactions before restoring v3
+for new jobs. Never repost an existing job automatically. Resume every open
+job against its original contract and keep both versions observable until
+all funds are accounted for.
+
+Record the release commit, job IDs, certificate links, operator ownership and
+any rollback here when the switch happens. Independent ownership remains a
+separate milestone until an outside operator participates.

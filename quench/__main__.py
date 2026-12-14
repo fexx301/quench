@@ -230,6 +230,16 @@ def main():
     t.add_argument("--candidate", type=Path, help="verify supplied Rust offline without contacting a model")
     t.add_argument("-o", "--output")
     t.add_argument("--break-seconds", type=float, default=30)
+    plan = sp.add_parser("v4-plan", help="plan a v4 job without a wallet or transactions")
+    plan.add_argument("c", type=Path)
+    plan.add_argument("examples", type=Path)
+    plan.add_argument("--roster", type=Path, required=True, help="public participant JSON")
+    plan.add_argument("--max-gas", type=int, required=True, help="gas units per transaction")
+    plan.add_argument("--max-gas-price-wei", type=int, required=True)
+    plan.add_argument("--ttl", type=int, default=60)
+    plan.add_argument("--window", type=int, default=60)
+    plan.add_argument("--audit", type=int, default=20)
+    plan.add_argument("--online", action="store_true", help="read testnet roles, balances and gas price")
     w = sp.add_parser("escrow-watch", help="monitor v3 testnet or independently validate a mailbox")
     w.add_argument("--once", action="store_true")
     w.add_argument("--job", type=int)
@@ -254,6 +264,12 @@ def main():
     k.add_argument("--anchor", action="store_true", help="read the anchor transaction from the chain")
     k.add_argument("--validator-address", default=None, help="require anchor tx to come from this EVM address")
     a = ap.parse_args()
+    if a.cmd == "v4-plan":
+        from . import v4_jobs
+        try:
+            sys.exit(v4_jobs.cli(a))
+        except (ValueError, KeyError, OSError, TypeError, RuntimeError, build.CompileError) as exc:
+            ap.error(str(exc))
     if a.cmd == "escrow-watch":
         from . import observer
         try:
