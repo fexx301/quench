@@ -166,6 +166,16 @@ def run(a) -> int:
         save()
         note(f"asked translators {st['asked']}; translations from {sorted(st['translations'])}")
 
+    if "representatives" not in st and not st["bonds"]:
+        digests = {}
+        for uid, rust in st["translations"].items():
+            _, wasm = judge.admit_translation(rust)
+            if wasm is not None:
+                digests[int(uid)] = hashlib.sha256(wasm).hexdigest()
+        st["representatives"] = {str(u): str(v) for u, v in rnd.representatives(digests, tid).items()}
+        st["duplicates"] = {u: st["translations"].pop(u) for u, v in st["representatives"].items() if u != v}
+        save()
+
     for uid, rust in st["translations"].items():
         if uid not in st["bonds"]:
             idx = int(call("bondCount(uint256)(uint256)", job_id).split()[0])
@@ -193,7 +203,7 @@ def run(a) -> int:
         save()
     salt = st["salt"]["hash"]
     tests = job.hidden_tests(c_src, examples, salt)
-    if a.mailbox and len(tests) != job.HIDDEN_TESTS:
+    if len(tests) < job.HIDDEN_TESTS:
         raise SystemExit("independent jobs require a full hidden-test set")
     for uid, b in st["bonds"].items():
         if "verdict" not in b:
@@ -220,7 +230,7 @@ def run(a) -> int:
             break
         r_no = st["break_rounds"] = st.get("break_rounds", 0) + 1
         public, back = rnd.blind(targets, f"{salt}|{r_no}")
-        breakers = [n for n in chain.neurons(sub, 692) if n["role"] == chain.ROLE_BREAKER and n["ip"]]
+        breakers = [n for n in chain.neurons(sub, 692) if n["role"] == chain.ROLE_BREAKER and n["ip"] and str(n["uid"]) not in st["translations"] and str(n["uid"]) not in st.get("duplicates", {})]
         req = {"jobs": [{"task_id": tid, "c_src": c_src, "examples": st["examples"], "targets": public}], "budget_s": 10}
 
         def brk(n):
@@ -319,7 +329,9 @@ def report(a) -> int:
     for u in st["asked"]:
         b = st["bonds"].get(str(u))
         role = f", {ROLES[str(u)]}" if str(u) in ROLES else ""
-        if b is None:
+        if str(u) in st.get("duplicates", {}):
+            out(f"| uid {u}{role} | same WASM as uid {st['representatives'][str(u)]}, no bond |")
+        elif b is None:
             out(f"| uid {u}{role} | no translation returned |")
         elif "killed" in b:
             k = b["killed"]

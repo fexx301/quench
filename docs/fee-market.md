@@ -1,24 +1,65 @@
 # Can breakers earn when translations are correct?
 
-[QuenchEscrowV4](../contracts/src/QuenchEscrowV4.sol) is a local Foundry experiment.
-The public subnet still uses v3. The v3 source before adding the internal split hook is at
-commit `30d7c7a`. Its fee logic still reserves zero for coverage.
+[V4](../contracts/src/QuenchEscrowV4.sol) is a local experiment. The public
+escrow and independent mailbox driver remain on v3.
 
-V4 reserves 20% of a successfully settled fee for canary winners. A successful stake
-uses another 10%, leaving 70% for surviving translators. Kill bounties still come from
-the broken bond. If no translation survives the entire fee returns to the customer.
-After the break window and before the audit window ends, two or more permitted validators
-must agree on the same job, bond, evidence digest and sorted list. A validator can vote once
-per job. The contract credits at most 32 distinct nonzero addresses, excluding the customer.
-Rounding dust and a coverage pool without quorum go back to the customer.
+## V4 settlement
 
-[The slate builder](../quench/coverage.py) replays each recorded winning canary input
-in the selected block range and deduplicates by payout address. Validators must share an
-authenticated source log and a verified registration snapshot. The contract trusts their
-quorum on eligibility. This is not Sybil-proof. A party controlling multiple payees could
-capture more of the pool. A short job can miss every canary, and different validator logs
-can split the vote. A production rollout needs job-specific canaries, identity binding and
-agreement on a common evidence log. No fee vote or deployment was made on testnet.
+Use a funded job with a nonzero audit window and at least two validators.
+Before the deadline each eligible UID can bond once. The commitment binds chain,
+contract, job, translator, source SHA-256 and a fresh 32-byte nonce. Use
+`quench.coverage.bond_commitment`. The next 32 blocks allow disclosure of the
+hash and nonce. Supply the matching source to validators separately. The next
+32 blocks allow review. These durations are experimental. Validators must agree
+on the compiled WASM digest via `acceptModule`. The first module to reach quorum
+opens a window. Copies receive bond refunds. Unreviewed bonds expire after review.
+The old two-argument accept entry point is disabled in v4.
+
+The coverage vote binds the evidence, job, bond, sorted addresses and associated
+UIDs. One to 32 distinct active non-validator UIDs qualify. Customer and translator
+addresses and their associated UIDs are excluded. [The job slate builder](../quench/coverage.py)
+rechecks recorded canary results against the job C. Operators still have to
+authenticate the common log, winner ordering and UID snapshot. Multiple UIDs
+may share an owner. A live v4 voting service and testnet deployment remain pending.
+
+A surviving job reserves 20% for coverage. The staking debit is measured from
+the escrow balance, capped at the whole-rao portion of 10%. Surviving modules
+split the rest. Dust, missing quorum and coverage tied to a subsequently killed
+bond return to the customer. If no bond survives the full fee returns.
+
+Run `(cd contracts && forge test)` and `python -m pytest -q tests/test_observer.py`.
+The local Anvil v4 case uses two voting accounts on one host, the archived dns_parse
+survivor, and a recorded staged submission as the decoy. The breaker withdrew
+0.006 from a 0.03 fee without a kill on the paid translation. The translator
+withdrew 0.034 including its 0.01 bond because the mock staking call debited zero.
+The final escrow balance was zero. Foundry separately tests a 10% debit and
+256 randomized fee amounts. The initial unoptimized deployment failed on Anvil.
+The optimized build passed with standard code size enforcement.
+
+## Monthly simulation with correct translations
+
+Run `python scripts/coverage_stress.py`. These are illustrative assumptions.
+Each scenario covers 100 months with seeds 1214–1313, 25 breakers, a $5 fee,
+$7.09 monthly hosting, 90% availability per round, $0.0033 per online breaker
+per round and an 80% chance of one uniformly chosen online winner. Distinct
+winners split the pool if quorum succeeds. There are no kills or subsidies.
+Gas, correlated outages and differences in operator skill are omitted.
+
+| Jobs | Quorum probability | Rounds | Mean net | Median net | Profitable breaker-months | Pools refunded |
+|---:|---:|---:|---:|---:|---:|---:|
+| 50 | 90% | 3 | $-5.76 | $-5.86 | 0.0% | 11.3% |
+| 178 | 90% | 3 | $-2.33 | $-2.46 | 8.7% | 10.9% |
+| 300 | 90% | 3 | $0.94 | $0.85 | 64.7% | 10.8% |
+| 500 | 90% | 3 | $6.28 | $6.14 | 99.2% | 10.9% |
+| 300 | 50% | 3 | $-3.81 | $-3.94 | 2.2% | 50.4% |
+| 300 | 90% | 1 | $0.69 | $0.99 | 61.4% | 27.7% |
+| 300 | 90% | 6 | $-1.60 | $-1.60 | 13.9% | 9.7% |
+
+
+At 178 jobs the average operator loses $2.33. At 300 jobs with three rounds
+and 90% quorum the mean turns positive, yet 35.3% of breaker-months still
+fail to turn a profit. The simpler expectation model below charges one search
+per job across the pool and assumes coverage whenever quorum succeeds.
 
 ## Stress test
 

@@ -114,8 +114,12 @@ def update_ema(state: dict, scores: dict[int, float], nodes: list[dict]) -> None
 def run_round(sub, w, netuid, timeout_s, break_budget_s, log, pending: list[dict], secret: str, next_secret: str,
               break_round_s: float = 240):
     nodes = chain.neurons(sub, netuid)
+    # Pending scores belong to the submitting hotkey, even across UID churn.
+    current = {n["uid"]: n["hotkey"] for n in nodes}
+    pending[:] = [p for p in pending if p.get("hotkey") == current.get(p["uid"]) and p["uid"] in current]
+    locked = {p["uid"] for p in pending}
     translators = [n for n in nodes if n["role"] == chain.ROLE_TRANSLATOR and n["ip"]]
-    breakers = [n for n in nodes if n["role"] == chain.ROLE_BREAKER and n["ip"]]
+    breakers = [n for n in nodes if n["role"] == chain.ROLE_BREAKER and n["ip"] and n["uid"] not in locked]
     block, bh = chain.block_hash(sub)
     task, task_id = pick_task(secret, bh), str(block)
     log(f"round {task_id}: task {task.family} seed {task.seed}; {len(translators)} translators, {len(breakers)} breakers")
@@ -151,10 +155,11 @@ def run_round(sub, w, netuid, timeout_s, break_budget_s, log, pending: list[dict
     for u, t in results.items():
         log(f"  translator uid {u}: {t.verdict}{' (survived hidden tests)' if t.survived_hidden else ''}")
 
+    owners = rnd.representatives({u: t.wasm_sha256 for u, t in results.items() if t.survived_hidden}, salt)
     # survivors join the break window; every pending target (this round's and older) goes to breakers
     for u, t in results.items():
-        if t.survived_hidden:
-            pending.append({"id": f"{task_id}:{u}", "uid": u, "age": 0, "task_id": task_id,
+        if t.survived_hidden and owners[u] == u:
+            pending.append({"hotkey": current[u], "id": f"{task_id}:{u}", "uid": u, "age": 0, "task_id": task_id,
                             "family": task.family, "seed": task.seed, "staged": True, "rust": subs[u],
                             "wasm_sha256": t.wasm_sha256, "mean_fuel": t.mean_fuel})
     by_task: dict[str, list[dict]] = {}
@@ -182,7 +187,7 @@ def run_round(sub, w, netuid, timeout_s, break_budget_s, log, pending: list[dict
         for n, r in pool.map(lambda n: ask(n, "/break", breq(n["uid"]), per_target * len(slices[n["uid"]]) + 60), breakers):
             if isinstance(r, dict):
                 answered.append(n["uid"])
-                witnesses.extend(parse_witnesses(n["uid"], r, back))
+                witnesses.extend(parse_witnesses(n["uid"], r, {pid: back[pid] for pid in slices[n["uid"]]}))
     # Same-round ties: smallest minimized witness wins first; exact byte-length ties break by salt lottery
     witnesses.sort(key=lambda w: (len(w[2]) if isinstance(w[2], str) else 10**9,
                                   hashlib.sha256(f"{salt}|{w[0]}".encode()).digest()))
@@ -217,7 +222,7 @@ def run_round(sub, w, netuid, timeout_s, break_budget_s, log, pending: list[dict
               "c_sha256": hashlib.sha256(task.c_src.encode()).hexdigest(), "code": CODE,
               "breakers_answered": answered, "window_counted": live, "families": sorted(FAMILIES),
               "hidden_salt_block": salt_block, "hidden_salt": salt,
-              "translations": {u: {"verdict": t.verdict, "survived_hidden": t.survived_hidden, "rust": subs.get(u),
+              "representatives": owners, "translations": {u: {"verdict": t.verdict, "survived_hidden": t.survived_hidden, "rust": subs.get(u),
                                    "detail": t.detail, "mean_fuel": t.mean_fuel, "wasm_bytes": t.wasm_bytes}
                                for u, t in results.items()},
               "canary": canary_src, "witnesses": witnesses, "kills": kills, "audit_kills": audited, "invalid_witnesses": invalid,
@@ -280,6 +285,8 @@ def main():
         secret = SECRET.read_text().strip() if SECRET.exists() else secrets.token_hex(32)
         next_secret = secrets.token_hex(32)
         pending = [dict(p) for p in state["pending"]]  # a failed round must leave the pending pool as it was
+        for entry in pending:
+            entry.setdefault("hotkey", state.get("hotkeys", {}).get(str(entry["uid"])))
         try:
             block, record, nodes = run_round(sub, w, a.netuid, a.timeout, a.break_budget, log, pending,
                                              secret, next_secret, a.break_round)

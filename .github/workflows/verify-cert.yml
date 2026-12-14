@@ -39,3 +39,8 @@ jobs:
         with:
           certificate: docs/jobs/ns_parse.json
           anchor: ${{ inputs.anchor == true }}
+      - name: Verify Redis CRC16 testnet job
+        uses: ./
+        with:
+          certificate: docs/jobs/redis_crc16.json
+          anchor: ${{ inputs.anchor == true }}

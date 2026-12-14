@@ -13,3 +13,5 @@ contracts/broadcast/
 rounds-*/
 engine/target/
 recordings/llm/*.tmp
+*.egg-info/
+recordings/llm/*.json

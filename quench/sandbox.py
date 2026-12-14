@@ -127,7 +127,7 @@ class Runner:
         except wasmtime.Trap as e:
             used = fuel - self._store.get_fuel()
             self._reset_instance()  # a trap may leave internal WASM stack pointer dirty
-            return Outcome(True, "fuel" in str(e).lower() or used >= fuel, None, b"", used)
+            return Outcome(True, e.trap_code == wasmtime.TrapCode.OUT_OF_FUEL, None, b"", used)
         used = fuel - self._store.get_fuel()
         out = b""
         if rc > 0:
@@ -141,21 +141,21 @@ def run(wasm: bytes, data: bytes, cap: int = 4096, fuel: int = FUEL_LIMIT) -> Ou
     engine = _engine()
     try:
         module = _module(wasm)
-        store = _new_store(engine, fuel)
+        store = _new_store(engine, FUEL_LIMIT)
         ex = wasmtime.Instance(store, module, []).exports(store)  # no imports: no host access
     except (wasmtime.WasmtimeError, wasmtime.Trap):
         return Outcome(True, False, None, b"", 0)
     mem = ex["memory"]
     mem.write(store, data, ex["in_ptr"](store))
+    out_ptr = ex["out_ptr"](store)
     store.set_fuel(fuel)
     try:
         rc = ex["run_case"](store, len(data), cap)
     except wasmtime.Trap as e:
         used = fuel - store.get_fuel()
-        return Outcome(True, "fuel" in str(e).lower() or used >= fuel, None, b"", used)
+        return Outcome(True, e.trap_code == wasmtime.TrapCode.OUT_OF_FUEL, None, b"", used)
     used = fuel - store.get_fuel()
     out = b""
     if rc > 0:
-        p = ex["out_ptr"](store)
-        out = bytes(mem.read(store, p, p + min(rc, cap)))
+        out = bytes(mem.read(store, out_ptr, out_ptr + min(rc, cap)))
     return Outcome(False, False, rc, out, used)

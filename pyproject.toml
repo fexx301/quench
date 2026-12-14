@@ -12,3 +12,6 @@ dev = ["pytest"]
 
 [tool.setuptools]
 packages = ["quench", "quench.tasks"]
+
+[project.scripts]
+quench = "quench.__main__:main"

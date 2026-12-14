@@ -233,14 +233,19 @@ def _cached(kind: str, src: str, make) -> bytes:
 
 def compile_c(src: str) -> bytes:
     """C reference with UBSan traps. `src` must define `int32_t target(const uint8_t*, uint32_t, uint8_t*, uint32_t)`."""
-    screen(src, "c")
-    full = "#include <stdint.h>\n" + src + C_HARNESS
+    from .c_adapter import prepare
+    if not isinstance(src, str) or len(src.encode()) > MAX_SOURCE_BYTES:
+        raise CompileError(False, "C source exceeds size limit")
+    prefix, body = prepare(src)
+    screen(body, "c")
+    full = prefix + body + C_HARNESS
 
     def make() -> bytes:
         with tempfile.TemporaryDirectory() as t:
             d = Path(t)
             (d / "ref.c").write_text(full)
-            r = _run([*_zig_cc(), "-mbulk-memory", "-O2", "-nostdlib",  # memset -> memory.fill
+            flags = ["-fno-builtin"] if "q_bound" in prefix else []
+            r = _run([*_zig_cc(), "-mbulk-memory", *flags, "-O2", "-nostdlib",
                       *UBSAN, "-c", str(d / "ref.c"), "-o", str(d / "ref.o")], d)
             if r.returncode:
                 raise CompileError(False, r.stderr[-2000:])

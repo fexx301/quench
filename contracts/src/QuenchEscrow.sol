@@ -133,7 +133,7 @@ contract QuenchEscrow {
     }
 
     /// Record this validator's vote for `action`; true once `quorum` distinct validators agree.
-    function _attest(bytes32 action) internal returns (bool) {
+    function _attest(uint256, bytes32 action) internal virtual returns (bool) {
         uint16 uid = validatorUid(msg.sender);
         if (!attested[action][uid]) {
             attested[action][uid] = true;
@@ -173,14 +173,14 @@ contract QuenchEscrow {
         return _postJob(cHash, window, auditWindow, ttlBlocks);
     }
 
-    function _postJob(bytes32 cHash, uint32 window, uint32 auditWindow, uint64 ttlBlocks) private returns (uint256 id) {
+    function _postJob(bytes32 cHash, uint32 window, uint32 auditWindow, uint64 ttlBlocks) internal virtual returns (uint256 id) {
         if (cHash == bytes32(0) || window == 0 || ttlBlocks == 0) revert InvalidParams();
         id = jobs.length;
         jobs.push(Job(msg.sender, cHash, msg.value, window, auditWindow, uint64(block.number) + ttlBlocks, false));
         emit JobPosted(id, msg.sender, cHash, msg.value, window, auditWindow);
     }
 
-    function bond(uint256 jobId, bytes32 rustHash) external payable returns (uint256 idx) {
+    function bond(uint256 jobId, bytes32 rustHash) public payable virtual returns (uint256 idx) {
         if (rustHash == bytes32(0)) revert InvalidParams();
         if (msg.value < minBond) revert BondTooSmall();
         if (jobs[jobId].closed || block.number >= jobs[jobId].deadline) revert BadState();
@@ -192,10 +192,10 @@ contract QuenchEscrow {
     }
 
     /// The translation passed the safe-Rust gate and the hidden tests: open its break window.
-    function accept(uint256 jobId, uint256 idx) external {
+    function accept(uint256 jobId, uint256 idx) external virtual {
         Bond storage b = bonds[jobId][idx];
         if (b.state != State.Bonded) revert BadState();
-        if (!_attest(keccak256(abi.encode("accept", jobId, idx)))) return;
+        if (!_attest(jobId, keccak256(abi.encode("accept", jobId, idx)))) return;
         b.state = State.Accepted;
         b.acceptedAt = uint64(block.number);
         emit Accepted(jobId, idx);
@@ -203,15 +203,18 @@ contract QuenchEscrow {
 
     /// The translation failed the gate or the hidden tests: its bond goes to the customer (spam costs),
     /// and its active slot is freed so junk cannot block honest translators.
-    function reject(uint256 jobId, uint256 idx) external {
+    function reject(uint256 jobId, uint256 idx) public virtual {
         Bond storage b = bonds[jobId][idx];
         if (b.state != State.Bonded) revert BadState();
-        if (!_attest(keccak256(abi.encode("reject", jobId, idx)))) return;
+        if (!_attest(jobId, keccak256(abi.encode("reject", jobId, idx)))) return;
         b.state = State.Rejected;
         activeBonds[jobId] -= 1;
         emit Rejected(jobId, idx);
         _credit(jobs[jobId].customer, b.amount);
     }
+
+    function _checkBreaker(uint256, address) internal view virtual {}
+    function _closeAfter(Job storage j) internal view virtual returns (uint256) { return j.deadline; }
 
     /// Register a candidate witness on chain, with the sender as its breaker, so all validators can replay
     /// and attest the same `claimId` without splitting quorum votes across competing breakers. Nothing
@@ -225,6 +228,7 @@ contract QuenchEscrow {
         Bond storage b = bonds[jobId][idx];
         if (b.state != State.Accepted) revert BadState();
         if (block.number >= b.acceptedAt + jobs[jobId].window) revert WindowClosed();
+        _checkBreaker(jobId, msg.sender);
         WitnessClaim[] storage list = claims[jobId][idx];
         claimId = list.length;
         list.push(WitnessClaim(msg.sender, keccak256(witness), cap));
@@ -237,8 +241,9 @@ contract QuenchEscrow {
         if (b.state != State.Accepted) revert BadState();
         if (block.number >= b.acceptedAt + jobs[jobId].window) revert WindowClosed();
         WitnessClaim storage c = claims[jobId][idx][claimId];
+        _checkBreaker(jobId, c.breaker);
         if (keccak256(witness) != c.witnessHash) revert InvalidParams();
-        if (!_attest(keccak256(abi.encode("killClaim", jobId, idx, claimId)))) return;
+        if (!_attest(jobId, keccak256(abi.encode("killClaim", jobId, idx, claimId)))) return;
         b.state = State.Killed;
         activeBonds[jobId] -= 1;
         emit Killed(jobId, idx, c.breaker, witness, c.cap);
@@ -247,11 +252,12 @@ contract QuenchEscrow {
 
     /// Direct 1-tx kill attestation (compatible with v2 callers).
     function kill(uint256 jobId, uint256 idx, address breaker, bytes calldata witness, uint32 cap) external {
+        _checkBreaker(jobId, breaker);
         if (breaker == address(0) || witness.length > MAX_WITNESS_BYTES || cap > MAX_CAP) revert InvalidParams();
         Bond storage b = bonds[jobId][idx];
         if (b.state != State.Accepted) revert BadState();
         if (block.number >= b.acceptedAt + jobs[jobId].window) revert WindowClosed();
-        if (!_attest(keccak256(abi.encode("kill", jobId, idx, breaker, keccak256(witness), cap)))) return;
+        if (!_attest(jobId, keccak256(abi.encode("kill", jobId, idx, breaker, keccak256(witness), cap)))) return;
         b.state = State.Killed;
         activeBonds[jobId] -= 1;
         emit Killed(jobId, idx, breaker, witness, cap);
@@ -267,7 +273,7 @@ contract QuenchEscrow {
         if (b.state != State.Accepted) revert BadState();
         Job storage j = jobs[jobId];
         if (block.number >= b.acceptedAt + j.window + j.auditWindow) revert WindowClosed();
-        if (!_attest(keccak256(abi.encode("auditKill", jobId, idx, keccak256(witness), cap)))) return;
+        if (!_attest(jobId, keccak256(abi.encode("auditKill", jobId, idx, keccak256(witness), cap)))) return;
         b.state = State.Killed;
         activeBonds[jobId] -= 1;
         emit AuditKilled(jobId, idx, witness, cap, b.amount);
@@ -285,7 +291,7 @@ contract QuenchEscrow {
     function close(uint256 jobId) external nonReentrant {
         Job storage j = jobs[jobId];
         if (j.closed) revert BadState();
-        bool expired = block.number >= j.deadline;
+        bool expired = block.number >= _closeAfter(j);
         Bond[] storage bs = bonds[jobId];
         uint256 survivors;
         for (uint256 i = 0; i < bs.length; i++) {
@@ -310,13 +316,7 @@ contract QuenchEscrow {
         }
         uint256 buyback = j.fee * BUYBACK_BPS / 10_000;
         uint256 rao = buyback / 1e9;
-        uint256 staked = 0;
-        // Stake the buyback into the subnet; amounts are in rao (1e9 wei) on the substrate side.
-        if (rao > 0) {
-            try STAKING.addStake(stakeHotkey, rao, netuid) {
-                staked = rao * 1e9;
-            } catch {}
-        }
+        uint256 staked = _stake(rao);
         uint256 distributable = j.fee - staked - _reserve(jobId, j.fee);
         uint256 share = distributable / survivors;
         uint256 dust = distributable - share * survivors;
@@ -325,6 +325,15 @@ contract QuenchEscrow {
             if (bs[i].state == State.Survived) _credit(bs[i].translator, bs[i].amount + share);
         }
         if (dust > 0) _credit(j.customer, dust);
+    }
+
+    function _stake(uint256 rao) internal virtual returns (uint256 staked) {
+        // Stake the buyback into the subnet; amounts are in rao (1e9 wei) on the substrate side.
+        if (rao > 0) {
+            try STAKING.addStake(stakeHotkey, rao, netuid) {
+                staked = rao * 1e9;
+            } catch {}
+        }
     }
 
     function jobCount() external view returns (uint256) {

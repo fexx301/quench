@@ -9,6 +9,7 @@ from . import build, sandbox
 # Machine-readable verdicts
 UNSAFE_RUST_REJECTED = "UNSAFE_RUST_REJECTED"
 COMPILE_FAILED = "COMPILE_FAILED"
+C_FUEL_EXHAUSTED = "C_FUEL_EXHAUSTED"
 C_UB_OUT_OF_DOMAIN = "C_UB_OUT_OF_DOMAIN"          # the witness makes C itself undefined: not a valid break
 SEMANTIC_DIVERGENCE_CAUGHT = "SEMANTIC_DIVERGENCE_CAUGHT"
 NO_DIVERGENCE = "NO_DIVERGENCE"
@@ -43,10 +44,16 @@ def public_detail(log: str, n: int = 500) -> str:
     return "\n".join(l for l in log.splitlines() if re.match(r"(error|forbidden)\b", l))[:n]
 
 
+def reference_trap(c: sandbox.Outcome) -> Verdict:
+    if c.out_of_fuel:
+        return Verdict(C_FUEL_EXHAUSTED, "C exceeded the execution budget", c=c)
+    return Verdict(C_UB_OUT_OF_DOMAIN, "C reference trapped outside the comparison domain", c=c)
+
+
 def compare_outcomes(c: sandbox.Outcome, r: sandbox.Outcome) -> Verdict:
     """Compare already-computed C and Rust outcomes."""
     if c.trapped:
-        return Verdict(C_UB_OUT_OF_DOMAIN, "C reference traps (UB or fuel) on this input", c=c)
+        return reference_trap(c)
     if r.observable() != c.observable():
         return Verdict(SEMANTIC_DIVERGENCE_CAUGHT, f"C={c.observable()!r} Rust={r.observable()!r}", c=c, rust=r)
     return Verdict(NO_DIVERGENCE, c=c, rust=r)
@@ -57,7 +64,7 @@ def check_witness_runners(c_runner: sandbox.Runner, rust_runner: sandbox.Runner,
     """Fast witness check using pre-instantiated reusable WASM runners (bit-identical to `check_witness`)."""
     c = c_runner.run(data, cap)
     if c.trapped:
-        return Verdict(C_UB_OUT_OF_DOMAIN, "C reference traps (UB or fuel) on this input", c=c)
+        return reference_trap(c)
     r = rust_runner.run(data, cap)
     return compare_outcomes(c, r)
 
@@ -67,6 +74,6 @@ def check_witness(c_wasm: bytes, rust_wasm: bytes, data: bytes, cap: int = 4096)
     Valid only if C runs without undefined behaviour and within fuel."""
     c = sandbox.run(c_wasm, data, cap)
     if c.trapped:
-        return Verdict(C_UB_OUT_OF_DOMAIN, "C reference traps (UB or fuel) on this input", c=c)
+        return reference_trap(c)
     r = sandbox.run(rust_wasm, data, cap)
     return compare_outcomes(c, r)

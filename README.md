@@ -16,6 +16,23 @@ Choose a musl function and press **Run all three**. The same bytes run through C
 two Rust rewrites. One is a deliberately faulty test submission. Change the input or
 replay 400 archived cases and the original kill. No wallet, model or upload is involved.
 
+## Redis CRC16 on testnet
+
+[Job 3](docs/jobs/redis_crc16.md) on the quorum-2 v3 escrow used the public Redis 7.2.4
+CRC16 function. Both Rust submissions passed 400 checks. A breaker caught the deliberately
+incorrect submission in round one. [The surviving Rust](docs/jobs/redis_crc16.rs) completed
+19 rounds and the audit. The [certificate](docs/jobs/redis_crc16.json) verified against
+12 receipts, including six votes and two withdrawals. Quench operated both validators.
+Redis did not commission this trial.
+
+```sh
+python -m quench check-cert docs/jobs/redis_crc16.json --anchor
+```
+
+After [setup](#quick-start), omit `--anchor` for offline replay. The trial used the
+deployed protocol at `cb166479dbbc`. See [deployment status](#what-is-real-and-what-isnt-yet)
+for changes tested locally.
+
 ## The problem
 
 Memory-unsafe C still runs parsers, codecs and firmware, and neither common migration path gives you safe Rust with evidence that it does what the C did:
@@ -39,13 +56,14 @@ Every verdict is decided by code, never by an LLM judge:
 |---|---|
 | `UNSAFE_RUST_REJECTED` | rustc refused `unsafe` (`-F unsafe_code` cannot be re-allowed) |
 | `COMPILE_FAILED` | not valid Rust |
-| `C_UB_OUT_OF_DOMAIN` | the input makes the C reference itself undefined (a UBSan trap: overflow, bad shift, out-of-bounds index, null, misalignment...), so it is not a valid break |
+| `C_UB_OUT_OF_DOMAIN` | C trapped outside the comparison domain, including UBSan traps |
+| `C_FUEL_EXHAUSTED` | C ran out of fuel. The case is inconclusive and carries no breaker penalty. |
 | `SEMANTIC_DIVERGENCE_CAUGHT` | C and Rust disagree on a valid input: the translation is broken |
 | `NO_DIVERGENCE` | they agree on this input |
 | `REVEAL_MISMATCH` | revealed Rust doesn't hash to the translator's own commitment (copying someone else's commitment fails here) |
 | `WITNESS_NOT_REVEALED` | a kill claim with no input to replay |
 | `INSUFFICIENT_VALIDATOR_CONSENSUS` | escrow: fewer than `quorum` permitted validators attested to an accept or kill |
-| `FORBIDDEN_CONSTRUCT` | the source could read the judge's files or environment at compile time (`include!`, `env!`, `#[path]`, C `#include`/`#embed`, in any spelling), so it is refused before the compiler runs |
+| `FORBIDDEN_CONSTRUCT` | the source could read the judge's files or environment at compile time (`include!`, `env!`, `#[path]`, unapproved C headers or `#embed`), so it is refused before the compiler runs |
 
 `python scripts/attack_lab.py` runs each attack live and prints its refusal (16/16 refused; also part of the test suite). Copying last round's answer into a new round fails in all 230 seed pairs across the 23 families; before the generated stage, 6 pairs passed because their parameter change wasn't exercised by the hidden tests ([`docs/copying.md`](docs/copying.md)).
 
@@ -83,12 +101,16 @@ Every family passes `python scripts/check_family.py <name>`: the reference match
 - **Break window.** A surviving translation stays open to breakers for W rounds (W = 20 live, chosen with `scripts/withholding.py`) and pays its translator only if it comes out unbroken. Only rounds in which a breaker finds the canary advance the window. Twenty counted rounds take about five hours per validator at the current cadence, longer if canaries are missed. A kill inside the window pays the breaker instead, so hiding a bug you found forfeits it.
 - **Pre-payout audit.** In the round a survivor would pay, the validator searches it itself with the symbolic tier and a seeded fuzz, on count budgets so every replay agrees. A kill pays nobody and is recorded for `quench verify` to replay. Hiding then pays only for a bug the public auditor misses: 368/368 held-out backdoors broken, 0/23 correct references flagged ([`docs/audit-heldout.md`](docs/audit-heldout.md)).
 - **Canaries.** Each round the validator plants a fresh wrong translation under an opaque id. Half are planted backdoors, so breakers are paid to build tools that find them.
-- **Escrow jobs** settle in test TAO through `QuenchEscrow`. Seven test escrow jobs have closed, including [one scripted run](docs/escrow-run.md) and six with live miners. In all six the honest Rust survived, the lookup miner returned nothing and a breaker killed the staged backdoor in the first pass. The last three used [v3 with quorum 2](docs/escrow-deployments.md). Both validators have the same owner. Each survivor recovered its bond and received 0.027 τ of the 0.03 τ fee. The breaker received the killed bond and 0.003 τ was staked into the subnet in each of those three jobs.
+- **Escrow jobs** settle in test TAO through `QuenchEscrow`. Eight test escrow jobs have closed, including [one scripted run](docs/escrow-run.md) and seven with live miners. In all seven the honest Rust survived, the lookup miner returned nothing and a breaker killed the staged backdoor in the first pass. The last four used [v3 with quorum 2](docs/escrow-deployments.md). Both validators have the same owner. Each survivor recovered its bond and received 0.027 τ of the 0.03 τ fee. The breaker received the killed bond and 0.003 τ was staked into the subnet in each of those four jobs.
 - **Measured:** a strong model's honest mistakes are rare (Claude Haiku 5.5: 1/40 first answers wrong, 0/40 after repair on the original families; 2/28 and 0/28 on the 7 new whole programs, [`docs/difficulty-whole-programs.md`](docs/difficulty-whole-programs.md); 0/16 and 0/16 on the next 4, [`docs/difficulty-whole-programs-2.md`](docs/difficulty-whole-programs-2.md); 0/12 and 0/12 on the 3 upstream musl and SipHash functions, [`docs/difficulty-real-world.md`](docs/difficulty-real-world.md)), so breakers mainly defend against planted backdoors. On the backdoor shape the dictionary breaker was built for, plain fuzzing finds 0/18 and dictionary fuzzing 18/18 in 10 s. On held-out shapes, plain and dictionary fuzzing miss guards that pin distant bytes or an exact length; a source-level symbolic tier (Z3, following loops) solves those, usually in under a second. Over three held-out sets on 20 families, each wrapped in its generated stage, it catches 320/320 planted backdoors, against 231/320 for plain fuzzing and 254/320 with the dictionary. A trigger behind a real cryptographic hash would still escape every tier, which is the open end of the arms race breakers are paid to win ([`docs/breaker-tiers.md`](docs/breaker-tiers.md)).
 
 Details, attacks and residual risks: [`docs/MECHANISM.md`](docs/MECHANISM.md). Evidence: [`docs/difficulty.md`](docs/difficulty.md), [`docs/backdoor-race.md`](docs/backdoor-race.md), [`docs/backdoor-heldout.md`](docs/backdoor-heldout.md), [`docs/escrow-run.md`](docs/escrow-run.md).
 
 ## Use it
+
+[Install, translate a named function and onboard a miner or validator](docs/operators.md).
+See the [fixed benchmark and all results](docs/benchmark-v1.md) and
+[local v4 settlement and cost scenarios](docs/fee-market.md).
 
 ```bash
 python -m quench translate examples/base64_decode.c   # LLM translation + local break attempt
@@ -125,14 +147,14 @@ source rebuild, audit and testnet checks.
 |---|---|
 | [Do more breakers find more faults?](docs/competition.md) | All four configurations rediscovered all 67 recorded faults at least once at each budget. This local comparison found no detection advantage for the competing team. |
 | [Can validators decide separately?](docs/independent-validation.md) | Two processes on a local chain independently accepted valid translations, refused a false witness and reproduced a kill. The historical testnet jobs used a single operator. |
-| [Can breakers earn without kills?](docs/fee-market.md) | Experimental v4 reserves 20% for quorum-approved canary winners. The model needs 178 jobs per month at $5 for the average breaker to cover server costs with 50 miners, perfect translations and no emissions. The deployed contract remains v3. |
+| [Can breakers earn without kills?](docs/fee-market.md) | Experimental v4 reserves 20% for quorum-approved canary winners. The simple model breaks even at 178 jobs per month. At that volume the three-round simulation with 90% quorum loses $2.33 per breaker per month on average. The deployed contract remains v3. |
 
 ## Upstream coverage
 
-Seven upstream targets have run on testnet. The rotating families include musl's `dn_expand` and
+Eight upstream targets have run on testnet. The rotating families include musl's `dn_expand` and
 `inet_pton` and the SipHash reference. Escrow jobs covered four more musl targets,
 [fnmatch](docs/jobs/fnmatch.md), [dn_comp](docs/jobs/dn_comp-q2.md),
-[dns_parse](docs/jobs/dns_parse.md) and [ns_parse](docs/jobs/ns_parse.md).
+[dns_parse](docs/jobs/dns_parse.md) and [ns_parse](docs/jobs/ns_parse.md), plus [Redis CRC16](docs/jobs/redis_crc16.md).
 The repeated jobs test different escrow deployments. Each target uses a byte-buffer harness.
 
 ## Replay a public round
@@ -217,7 +239,8 @@ It reads the same files `python -m quench verify` checks, and it writes nothing.
 | First Yuma payout | epoch 8616298: translator 58.6%, breaker 41.4% of miner emission |
 | Round-log anchor (record digest as calldata) | [0xd5fedafc39…](https://evm-testscan.dev.opentensor.ai/tx/0xd5fedafc3950bf894b997d1466cc201de724873a1120c7f3f41720fb15c1c993); validator A anchors every sixth round (about 90 minutes at 15-minute slots). Each anchor covers earlier linked records, and `python -m quench verify` reads them back |
 | Escrow contract v3, quorum 2 (current) | [`0x3bFfFeC4…18Bd`](https://evm-testscan.dev.opentensor.ai/address/0x3bFfFeC4Ed50104E5c32dD737220fa3CBAf018Bd) |
-| Escrow contract v3, quorum 1 (job 3) | [`0x62501B48…6522`](https://evm-testscan.dev.opentensor.ai/address/0x62501B4843fA9Add2D9a3D96182CD10304B86522) |
+| Redis CRC16, quorum-2 job 3 | [Settlement](https://evm-testscan.dev.opentensor.ai/tx/0xcb5b54c8741a22abae0b75d8c0971fd004705d1cb1c72036ff7245ab0c6777e1) · [All 12 transactions](docs/jobs/redis_crc16.md) |
+| Escrow contract v3, quorum 1 (job 0 on that contract) | [`0x62501B48…6522`](https://evm-testscan.dev.opentensor.ai/address/0x62501B4843fA9Add2D9a3D96182CD10304B86522) |
 | Escrow contract v2 (jobs 0–2) | [`0x1Fde4C1F…77DA`](https://evm-testscan.dev.opentensor.ai/address/0x1Fde4C1FD9Aa3b909be00620883280CeCd9277DA) |
 | Escrow kill with the witness on chain | [0x636a5fe96d…](https://evm-testscan.dev.opentensor.ai/tx/0x636a5fe96ddb68b00cb667d7b39fae013399a49d1f34d473cfca0bb02c9007db) |
 | Escrow close: fee split, 10% staked via 0x805 | [0xa1a2ab5baa…](https://evm-testscan.dev.opentensor.ai/tx/0xa1a2ab5baa11dc5733551344d7e8d546d4d1cd996b826792818af4d07df3d959) |
@@ -237,7 +260,11 @@ Full escrow run: [`docs/escrow-run.md`](docs/escrow-run.md).
 | Miner incentives paid by Yuma consensus (epoch 8616298: translator 58.6%, breaker 41.4%) | real |
 | Translator miner: LLM (any OpenAI-compatible API) + compile/fuzz repair loop | real |
 | Breaker miner: loop-following symbolic executor (Z3; 368/368 held-out backdoors over all 23 staged families on the current executor, 320/320 over the first 20, [`docs/breaker-tiers.md`](docs/breaker-tiers.md)), then differential fuzzing with family seeds and a constant dictionary. Run apart on 241 live targets, neither catches all: symbolic 152/152 backdoors and 9/89 mutants, fuzzing 89/89 mutants and 119/152 backdoors ([`docs/breaker-split.md`](docs/breaker-split.md)) | real |
-| `QuenchEscrow` v3 on Bittensor EVM testnet (chain 945) at `0x62501B4843fA9Add2D9a3D96182CD10304B86522` (`contracts/src/QuenchEscrow.sol`: pull payments, reentrancy guard, audit window with `auditKill` that burns the bond, on-chain witness claims for multi-validator quorum, active-slot cap; [`docs/escrow-deployments.md`](docs/escrow-deployments.md)) | real: deployed and forge-tested (15 tests); job 3 ([`docs/jobs/fnmatch-v3.md`](docs/jobs/fnmatch-v3.md), `fnmatch` again, v3's job 0) ran on it end to end with live miners: the staged backdoor was killed in the break window, the honest translation survived the audit window, and both payees withdrew. A second v3 deployment with **quorum 2** at `0x3bFfFeC4Ed50104E5c32dD737220fa3CBAf018Bd` ran `dn_comp` ([`docs/jobs/dn_comp-q2.md`](docs/jobs/dn_comp-q2.md)), `dns_parse` ([`docs/jobs/dns_parse.md`](docs/jobs/dns_parse.md)) and `ns_parse` ([`docs/jobs/ns_parse.md`](docs/jobs/ns_parse.md)): each accept and kill executed only on the second validator's vote (uid 0, then uid 3), with the honest translation surviving and the staged backdoor killed in round 1 in all three jobs |
+| [QuenchEscrow v3](docs/escrow-deployments.md) | Deployed on chain 945. Four quorum-2 jobs settled with live miners and two validator accounts under one owner. |
+| Request-bound responses, UID participation checks, pre-assignment WASM deduplication and separate C fuel verdicts | Tested locally. The new protocol requires a coordinated miner and validator rollout. |
+| [Named function CLI, bounded C library support and operator guides](docs/operators.md) | Available in this checkout. The deployed compiler still supplies its own stdint.h. |
+| [V4 escrow](docs/fee-market.md) | Local Foundry and Anvil tests only. Separate bonding and disclosure, UID checks, module deduplication and the 20% coverage pool have no live deployment. |
+| [Independent validator workflow](docs/independent-validation.md) | Rehearsed locally. Independent operators and a customer-supplied job remain outstanding. |
 | `QuenchEscrow` v2 at `0x1Fde4C1FD9Aa3b909be00620883280CeCd9277DA` (`contracts/src/QuenchEscrowV2.sol`) | real; Job 0 ([`docs/escrow-run.md`](docs/escrow-run.md)) used a scripted driver; Jobs 1 (`fnmatch`) and 2 (`dn_comp`) ran live miner traffic end to end |
 | Validator A anchors every sixth round on the Bittensor EVM. `quench replay` checks a public round and `quench verify` reads local anchors back | real |
 | Live dashboard (`neurons/dashboard.py`) over the round log | real |

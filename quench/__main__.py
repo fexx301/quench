@@ -24,18 +24,29 @@ from .tasks import make_task
 
 def cmd_translate(a) -> int:
     c_src = Path(a.file).read_text()
-    if "target(" not in c_src:
-        print("the C file must define int32_t target(const uint8_t *in, uint32_t n, uint8_t *out, uint32_t cap)")
+    from .c_adapter import adapt
+    try:
+        c_src = adapt(c_src, a.fn)
+        c_wasm = build.compile_c(c_src)
+    except (ValueError, build.CompileError, RuntimeError) as exc:
+        print(f"C input: {exc}", file=sys.stderr)
         return 2
-    c_wasm = build.compile_c(c_src)
-    rust = translate.translate(c_src, log=lambda m: print(f"  translate: {m}", file=sys.stderr))
+    if a.candidate:
+        rust = a.candidate.read_text()
+    else:
+        rust = translate.translate(c_src, log=lambda m: print(f"  translate: {m}", file=sys.stderr))
     if rust is None:
         print("no translation compiled")
         return 1
     v, wasm = judge.admit_translation(rust)
     print(f"gate: {v.code}", file=sys.stderr)
+    if wasm is None:
+        return 1
     import os
-    hit = (
+    probes = [(bytes(range(n)), 64) for n in range(0, 33, 4)]
+    hit = next(((d, cap) for d, cap in probes
+                if judge.check_witness(c_wasm, wasm, d, cap).code == judge.SEMANTIC_DIVERGENCE_CAUGHT), None)
+    hit = hit or (
         harvest.find(c_wasm, wasm, rust, [(b"", 64), (b"\x00" * 16, 256)], budget_s=min(5.0, a.break_seconds / 2))
         or fuzz.find_divergence(c_wasm, wasm, budget_s=a.break_seconds, seed=7,
                                 tokens=fuzz.constants(wasm, rust), threads=min(4, os.cpu_count() or 4))
@@ -212,6 +223,8 @@ def main():
     sp = ap.add_subparsers(dest="cmd", required=True)
     t = sp.add_parser("translate")
     t.add_argument("file")
+    t.add_argument("--fn", default="target", help="C function to expose through the byte-buffer ABI")
+    t.add_argument("--candidate", type=Path, help="verify supplied Rust offline without contacting a model")
     t.add_argument("-o", "--output")
     t.add_argument("--break-seconds", type=float, default=30)
     w = sp.add_parser("escrow-watch", help="monitor v3 testnet or independently validate a mailbox")

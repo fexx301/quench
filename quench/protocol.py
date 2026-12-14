@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import secrets
 import threading
 import time
 import traceback
@@ -47,16 +48,20 @@ def verify(headers, body: bytes, path: str, keypair_cls) -> str:
     return hk
 
 
+def response_context(path: str, caller: str, body: bytes) -> str:
+    return f"response/v2/{caller}/{hashlib.sha256(body).hexdigest()}{path}"
+
+
 def call(url: str, path: str, payload: dict, keypair, expect_hotkey: str | None, timeout: float = 60) -> dict:
     """POST a signed request; verify the signed response came from `expect_hotkey`."""
-    body = json.dumps(payload).encode()
+    body = json.dumps({"nonce": secrets.token_hex(32), "payload": payload}).encode()
     req = urllib.request.Request(url + path, data=body, method="POST",
                                  headers={"Content-Type": "application/json", **sign_headers(keypair, body, path)})
     with urllib.request.urlopen(req, timeout=timeout) as r:
         data = r.read(MAX_BODY + 1)
         if len(data) > MAX_BODY:
             raise ValueError("response too large")
-        signer = verify(r.headers, data, path, type(keypair))
+        signer = verify(r.headers, data, response_context(path, keypair.ss58_address, body), type(keypair))
     if expect_hotkey and signer != expect_hotkey:
         raise ValueError(f"response signed by {signer}, expected {expect_hotkey}")
     parsed = json.loads(data)
@@ -111,7 +116,10 @@ def serve(port: int, keypair, routes: dict[str, Callable[[str, dict], dict]],
                     caller = verify(self.headers, body, self.path, kp_cls)
                     if not allowed(caller):
                         raise PermissionError(caller)
-                    payload = json.loads(body)
+                    envelope = json.loads(body)
+                    if not isinstance(envelope, dict) or not isinstance(envelope.get("nonce"), str) or len(envelope["nonce"]) != 64:
+                        raise ValueError("expected v2 request nonce")
+                    payload = envelope.get("payload")
                     if not isinstance(payload, dict):
                         raise ValueError("request body must be a JSON object")
                     out = json.dumps(routes[self.path](caller, payload)).encode()
@@ -126,7 +134,7 @@ def serve(port: int, keypair, routes: dict[str, Callable[[str, dict], dict]],
                     self.send_error(500, "internal error")
                     return
                 self.send_response(200)
-                for k, v in {"Content-Type": "application/json", **sign_headers(keypair, out, self.path)}.items():
+                for k, v in {"Content-Type": "application/json", **sign_headers(keypair, out, response_context(self.path, caller, body))}.items():
                     self.send_header(k, v)
                 self.send_header("Content-Length", str(len(out)))
                 self.end_headers()

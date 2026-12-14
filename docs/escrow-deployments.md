@@ -2,13 +2,13 @@
 
 | Version | Address | Source | Used by |
 |---|---|---|---|
-| v3, quorum 2 (current) | [`0x3bFfFeC4Ed50104E5c32dD737220fa3CBAf018Bd`](https://evm-testscan.dev.opentensor.ai/address/0x3bFfFeC4Ed50104E5c32dD737220fa3CBAf018Bd) | `contracts/src/QuenchEscrow.sol` | job 0: [`jobs/dn_comp-q2.md`](jobs/dn_comp-q2.md), job 1: [`jobs/dns_parse.md`](jobs/dns_parse.md), job 2: [`jobs/ns_parse.md`](jobs/ns_parse.md) |
+| v3, quorum 2 (current) | [`0x3bFfFeC4Ed50104E5c32dD737220fa3CBAf018Bd`](https://evm-testscan.dev.opentensor.ai/address/0x3bFfFeC4Ed50104E5c32dD737220fa3CBAf018Bd) | `contracts/src/QuenchEscrow.sol` | job 0: [`jobs/dn_comp-q2.md`](jobs/dn_comp-q2.md), job 1: [`jobs/dns_parse.md`](jobs/dns_parse.md), job 2: [`jobs/ns_parse.md`](jobs/ns_parse.md), job 3: [Redis CRC16](jobs/redis_crc16.md) |
 | v3, quorum 1 | [`0x62501B4843fA9Add2D9a3D96182CD10304B86522`](https://evm-testscan.dev.opentensor.ai/address/0x62501B4843fA9Add2D9a3D96182CD10304B86522) | `contracts/src/QuenchEscrow.sol` | job 3 on: [`jobs/fnmatch-v3.md`](jobs/fnmatch-v3.md) (v3's job 0) |
 | v2 | [`0x1Fde4C1FD9Aa3b909be00620883280CeCd9277DA`](https://evm-testscan.dev.opentensor.ai/address/0x1Fde4C1FD9Aa3b909be00620883280CeCd9277DA) | `contracts/src/QuenchEscrowV2.sol` | jobs 0–2: [`escrow-run.md`](escrow-run.md), [`jobs/fnmatch.md`](jobs/fnmatch.md), [`jobs/dn_comp.md`](jobs/dn_comp.md) |
 
 The deployed v3 source is pinned at commit `30d7c7a`. The current source exposes
 an internal fee hook for the local [v4 experiment](fee-market.md), which has no public
-deployment. The three historical quorum-2 jobs predate the [separate voting path](independent-validation.md).
+deployment. All four quorum-2 jobs used the owner-operated driver. The [separate voting path](independent-validation.md) has only been rehearsed locally.
 
 All three were deployed with netuid 692, a minimum bond of 0.01 τ and the same stake hotkey (`0x2e2f7ae2…472f7c68`) for the 10% buyback. v2 and the first v3 use quorum 1, because then only uid 0 had an EVM key linked. **v3 with quorum 2** was deployed on 2026-12-13 in [tx `0x49509559…c298c5`](https://evm-testscan.dev.opentensor.ai/tx/0x495095591e1db59dcbcb9b5c386a1857b674486450ce1423a4c950ac81c298c5) (block 8650372, 3,742,680 gas), the same source and runtime code as the first v3: of 16,992 bytes, exactly 2 differ, the two references to the `quorum` immutable (1 → 2). Before it, validator B's own EVM key was linked to its hotkey (uid 3, `associate-evm-key`, block 8650364), so both of NetUID 692's validators can vote, and each accept, reject or kill executes only on the second vote. Both validators belong to the subnet owner, so this exercises the multi-validator path; it is not independent consensus.
 

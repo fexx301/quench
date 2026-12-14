@@ -82,6 +82,9 @@ def check(data, requested=None, read_anchor=anchor.anchored_digest):
     submissions = {int(u): t["rust"] for u, t in rec["translations"].items()}
     _require(submissions and all(isinstance(s, str) for s in submissions.values()), "no replayable submissions")
     results = rnd.evaluate_translations(task, submissions, hidden_salt=rec["hidden_salt"])
+    if "representatives" in rec:
+        owners = rnd.representatives({u: t.wasm_sha256 for u, t in results.items() if t.survived_hidden}, rec["hidden_salt"])
+        _require({str(u): v for u, v in owners.items()} == rec["representatives"], "duplicate selection mismatch")
     for uid, result in results.items():
         t = rec["translations"][str(uid)]
         _require((result.verdict, result.survived_hidden) == (t["verdict"], t["survived_hidden"]),

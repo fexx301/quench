@@ -25,6 +25,13 @@ receives no votes, the recorded witness takes two votes and the honest bond surv
 The test never uses a personal wallet. This establishes process separation on one
 machine. Independent operators have yet to run a live test job.
 
+## Redis CRC16 trial
+
+Use the [validator packet](redis-crc16-validator.zip) and confirm its digest
+against the [trial record](../examples/jobs/redis_crc16/README.md).
+The local v3 and v4 tests can be selected with
+`python -m pytest -q tests/test_observer.py -k redis_crc16`.
+
 ## Joining a coordinated testnet run
 
 1. Agree on a job ID, a specific C file, a fixed examples file, the breaker payout address
@@ -37,7 +44,7 @@ machine. Independent operators have yet to run a live test job.
    for untrusted submissions. A proposed command never goes to the shell.
 
 ```sh
-python -m quench escrow-watch --job "$JOB_ID" --material examples/jobs/dns_parse \
+python -m quench escrow-watch --job "$JOB_ID" --material examples/jobs/redis_crc16 \
   --mailbox "$MAILBOX" --breaker "$BREAKER_ADDRESS"
 ```
 
@@ -72,6 +79,6 @@ python -m quench escrow-watch --job "$JOB_ID" --material examples/jobs/dns_parse
   transaction status and on-chain vote before recovery. The local journal is separate
   from the mailbox. A timeout never falls back to the driver's keys.
 
-The three historical quorum-2 jobs used the owner's two validator keys and the original
+The four historical quorum-2 jobs used the owner's two validator keys and the original
 scripted path. The new path has not been used to spend testnet funds. No signing worker
 is enabled by default.

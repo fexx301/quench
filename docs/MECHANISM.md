@@ -13,10 +13,16 @@ re-running the same round gets the same scores.
 | 2. Commit | Each translator returns `sha256(task_id ‖ hotkey ‖ rust)`, then reveals. A reveal that doesn't match the commit scores nothing. | `/commit`, `/reveal`, `protocol.commitment` |
 | 3. Gate | `rustc -F unsafe_code` (`UNSAFE_RUST_REJECTED`), compile errors (`COMPILE_FAILED`). | `judge.admit_translation` |
 | 4. Hidden tests | 120 inputs seeded by a block hash that didn't exist when translators committed. One mismatch: `SEMANTIC_DIVERGENCE_CAUGHT`. | `round.evaluate_translations` |
-| 5. Break window | Survivors join a pending pool for **W = 20 rounds**. Every round, all pending targets plus one canary go to every breaker under opaque, salt-derived ids. | `round.blind`, `round.canary` |
+| 5. Break window | One representative per compiled WASM digest joins the pending pool for **W = 20 rounds**. Breakers receive blinded targets in budgeted slices and a common canary. UIDs with pending submissions cannot participate as breakers. | `round.blind`, `round.canary` |
 | 6. Witnesses | A witness is an input. It counts only if the C side runs it without undefined behaviour (UBSan trap: `C_UB_OUT_OF_DOMAIN`, counted against the breaker) and the outputs differ. | `round.judge_witnesses` |
 | 7. Settle | A kill inside the window pays the breaker and voids the translator's pending reward. A survivor that reaches W unbroken pays its translator. A round counts toward the window only if some breaker found that round's canary: that proves breakers were working, so knocking them offline or running only lazy ones can't run out a backdoor's window. | `round.settle(live=…)` |
 | 8. Weights | Per-round scores feed an EMA. Weights are set with the subnet's commit-reveal (drand timelock). | `chain.set_weights` |
+
+The new signed HTTP protocol includes a fresh nonce in every request. Responses
+bind the caller, path and exact request body. Upgrade miners and validators together.
+A lottery seeded after commitments selects a representative per digest within each task.
+All reveals and the representative mapping are recorded. A recycled UID loses pending
+entries tied to its previous hotkey. C fuel exhaustion earns neither a kill nor a penalty.
 
 Each round is written to `rounds/<block>.json` with the hash of the previous record, so the log is
 tamper-evident. Validator A anchors the first completed round after startup, then every

@@ -54,12 +54,21 @@ class RoundResult:
     scores: dict[int, float] = field(default_factory=dict)
 
 
+def representatives(digests: dict[int, str], salt: str) -> dict[int, int]:
+    """Choose one UID per compiled module by a deterministic post-commit lottery."""
+    owners = {}
+    return {u: owners.setdefault(digests[u], u) for u in sorted(
+        digests, key=lambda uid: hashlib.sha256(f"{salt}|copy|{uid}".encode()).digest())}
+
+
 def evaluate_translations(task: Task, subs: dict[int, str], hidden_salt: str) -> dict[int, TranslationResult]:
     c_wasm = build.compile_c(task.c_src)
     cases = hidden_inputs(task, HIDDEN_TESTS, salt=hidden_salt)
     # Precompute C reference outcomes ONCE per round using a single reusable Runner
     c_run = sandbox.Runner(c_wasm)
     c_outcomes = [c_run.run(d, cap) for d, cap in cases]
+    if not any(not c.trapped for c in c_outcomes):
+        raise ValueError("no comparable C cases")
     out: dict[int, TranslationResult] = {}
     with ThreadPoolExecutor(max(1, min(len(subs), os.cpu_count() or 4))) as pool:  # each compile is its own rustc process
         admitted = dict(zip(subs, pool.map(judge.admit_translation, subs.values())))
