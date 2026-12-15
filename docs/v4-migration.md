@@ -12,14 +12,13 @@ and two breakers. No external operator or paying customer participated.
 [QuenchEscrow v4](escrow-deployments.md). It refuses to post without a public
 `--roster`, explicit `--gas-budget-wei` and `--confirm-testnet`. Start with
 the read-only planner below. The live Quench profile supports one translator,
-one or two breakers, validators 0 and 3, and the testnet-only role wallets.
-The general local rehearsal can handle more translators. Additional operator
-profiles and an external v4 mailbox remain future work.
+one or two breakers, two roster validators (historically 0 and 3), and the testnet-only role wallets.
+The general local rehearsal can handle more translators. For separate validator machines see the [v4 mailbox guide](external-v4.md).
 
 Use the [public roster](../examples/jobs/v4-roster.json) for reference. Each
 operator needs matching local signing accounts. The Quench profile reads its
 test-only EVM wallet store and the separate breaker2-testnet file for UID 5.
-Validator workers sign in separate processes on one host with shared filesystem
+The default local validator workers sign in separate processes on one host with shared filesystem
 access. Process separation does not establish independent custody or ownership.
 The registered validator hotkey authenticates miner requests. Do not commit
 wallets, raw transactions, approval files or the private journal.

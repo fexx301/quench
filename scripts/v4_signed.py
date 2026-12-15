@@ -13,7 +13,7 @@ from eth_account import Account
 from eth_utils import keccak
 
 from neurons.miner import translator_routes
-from quench import anchor, build, judge, observer, protocol, v4_votes as votes
+from quench import anchor, build, judge, observer, protocol, v4_mailbox as mailbox, v4_votes as votes
 from quench.v4_flow import Flow
 from quench.v4_jobs import META, data, require
 from scripts.v4_rehearse import LOCAL_CHAIN, LocalChain, prepare
@@ -68,6 +68,10 @@ def serve_ballots(conn, rpc, account, folder, chain_id):
                 gas = int(rpc("eth_estimateGas", [dict(tx, **{"from":account.address,"value":"0x0"})]), 16)*12//10
                 price = int(rpc("eth_gasPrice", []), 16)
                 require(gas <= plan["max_gas_per_tx"] and price <= plan["max_gas_price_wei"], "gas cap exceeded")
+                member = next(m for m in plan["participants"] if m["address"] == account.address)
+                reserved = sum(v["gas"] * v["price"] for v in signed.values())
+                require(len(signed) < member["max_calls"] and reserved + gas * price <= member["gas_cap_wei"],
+                        "validator's cumulative gas reserve exhausted")
                 nonce = int(rpc("eth_getTransactionCount", [account.address,"pending"]), 16)
                 sig = account.sign_transaction(dict(tx, nonce=nonce, chainId=chain_id, gas=gas, gasPrice=price))
                 signed[slot] = dict(data=payload, gas=gas, price=price, tx="0x"+bytes(sig.hash).hex(),
@@ -153,8 +157,8 @@ class SeparateChain(LocalChain):
         require(intent["value"] == 0 and intent["escrow"] == self.escrow, "unexpected voter intent")
         answer = self.signers[addr].send(self.proposal)
         require("error" not in answer, answer.get("error", "vote refused"))
-        require(answer["data"] == intent["data"] and Account.recover_transaction(answer["raw"]) == addr,
-                "independent decision mismatch")
+        # The same envelope check the live coordinator applies before relaying.
+        mailbox.verify_reply(answer, intent, self.plan)
         return SimpleNamespace(**answer)
 
     def serve(self, uid, caller, routes):
@@ -192,6 +196,7 @@ def rehearse(rpc, folder, source, examples, candidates, breakers, control=None, 
     with ExitStack() as stack:
         chain = SeparateChain(rpc, stack)
         p, subs = prepare(chain, source, examples, candidates, breakers)
+        chain.plan = p
         caller = Keypair.create_from_uri("//Local" + secrets.token_hex(16))
         hk = caller.ss58_address
         p["control_sha256"] = votes.sha(control) if control else None

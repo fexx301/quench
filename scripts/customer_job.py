@@ -79,7 +79,7 @@ def run(a) -> int:
         raise SystemExit("An existing v4 journal cannot be resumed on v3.")
     if prior is None and version != 3:
         raise SystemExit("Only v3 is available for explicit rollback.")
-    if a.roster or a.gas_budget_wei or a.control or a.funding:
+    if a.roster or a.gas_budget_wei or a.control or a.funding or getattr(a, "external_validator", None):
         raise SystemExit("Do not pass v4 options to a legacy job.")
     if prior is not None and (prior.get("c_src") != c_src or
                               prior.get("examples") != [[d.hex(), cap] for d, cap in examples]):

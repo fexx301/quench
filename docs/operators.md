@@ -77,7 +77,7 @@ quench verify rounds-rehearsal --rejudge 1 --anchors 0
 Check the round for responses, counted windows and replayable results. A missing
 canary pauses window progress. Keep the next round's secret private. Coordinate
 weight submissions and anchoring separately. For escrow voting follow the
-[independent operator guide](independent-validation.md). The mailbox targets v3. See the [v4 customer guide](v4-migration.md) for the default path.
+[independent operator guide](independent-validation.md). The legacy --mailbox targets v3. Use [external v4 voting](external-v4.md) for new jobs. See the [v4 customer guide](v4-migration.md) for the default path.
 
 ## Evidence for an external trial
 
