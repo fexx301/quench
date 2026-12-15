@@ -16,6 +16,17 @@ Choose a musl function and press **Run all three**. The same bytes run through C
 two Rust rewrites. One is a deliberately faulty test submission. Change the input or
 replay 400 archived cases and the original kill. No wallet, model or upload is involved.
 
+## Review a migration in Studio
+
+[Open Migration Studio](https://quenchai.duckdns.org/studio) and choose one of four archived
+musl trials. Replay 400 cases in the browser and download the surviving Rust,
+a Markdown report and the original job certificate. No upload or wallet required.
+The archive contains Quench-operated v3 trials. New testnet jobs use v4.
+
+[Model break-even](https://quenchai.duckdns.org/studio#economics) ·
+[Draft a public pilot request](https://quenchai.duckdns.org/studio#pilot) ·
+[Acquisition plan](docs/ACQUISITION.md) · [Case study template](docs/TRIAL.md)
+
 ## V4 is the default for new testnet jobs
 
 [Two funded trials](docs/jobs/v4-migration.md) settled through the general
