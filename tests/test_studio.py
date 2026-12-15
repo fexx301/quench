@@ -9,3 +9,30 @@ import pytest
 def test_studio_economics():
     root = Path(__file__).resolve().parents[1]
     subprocess.run(["node", str(root / "scripts/test_economics.cjs")], check=True)
+
+
+def test_static_routes_include_operators(tmp_path):
+    import json
+    import threading
+    import urllib.request
+    from neurons import dashboard as d
+    root = Path(__file__).resolve().parents[1]
+    srv = d._HardenedDashboardServer(("127.0.0.1", 0), d.handler(
+        d.Log(tmp_path, 600, d.Roster(None, 692)), root / "dashboard" / "index.html"))
+    threading.Thread(target=srv.serve_forever, daemon=True).start()
+    try:
+        base = f"http://127.0.0.1:{srv.server_port}"
+        def fetch(path):
+            with urllib.request.urlopen(base + path, timeout=10) as r:
+                return r.headers["Content-Type"], r.read().decode()
+        for path in ("/", "/studio", "/playground", "/operators"):
+            kind, body = fetch(path)
+            assert kind.startswith("text/html") and "</html>" in body
+            assert path == "/operators" or 'href="/operators"' in body
+        kind, body = fetch("/operators.js")
+        assert kind.startswith("text/javascript") and "/api/summary" in body
+        summary = json.loads(fetch("/api/summary")[1])
+        assert summary["roster_live"] is False and summary["roster_updated"] is None
+    finally:
+        srv.shutdown()
+        srv.server_close()

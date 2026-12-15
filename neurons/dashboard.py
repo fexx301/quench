@@ -59,6 +59,7 @@ class Roster:
     def __init__(self, network: str | None, netuid: int, every_s: int = 300):
         self.neurons = [describe(u, hk) for u, hk in enumerate(FALLBACK_UIDS)]
         self.from_chain = False
+        self.updated_at = None
         if network:
             threading.Thread(target=self._loop, args=(network, netuid, every_s), daemon=True).start()
 
@@ -70,6 +71,7 @@ class Roster:
                 sub = sub or chain.connect(network)
                 self.neurons = [describe(n["uid"], n["hotkey"], n["role"], n["permit"]) for n in chain.neurons(sub, netuid)]
                 self.from_chain = True
+                self.updated_at = time.time()
             except Exception:  # keep the last good roster; the page says where it came from
                 sub = None
             time.sleep(every_s)
@@ -279,6 +281,7 @@ class Log:
                 "network": "Bittensor testnet", "netuid": 692, "window": BREAK_WINDOW, "now": time.time(),
                 "interval": self.interval, "escrow_job": featured_job, "customer_jobs": live_jobs,
                 "explorer": EXPLORER, "escrow": ESCROW, "neurons": self.roster.neurons, "roster_live": self.roster.from_chain,
+                "roster_updated": getattr(self.roster, "updated_at", None),
                 "totals": totals, "miners": per, "kill_log": kill_log[-8:][::-1],
                 "families": [{"name": f, "whole": f in WHOLE_PROGRAMS, "real": f in REAL_WORLD, "rounds": n} for f, n in fam_count.items()],
                 "ema": state.get("ema", {}), "last_weights_block": state.get("last_weights_block"),
@@ -336,9 +339,9 @@ def handler(log: Log, page: Path):
             path = self.path.split("?", 1)[0]
             if path in ("/", "/index.html"):
                 return self._send(200, page.read_bytes(), "text/html; charset=utf-8")
-            if path in ("/studio", "/studio.js", "/economics.js"):
-                filename = "studio.html" if path == "/studio" else path[1:]
-                mime = "text/html" if path == "/studio" else "text/javascript"
+            if path in ("/studio", "/studio.js", "/economics.js", "/operators", "/operators.js"):
+                filename = path[1:] if path.endswith(".js") else path[1:] + ".html"
+                mime = "text/javascript" if path.endswith(".js") else "text/html"
                 return self._send(200, (page.parent / filename).read_bytes(), mime + "; charset=utf-8")
             if path in ("/playground", "/play/runner.js"):
                 name, kind = ("playground.html", "text/html") if path == "/playground" else ("play/runner.js", "text/javascript")
