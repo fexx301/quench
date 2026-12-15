@@ -17,9 +17,10 @@ Confirm both hashes against the organizer's separate copy. Give miners only job.
 The Quench checkout contains a local reference implementation. Keep it out of
 the miner request and disclose its availability when interpreting the results.
 
-The existing independent voting path targets Bittensor testnet 692, EVM chain
+The commands below are the legacy voting path on Bittensor testnet 692, EVM chain
 945, quorum-2 v3 contract `0x3bFfFeC4Ed50104E5c32dD737220fa3CBAf018Bd`.
-V4 is local only. Coordinate the two validator operators, their UIDs and ownership,
+V4 is deployed and is the default for new jobs; a separate v4 voter follows
+[external v4 voting](../../../docs/external-v4.md) instead. Coordinate the two validator operators, their UIDs and ownership,
 a dedicated shared mailbox, the breaker payee, and the spending cap before posting.
 Use matching Quench protocol versions. The driver defaults to a 0.03 test TAO
 fee, 0.01 per bond, 60 break blocks and 20 audit blocks. Gas and any model
