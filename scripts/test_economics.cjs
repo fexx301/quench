@@ -1,0 +1,14 @@
+const assert = require('node:assert/strict');
+const scenario = require('../dashboard/economics.js');
+const base = {tier:5,jobs:100,translators:25,breakers:25,host:7.09,extra:0};
+const at = overrides => scenario({...base,...overrides});
+assert.equal(at().translatorFloor,51);
+assert.equal(at().breakerFloor,178);
+assert.equal(at().combinedFloor,79);
+assert.equal(at().gross,500);
+assert.ok(at().combinedNet > 0 && at().breakerNet < 0);
+assert.ok(at({jobs:177}).breakerNet < 0 && at({jobs:178}).breakerNet >= 0);
+assert.equal(at({jobs:0}).translatorNet,-7.09);
+assert.equal(at({extra:5}).combinedFloor,null);
+assert.equal(at({tier:20}).rounds,60);
+assert.equal(at({tier:50}).rounds,180);

@@ -104,7 +104,7 @@ pre {white-space:pre;overflow:auto;max-height:430px;background:var(--bg-2);paddi
       <b>quench</b><span>Subnet 692 · Bittensor testnet</span>
     </div>
     <div class="spacer"></div>
-    <a href="/">← Live dashboard</a>
+    <a href="/studio">Studio</a> <a href="/">Dashboard</a>
   </header>
   <main>
     <div class="intro">
@@ -222,6 +222,8 @@ async function load() {
     reset();
   } catch(e) { if (token===revision) $('status').textContent = 'Cannot load this record. Try another function or reload.'; }
 }
+const selected = new URLSearchParams(location.search).get('job');
+if ([...$('job').options].some(option => option.value === selected)) $('job').value = selected;
 $('job').onchange = load;
 $('hex').oninput = $('cap').oninput = clear;
 $('reset').onclick = reset;

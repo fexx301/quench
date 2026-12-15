@@ -336,6 +336,10 @@ def handler(log: Log, page: Path):
             path = self.path.split("?", 1)[0]
             if path in ("/", "/index.html"):
                 return self._send(200, page.read_bytes(), "text/html; charset=utf-8")
+            if path in ("/studio", "/studio.js", "/economics.js"):
+                filename = "studio.html" if path == "/studio" else path[1:]
+                mime = "text/html" if path == "/studio" else "text/javascript"
+                return self._send(200, (page.parent / filename).read_bytes(), mime + "; charset=utf-8")
             if path in ("/playground", "/play/runner.js"):
                 name, kind = ("playground.html", "text/html") if path == "/playground" else ("play/runner.js", "text/javascript")
                 return self._send(200, (page.parent / name).read_bytes(), kind + "; charset=utf-8")
