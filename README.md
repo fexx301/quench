@@ -97,7 +97,7 @@ pie showData
   "Staked to subnet 692" : 10
 ```
 
-The 10% is staked through the 0x805 precompile, so paid jobs buy the subnet's own stake ([example close](https://evm-testscan.dev.opentensor.ai/tx/0xa1a2ab5baa11dc5733551344d7e8d546d4d1cd996b826792818af4d07df3d959)).
+Under the escrow rules, 10% of the fee is staked to subnet 692 through the 0x805 precompile ([example close](https://evm-testscan.dev.opentensor.ai/tx/0xa1a2ab5baa11dc5733551344d7e8d546d4d1cd996b826792818af4d07df3d959)).
 When do fees alone cover the operators? The [break-even calculator](https://quenchai.duckdns.org/studio#economics) and [fee-market model](docs/fee-market.md) give these monthly floors:
 
 | At a $5 fee, 25 translators and 25 breakers | Jobs per month to cover costs |
@@ -505,7 +505,7 @@ Quench was designed independently. After choosing the idea, we ran a prior-art s
 | Tasks | 8 whole C programs (stdin/stdout) | 23 families (12 whole programs, 3 taken verbatim from musl libc and SipHash), all re-parameterised every round (buffer in, buffer out) |
 | Hiding a found bug | pays in every case simulated (`scripts/withholding.py`, row Probus) | loses at every discovery rate once the validator's pre-payout audit catches the bug a third of the time; for a bug that also escapes the audit, breaks even at 2% of rounds and loses above that (rows Q-audit, Q-emission) |
 | Audit trail | Merkle-chained ledger, offline verify | hash-chained round log; `quench verify` also re-judges logged rounds from scratch |
-| Economics | none | `QuenchEscrow` on the Bittensor EVM: bonds, quorum-attested kills with on-chain witnesses, 10% fee buyback staked via 0x805 |
+| Economics | none | `QuenchEscrow` on the Bittensor EVM: bonds, quorum-attested kills with on-chain witnesses, 10% of each fee staked to the subnet via 0x805 |
 
 We credit Probus for reaching this design space first.
 
