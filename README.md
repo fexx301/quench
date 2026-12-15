@@ -76,10 +76,10 @@ and every validator vote is rebuilt from the voter's own copy of the inputs befo
 ```mermaid
 flowchart TD
   P["Customer posts the C hash<br/>and a 0.03 test TAO fee"] --> T["Translator commits to a hash,<br/>bonds 0.01, then discloses the Rust"]
-  T --> VTwo validators rebuild<br/>the module and vote
+  T --> V{"Two validators rebuild<br/>the module and vote"}
   V -->|accepted| W["Break window<br/>breakers fuzz Rust against C"]
   W -->|"an input where they disagree"| K["Kill, two votes<br/>bond paid to the breaker"]
-  W -->|"window closes"| APre-payout audit<br/>symbolic + seeded fuzz
+  W -->|"window closes"| A{"Pre-payout audit<br/>symbolic + seeded fuzz"}
   A -->|"bug found"| X["Bond burned"]
   A -->|survives| C["Coverage vote: breakers<br/>that caught the planted control"]
   C --> S["Close: 70% translator · 20% breakers<br/>· 10% staked to the subnet"]
