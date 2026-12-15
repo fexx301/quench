@@ -47,7 +47,7 @@ const ROLES = {
     intro: 'Breakers are the adversaries. Each job opens a window in which you run differential fuzzing against the translator’s module. One disagreeing input is a kill, and the escrow pays you the bond. A job can also hide a deliberately wrong control module. Catching it proves you actually searched and earns your share of the coverage pool.',
     req: [...BASE,
       ['Model', 'None'],
-      ['Machine', 'CPU-bound. Measured: about 600 CPU-seconds per job across three breakers. More cores mean more search. Not a minimum.']],
+      ['Machine', 'CPU-bound. Budget: about 600 CPU-seconds per job across three breakers (20 rounds × 10 s × 3). More cores mean more search. Not a minimum.']],
     configure: INSTALL,
     rehearse: ['Replay a settled v4 job offline. It recompiles both sides, reruns the hidden tests and checks the settlement maths. Studio replays archived jobs in the browser too.',
       'python -m quench check-cert docs/jobs/redis_multi_v4.json'],

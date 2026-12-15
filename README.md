@@ -19,13 +19,13 @@
 
 <img src="docs/media/studio-replay.gif" alt="Quench Studio: choosing the musl dns_parse job, replaying its 400 recorded cases in the browser, and opening the surviving safe Rust" width="100%" />
 
-<sub>Unedited capture of <a href="https://quenchai.duckdns.org/studio">Studio</a> replaying an archived musl <code>dns_parse</code> job (escrow v3, every participant run by Quench). The browser re-runs C and Rust on 400 recorded cases. No wallet, upload or model.</sub>
+<sub>Scripted capture of the real <a href="https://quenchai.duckdns.org/studio">Studio</a> page, with an added cursor and slowed pacing: the replay itself takes about 0.1 s. It replays an archived musl <code>dns_parse</code> job (escrow v3, every participant run by Quench), re-running C and Rust on 400 recorded cases in the browser. No wallet, upload or model.</sub>
 
 <br /><br />
 
 | 368 / 368 | 16 / 16 | 11 | 23 |
 | :---: | :---: | :---: | :---: |
-| **held-out backdoors caught by the pre-payout audit** | **attacks on the judge refused** | **escrow jobs settled on testnet** | **task families, re-drawn every round** |
+| **held-out backdoors caught by the pre-payout audit, with 0 / 23 correct references flagged** | **attacks on the judge refused** | **escrow jobs settled on testnet** | **task families re-parameterised every round, 3 taken verbatim from musl and SipHash** |
 
 <sub>Bittensor testnet, subnet 692 · 2026 Bittensor Global Hackathon, Track 1 · MIT. Every count is reproducible from this repo: <a href="docs/audit-heldout.md">audit</a>, <code>scripts/attack_lab.py</code>, <a href="docs/escrow-deployments.md">escrow jobs</a>, <code>quench/tasks</code>. All escrow roles so far were operated by Quench.</sub>
 
@@ -43,8 +43,8 @@ Send one self-contained C function and a few example inputs. Quench returns:
 
 | Path | Output | Evidence it does what the C did |
 |---|---|---|
-| c2rust | Rust that keeps C's raw pointers in `unsafe` | Matched the C on our hidden tests, so it is faithful, but our gate refuses all four outputs ([c2rust.md](docs/c2rust.md)) |
-| One-shot LLM | Safe-looking Rust | Usually right, but nothing says which answer is wrong, and a planted backdoor passed a live round's 120 hidden tests 91 of 91 times ([one-shot.md](docs/one-shot.md)) |
+| c2rust | Rust that keeps C's raw pointers in `unsafe` | Matched the C on 120/120 hidden tests on four tasks, but keeps `unsafe`, so our gate refuses all four ([c2rust.md](docs/c2rust.md)) |
+| One-shot LLM | Safe-looking Rust | Usually right, but Claude Haiku 5.5's first answers were wrong 3 times in 96 and nothing says which. Tests alone cannot tell either: our staged backdoor passed a live round's 120 hidden tests 91 of 91 times ([one-shot.md](docs/one-shot.md)) |
 | **Quench** | Safe Rust | Hidden tests, a paid break window, a pre-payout audit and a replayable certificate |
 
 Survival is evidence, not a proof of equivalence on every input. Quench says so in every report.
@@ -90,7 +90,8 @@ If no module survives, the customer gets the whole fee back. Without a coverage 
 ## Where the fee goes
 
 ```mermaid
-pie showData title A surviving v4 job's fee, in percent
+pie showData
+  title A surviving v4 job's fee, in percent
   "Surviving translators" : 70
   "Coverage breakers" : 20
   "Staked to subnet 692" : 10
@@ -139,7 +140,9 @@ coordinator verifies each signed envelope before relaying it. This is rehearsed 
 | 11 escrow jobs settled, 10 with live miners, 3 on v4 | A customer-selected function or paid demand |
 | Two validator accounts voting with quorum 2 | Independent ownership of those validators (both are Quench's) |
 | Kills with witnesses on chain, 10% subnet staking | An advantage over a centralised fuzzing baseline ([competition.md](docs/competition.md)) |
-| Separate-machine voting rehearsed on a local chain | Mainnet registration, or any production scale |
+| | Mainnet registration, or any production scale |
+
+Rehearsed locally, not on testnet: the separate-voter protocol, with separate signer processes and directories on one machine and a disposable Anvil chain.
 
 Full component list: [what is real and what isn't yet](#what-is-real-and-what-isnt-yet).
 
@@ -185,7 +188,7 @@ Every verdict is decided by code, never by an LLM judge:
 `python scripts/attack_lab.py` runs each attack live and prints its refusal (16/16 refused; also part of the test suite). Copying last round's answer into a new round fails in all 230 seed pairs across the 23 families; before the generated stage, 6 pairs passed because their parameter change wasn't exercised by the hidden tests ([`docs/copying.md`](docs/copying.md)).
 
 <details>
-<summary><b>Determinism, the task interface and the 20 rotating families</b></summary>
+<summary><b>Determinism, the task interface and the 20 staged families</b></summary>
 
 C and Rust both run as WASM with no imports, in a fresh fuel-metered wasmtime store per input. Every validator gets the same result: CI replays 8 scored rounds on Linux and requires the same SHA-256 per round as the committed macOS run (`docs/determinism.txt`). rustc is pinned (`rust-toolchain.toml`): with an unpinned compiler, one of the 8 rounds differed because the breaker, whose dictionary comes from the compiled WASM, found a different witness set. clang is pinned too: C is compiled by the clang 22 inside the `ziglang` wheel (`ziglang==0.17.1` in `pyproject.toml`), the same build on macOS and Linux, so every validator gets byte-identical C WASM and the same fuel counts.
 
