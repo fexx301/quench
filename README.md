@@ -1,81 +1,156 @@
-<h1 align="center">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/quench-logo-on-dark.svg">
-    <img src="docs/brand/quench-logo-on-light.svg" alt="Quench" width="390">
-  </picture>
-</h1>
+<div align="center">
 
-A Bittensor subnet that turns legacy C into memory-safe Rust, and pays miners to prove translations wrong.
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/brand/quench-logo-on-dark.svg">
+  <img src="docs/brand/quench-logo-on-light.svg" alt="Quench" width="360">
+</picture>
 
-**Testnet subnet: NetUID 692** · 2026 Bittensor Global Hackathon, Track 1 (Build a Subnet) · MIT
+<br /><br />
 
-**[Watch the demo](https://youtu.be/4alrvOXZxxM)** · **[Try the Playground](https://quenchai.duckdns.org/playground)** ·
-[Replay a live round](#replay-a-public-round) · [Run a validator](docs/independent-validation.md)
+**Legacy C in, memory-safe Rust out, and a Bittensor market that pays miners to prove the translation wrong.**
 
-Choose a musl function and press **Run all three**. The same bytes run through C and
-two Rust rewrites. One is a deliberately faulty test submission. Change the input or
-replay 400 archived cases and the original kill. No wallet, model or upload is involved.
+<p>
+  <a href="https://quenchai.duckdns.org/studio"><strong>Open Studio</strong></a> ·
+  <a href="https://quenchai.duckdns.org/playground"><strong>Try the Playground</strong></a> ·
+  <a href="https://quenchai.duckdns.org/operators"><strong>Run a role</strong></a> ·
+  <a href="https://youtu.be/4alrvOXZxxM"><strong>Watch the demo</strong></a> ·
+  <a href="#verify-it-yourself"><strong>Verify the evidence</strong></a>
+</p>
 
-## Review a migration in Studio
+<img src="docs/media/studio-replay.gif" alt="Quench Studio: choosing the musl dns_parse job, replaying its 400 recorded cases in the browser, and opening the surviving safe Rust" width="100%" />
 
-[Open Migration Studio](https://quenchai.duckdns.org/studio) and choose one of four archived
-musl trials. Replay 400 cases in the browser and download the surviving Rust,
-a Markdown report and the original job certificate. No upload or wallet required.
-The archive contains Quench-operated v3 trials. New testnet jobs use v4.
+<sub>Scripted capture of the real <a href="https://quenchai.duckdns.org/studio">Studio</a> page, with an added cursor and slowed pacing: the replay itself takes about 0.1 s. It replays an archived musl <code>dns_parse</code> job (escrow v3, every participant run by Quench), re-running C and Rust on 400 recorded cases in the browser. No wallet, upload or model.</sub>
 
-[Model break-even](https://quenchai.duckdns.org/studio#economics) ·
-[Draft a public pilot request](https://quenchai.duckdns.org/studio#pilot) ·
-[Acquisition plan](docs/ACQUISITION.md) · [Case study template](docs/TRIAL.md)
+<br /><br />
 
-## V4 is the default for new testnet jobs
+| 368 / 368 | 16 / 16 | 11 | 23 |
+| :---: | :---: | :---: | :---: |
+| **held-out backdoors caught by the pre-payout audit, with 0 / 23 correct references flagged** | **attacks on the judge refused** | **escrow jobs settled on testnet** | **task families re-parameterised every round, 3 taken verbatim from musl and SipHash** |
 
-[Two funded trials](docs/jobs/v4-migration.md) settled through the general
-v4 driver. Each paid two breakers 0.003 test TAO apiece, with the paid Rust
-surviving. Both validator processes and all miners belonged to Quench.
-The [operator guide](docs/v4-migration.md) covers wallet requirements, gas
-ceilings, and how to resume jobs on their original contract.
+<sub>Bittensor testnet, subnet 692 · 2026 Bittensor Global Hackathon, Track 1 · MIT. Every count is reproducible from this repo: <a href="docs/audit-heldout.md">audit</a>, <code>scripts/attack_lab.py</code>, <a href="docs/escrow-deployments.md">escrow jobs</a>, <code>quench/tasks</code>. All escrow roles so far were operated by Quench.</sub>
+
+</div>
+
+---
+
+## What you get
+
+Send one self-contained C function and a few example inputs. Quench returns:
+
+1. **Safe Rust.** `#![no_std]`, compiled under `-F unsafe_code`, so `unsafe` cannot be re-allowed.
+2. **A certificate anyone can re-run.** `quench check-cert` rebuilds the C, recompiles the Rust, replays every hidden case and kill, and checks the settlement against the chain.
+3. **Paid adversarial search.** Breakers were paid to find one input where the Rust and the C disagree. A translation pays its author only if it survives that window and a final audit.
+
+| Path | Output | Evidence it does what the C did |
+|---|---|---|
+| c2rust | Rust that keeps C's raw pointers in `unsafe` | Matched the C on 120/120 hidden tests on four tasks, but keeps `unsafe`, so our gate refuses all four ([c2rust.md](docs/c2rust.md)) |
+| One-shot LLM | Safe-looking Rust | Usually right, but Claude Haiku 5.5's first answers were wrong 3 times in 96 and nothing says which. Tests alone cannot tell either: our staged backdoor passed a live round's 120 hidden tests 91 of 91 times ([one-shot.md](docs/one-shot.md)) |
+| **Quench** | Safe Rust | Hidden tests, a paid break window, a pre-payout audit and a replayable certificate |
+
+Survival is evidence, not a proof of equivalence on every input. Quench says so in every report.
+
+### One honest example
+
+**[V4 job 0](docs/jobs/redis_crc16_v4.md), Redis 7.2.4 CRC16.** The paid Rust survived 400 checks and the audit. A breaker
+caught the job's deliberately wrong byte-order control in 10 signed rounds, proving it searched, and withdrew 20% of the
+0.03 test TAO fee. Quench operated both validators and every miner; Redis did not commission it. Replay it:
 
 ```sh
-quench check-cert docs/jobs/redis_multi_v4.json --anchor
-quench check-cert docs/jobs/dns_multi_v4.json --anchor
+python -m quench check-cert docs/jobs/redis_crc16_v4.json --anchor
 ```
 
 [Local v5 settlement benchmark](docs/settlement-gas.md) · Five functions
 settled at 87% less gas per function than separate local v4 jobs. One
 function saved 36.6%. V5 has no live deployment.
 
-## Redis CRC16 on testnet
+## Try it in 60 seconds
 
-**V4 paid a breaker 0.006 test TAO without a fault in the paid translation.**
-In [v4 job 0](docs/jobs/redis_crc16_v4.md), the breaker spotted a separate
-byte-order control in 10 signed rounds. The paid Rust survived 400 checks and
-the audit. The breaker withdrew 20% of the 0.03 fee. Quench operated both
-validator accounts. [Replay the evidence](docs/jobs/redis_crc16_v4.json)
-with `python -m quench check-cert docs/jobs/redis_crc16_v4.json --anchor`.
+| | What happens | Needs |
+|---|---|---|
+| **[Studio](https://quenchai.duckdns.org/studio)** | Pick one of four archived musl jobs, replay 400 cases, download the Rust, a Markdown review and the original certificate. Also hosts the [break-even calculator](https://quenchai.duckdns.org/studio#economics) and a [public pilot request](https://quenchai.duckdns.org/studio#pilot). | A browser |
+| **[Playground](https://quenchai.duckdns.org/playground)** | Press **Run all three**: the same bytes go through the C, an honest Rust rewrite and a deliberately faulty one. Change the input or replay the original kill. | A browser |
+| **[Replay a live round](#replay-a-public-round)** | `python -m quench replay` fetches the latest anchored round, checks it against the testnet EVM and re-judges it locally. | [Quick start](#quick-start) |
+| **[Run a role](https://quenchai.duckdns.org/operators)** | Six steps for a translator, breaker or validator, from a wallet-free rehearsal to verified participation. | A checkout |
 
-[Plan a v4 job or rehearse a multi-miner settlement](docs/v4-migration.md#try-the-first-phase).
-The planner is read-only and the rehearsal runs on local Anvil.
+## How a job settles
 
-### Earlier v3 trial
+New testnet jobs use the [v4 escrow](docs/v4-migration.md) on the Bittensor EVM. Every arrow below is a contract call,
+and every validator vote is rebuilt from the voter's own copy of the inputs before it is signed.
 
-[Job 3](docs/jobs/redis_crc16.md) on the quorum-2 v3 escrow used the public Redis 7.2.4
-CRC16 function. Both Rust submissions passed 400 checks. A breaker caught the deliberately
-incorrect submission in round one. [The surviving Rust](docs/jobs/redis_crc16.rs) completed
-19 rounds and the audit. The [certificate](docs/jobs/redis_crc16.json) verified against
-12 receipts, including six votes and two withdrawals. Quench operated both validators.
-Redis did not commission this trial.
-
-```sh
-python -m quench check-cert docs/jobs/redis_crc16.json --anchor
+```mermaid
+flowchart TD
+  P["Customer posts the C hash<br/>and a 0.03 test TAO fee"] --> T["Translator commits to a hash,<br/>bonds 0.01, then discloses the Rust"]
+  T --> V{"Two validators rebuild<br/>the module and vote"}
+  V -->|accepted| W["Break window<br/>breakers fuzz Rust against C"]
+  W -->|"an input where they disagree"| K["Kill, two votes<br/>bond paid to the breaker"]
+  W -->|"window closes"| A{"Pre-payout audit<br/>symbolic + seeded fuzz"}
+  A -->|"bug found"| X["Bond burned"]
+  A -->|survives| C["Coverage vote: breakers<br/>that caught the planted control"]
+  C --> S["Close: 70% translator · 20% breakers<br/>· 10% staked to the subnet"]
 ```
 
-After [setup](#quick-start), omit `--anchor` for offline replay. The trial used the
-deployed protocol at `cb166479dbbc`. See [deployment status](#what-is-real-and-what-isnt-yet)
-for the subsequent miner and validator upgrade.
+If no module survives, the customer gets the whole fee back. Without a coverage quorum, the 20% returns to the customer too.
 
-The first upgraded validator A round was [8657735](https://evm-testscan.dev.opentensor.ai/tx/0x52f2c779cf7cf6d281c6269ce2f2d080aba5cfeda5302d911e560fb0dcb3c480).
-Run `python -m quench replay --block 8657735` to check the anchor, task selection,
-three translation verdicts and both recorded mismatches.
+## Where the fee goes
+
+```mermaid
+pie showData
+  title A surviving v4 job's fee, in percent
+  "Surviving translators" : 70
+  "Coverage breakers" : 20
+  "Staked to subnet 692" : 10
+```
+
+Under the escrow rules, 10% of the fee is staked to subnet 692 through the 0x805 precompile ([example close](https://evm-testscan.dev.opentensor.ai/tx/0xa1a2ab5baa11dc5733551344d7e8d546d4d1cd996b826792818af4d07df3d959)).
+When do fees alone cover the operators? The [break-even calculator](https://quenchai.duckdns.org/studio#economics) and [fee-market model](docs/fee-market.md) give these monthly floors:
+
+| At a $5 fee, 25 translators and 25 breakers | Jobs per month to cover costs |
+|---|---:|
+| Translators | 51 |
+| Pooled across both roles | 79 |
+| Breakers | 178 |
+
+<sub>Proposals, not results. Assumes $7.09 a month of hosting per operator (the live subnet's Hetzner CX23), $0.0033 of search and $0.0005 of translation per job, all translations correct, successful staking and coverage quorum. Gas, labour and validator costs are excluded. A three-round simulation at 178 jobs still loses $2.33 per breaker per month on average. See <a href="docs/ECONOMICS.md">ECONOMICS</a> and <a href="docs/fee-market.md">fee-market</a>.</sub>
+
+## Run a role
+
+The **[Operators portal](https://quenchai.duckdns.org/operators)** walks each role through six steps: understand the role,
+prerequisites, configure, local rehearsal, join testnet, verify participation. The first four need no wallet.
+
+| Role | Does | Earns | At risk |
+|---|---|---|---|
+| Translator | Writes the safe Rust | 70% of a surviving job's fee | 0.01 test TAO bond per job |
+| Breaker | Finds an input where Rust and C disagree | The bond on a kill, or a share of 20% coverage | Gas only |
+| Validator | Rebuilds each decision and signs one ballot | Subnet emissions, nothing from the fee | Gas only |
+
+A validator no longer has to share a host with the coordinator. [`scripts/v4_operator.py`](docs/external-v4.md) gives a separate
+voter a wallet-free preflight, a check-in that agrees the plan before anyone is funded, and an opt-in signer that keeps the key,
+inputs and journal on the voter's machine. Only proposals and signed transactions cross a private shared folder, and the
+coordinator verifies each signed envelope before relaying it. This is rehearsed on a local chain with separate processes;
+**no outside operator has voted on testnet yet.** Details: [`docs/external-v4.md`](docs/external-v4.md) · [`docs/operators.md`](docs/operators.md).
+
+## Why Bittensor
+
+- **Verification is adversarial, so it needs a market.** A test suite checks what its author thought of. Quench pays strangers per break and pays the translator only after the break window, so hiding a found bug forfeits it ([withholding analysis](docs/MECHANISM.md)).
+- **Yuma consensus pays the emission rounds.** Translators and breakers on subnet 692 have been paid by Yuma since epoch 8616298 (translator 58.6%, breaker 41.4% of miner emission).
+- **The Bittensor EVM holds the money.** Fees, bonds, quorum-attested kills with on-chain witnesses and the 10% subnet stake all settle in `QuenchEscrow` on chain 945.
+- **Deterministic judging lets every validator agree.** C and Rust run as import-free, fuel-metered WASM with a pinned rustc and clang. CI requires Linux to reproduce the committed macOS scores byte for byte.
+
+## Status
+
+| Proven on testnet | Not proven yet |
+|---|---|
+| Subnet 692 running since epoch 8616298 with Yuma payouts | An outside operator in any role |
+| 11 escrow jobs settled, 10 with live miners, 3 on v4 | A customer-selected function or paid demand |
+| Two validator accounts voting with quorum 2 | Independent ownership of those validators (both are Quench's) |
+| Kills with witnesses on chain, 10% subnet staking | An advantage over a centralised fuzzing baseline ([competition.md](docs/competition.md)) |
+| | Mainnet registration, or any production scale |
+
+Rehearsed locally, not on testnet: the separate-voter protocol, with separate signer processes and directories on one machine and a disposable Anvil chain.
+
+Full component list: [what is real and what isn't yet](#what-is-real-and-what-isnt-yet).
+
+---
 
 ## The problem
 
@@ -96,6 +171,9 @@ Nobody is paid to find the inputs where a translation goes wrong.
 
 Every verdict is decided by code, never by an LLM judge:
 
+<details>
+<summary><b>All ten verdicts</b></summary>
+
 | Verdict | Meaning |
 |---|---|
 | `UNSAFE_RUST_REJECTED` | rustc refused `unsafe` (`-F unsafe_code` cannot be re-allowed) |
@@ -109,7 +187,12 @@ Every verdict is decided by code, never by an LLM judge:
 | `INSUFFICIENT_VALIDATOR_CONSENSUS` | escrow: fewer than `quorum` permitted validators attested to an accept or kill |
 | `FORBIDDEN_CONSTRUCT` | the source could read the judge's files or environment at compile time (`include!`, `env!`, `#[path]`, unapproved C headers or `#embed`), so it is refused before the compiler runs |
 
+</details>
+
 `python scripts/attack_lab.py` runs each attack live and prints its refusal (16/16 refused; also part of the test suite). Copying last round's answer into a new round fails in all 230 seed pairs across the 23 families; before the generated stage, 6 pairs passed because their parameter change wasn't exercised by the hidden tests ([`docs/copying.md`](docs/copying.md)).
+
+<details>
+<summary><b>Determinism, the task interface and the 20 staged families</b></summary>
 
 C and Rust both run as WASM with no imports, in a fresh fuel-metered wasmtime store per input. Every validator gets the same result: CI replays 8 scored rounds on Linux and requires the same SHA-256 per round as the committed macOS run (`docs/determinism.txt`). rustc is pinned (`rust-toolchain.toml`): with an unpinned compiler, one of the 8 rounds differed because the breaker, whose dictionary comes from the compiled WASM, found a different witness set. clang is pinned too: C is compiled by the clang 22 inside the `ziglang` wheel (`ziglang==0.17.1` in `pyproject.toml`), the same build on macOS and Linux, so every validator gets byte-identical C WASM and the same fuel counts.
 
@@ -139,6 +222,8 @@ All tasks share one interface: `target(input, out) -> rc`. An `rc` of 0 or more 
 | `url_norm` | whole program: RFC 3986 normaliser; escapes decoded before dot-segment removal, host lowered without lowering kept escapes, port compared as a number |
 
 Every family passes `python scripts/check_family.py <name>`: the reference matches C on 400 inputs and under fuzzing, the per-family naive translation is caught, and generated inputs hit no C undefined behaviour.
+
+</details>
 
 ## Incentives (summary)
 
@@ -185,6 +270,86 @@ the two-process escrow test. Node runs the Playground WebAssembly checks. Use
 precompiled modules in a time-limited worker. Use the [CLI](#certificates) for a full
 source rebuild, audit and testnet checks.
 
+## Verify it yourself
+
+Every claim above has a command. After the [quick start](#quick-start):
+
+```sh
+python -m quench replay                                        # latest anchored emission round, re-judged
+python -m quench check-cert docs/jobs/redis_multi_v4.json --anchor   # a two-breaker v4 settlement
+python -m quench check-cert docs/jobs/dns_multi_v4.json --anchor
+python scripts/attack_lab.py                                   # 16 attacks on the judge, each refused
+python -m pytest -q tests/test_v4_mailbox.py -rs               # separate-voter rehearsal (needs Foundry)
+```
+
+Omit `--anchor` to replay offline. The [v4 operator guide](docs/v4-migration.md) covers planning a job, gas ceilings and resuming on the original contract.
+
+## Testnet trials
+
+<details>
+<summary><b>Redis CRC16: v4 job 0 and the earlier v3 job 3</b></summary>
+
+**V4 paid a breaker 0.006 test TAO without a fault in the paid translation.**
+In [v4 job 0](docs/jobs/redis_crc16_v4.md), the breaker spotted a separate
+byte-order control in 10 signed rounds. The paid Rust survived 400 checks and
+the audit. The breaker withdrew 20% of the 0.03 fee. Quench operated both
+validator accounts. [Replay the evidence](docs/jobs/redis_crc16_v4.json)
+with `python -m quench check-cert docs/jobs/redis_crc16_v4.json --anchor`.
+
+[Plan a v4 job or rehearse a multi-miner settlement](docs/v4-migration.md#try-the-first-phase).
+The planner is read-only and the rehearsal runs on local Anvil.
+
+**Earlier v3 trial.** [Job 3](docs/jobs/redis_crc16.md) on the quorum-2 v3 escrow used the public Redis 7.2.4
+CRC16 function. Both Rust submissions passed 400 checks. A breaker caught the deliberately
+incorrect submission in round one. [The surviving Rust](docs/jobs/redis_crc16.rs) completed
+19 rounds and the audit. The [certificate](docs/jobs/redis_crc16.json) verified against
+12 receipts, including six votes and two withdrawals. Quench operated both validators.
+Redis did not commission this trial.
+
+```sh
+python -m quench check-cert docs/jobs/redis_crc16.json --anchor
+```
+
+After [setup](#quick-start), omit `--anchor` for offline replay. The trial used the
+deployed protocol at `cb166479dbbc`. See [deployment status](#what-is-real-and-what-isnt-yet)
+for the subsequent miner and validator upgrade.
+
+The first upgraded validator A round was [8657735](https://evm-testscan.dev.opentensor.ai/tx/0x52f2c779cf7cf6d281c6269ce2f2d080aba5cfeda5302d911e560fb0dcb3c480).
+Run `python -m quench replay --block 8657735` to check the anchor, task selection,
+three translation verdicts and both recorded mismatches.
+
+</details>
+
+<details>
+<summary><b>V4 multi-breaker settlements</b></summary>
+
+[Two funded trials](docs/jobs/v4-migration.md) settled through the general
+v4 driver. Each paid two breakers 0.003 test TAO apiece, with the paid Rust
+surviving. Both validator processes and all miners belonged to Quench.
+The [operator guide](docs/v4-migration.md) covers wallet requirements, gas
+ceilings, and how to resume jobs on their original contract.
+
+```sh
+quench check-cert docs/jobs/redis_multi_v4.json --anchor
+quench check-cert docs/jobs/dns_multi_v4.json --anchor
+```
+
+</details>
+
+<details>
+<summary><b>Studio, economics and pilot intake</b></summary>
+
+[Open Migration Studio](https://quenchai.duckdns.org/studio) and choose one of four archived
+musl trials. Replay 400 cases in the browser and download the surviving Rust,
+a Markdown report and the original job certificate. No upload or wallet required.
+The archive contains Quench-operated v3 trials. New testnet jobs use v4.
+
+[Model break-even](https://quenchai.duckdns.org/studio#economics) ·
+[Draft a public pilot request](https://quenchai.duckdns.org/studio#pilot) ·
+[Acquisition plan](docs/ACQUISITION.md) · [Case study template](docs/TRIAL.md)
+
+</details>
+
 ## Experiments and their limits
 
 | Question | Result |
@@ -224,6 +389,9 @@ For a local log, `python -m quench verify` also walks the full history.
 
 ## Certificates
 
+<details>
+<summary><b>Round certificates, escrow job records and the GitHub Action</b></summary>
+
 Some testnet records predate publication and contain the original commit IDs. The
 [commit map](docs/commit-map.tsv) pairs each original ID with its public equivalent.
 Search the first column for the recorded ID or prefix. Both revisions have the same
@@ -256,6 +424,8 @@ withdrawal to this job or verify an independent operator behind each validator.
 
 For CI pipelines, [`action.yml`](action.yml) wraps `python -m quench check-cert` as a composite GitHub Action (supporting both round certificates and escrow job records, with the `--anchor` RPC check off by default and opt-in via `anchor: true`); [`.github/workflows/verify-cert.yml`](.github/workflows/verify-cert.yml) runs it on committed certificates on every push.
 
+</details>
+
 ## Live dashboard
 
 **[Open the live dashboard](https://quenchai.duckdns.org)** · [Try the Playground](https://quenchai.duckdns.org/playground)
@@ -272,6 +442,9 @@ The dashboard is public and read-only. [Caddy](deploy/Caddyfile) serves HTTPS an
 It reads the same files `python -m quench verify` checks, and it writes nothing.
 
 ## On-chain evidence (Bittensor testnet)
+
+<details>
+<summary><b>Addresses, contracts and transactions</b></summary>
 
 | What | Where |
 |---|---|
@@ -292,7 +465,12 @@ It reads the same files `python -m quench verify` checks, and it writes nothing.
 
 Full escrow run: [`docs/escrow-run.md`](docs/escrow-run.md).
 
+</details>
+
 ## What is real and what isn't yet
+
+<details>
+<summary><b>Component-by-component status</b></summary>
 
 | Component | Status |
 |---|---|
@@ -317,6 +495,8 @@ Full escrow run: [`docs/escrow-run.md`](docs/escrow-run.md).
 | OS sandbox around the compiler (Linux `bubblewrap`: read-only filesystem, no network, key directories masked; plus `RLIMIT_CPU`/`RLIMIT_FSIZE`/`RLIMIT_AS`) | real on the live server since Dec 13, 2026 (Hetzner, Ubuntu 26.04: `deploy/setup.sh` checks that bubblewrap works for the service user under AppArmor, and no fallback warning has appeared). Linux only: on macOS, compiles run with the rlimits and an empty environment, and a warning is printed |
 | Native coverage-guided WASM differential fuzzer with comparison logging (`engine/`, no external crates), used by breakers in wall-clock mode | real: 27–40× the Python fuzzer on one thread, 1.5–1.7 million executions/s on 14 cores ([`scripts/bench_fuzz.py`](scripts/bench_fuzz.py), crc32, json_min and inflate, Dec 13 2026); the audit keeps the deterministic Python fuzzer |
 
+</details>
+
 ## Prior work and independent origin
 
 Quench was designed independently. After choosing the idea, we ran a prior-art search and found [Probus](https://github.com/aryarakshit/Probus), an entry in the Bittensor Global Subnet Hackathon (Sep 2026) built on a similar core: translator and breaker miners checking C against safe Rust. We share no code with it. Since the core idea overlaps, here is how the two differ:
@@ -329,7 +509,7 @@ Quench was designed independently. After choosing the idea, we ran a prior-art s
 | Tasks | 8 whole C programs (stdin/stdout) | 23 families (12 whole programs, 3 taken verbatim from musl libc and SipHash), all re-parameterised every round (buffer in, buffer out) |
 | Hiding a found bug | pays in every case simulated (`scripts/withholding.py`, row Probus) | loses at every discovery rate once the validator's pre-payout audit catches the bug a third of the time; for a bug that also escapes the audit, breaks even at 2% of rounds and loses above that (rows Q-audit, Q-emission) |
 | Audit trail | Merkle-chained ledger, offline verify | hash-chained round log; `quench verify` also re-judges logged rounds from scratch |
-| Economics | none | `QuenchEscrow` on the Bittensor EVM: bonds, quorum-attested kills with on-chain witnesses, 10% fee buyback staked via 0x805 |
+| Economics | none | `QuenchEscrow` on the Bittensor EVM: bonds, quorum-attested kills with on-chain witnesses, 10% of each fee staked to the subnet via 0x805 |
 
 We credit Probus for reaching this design space first.
 

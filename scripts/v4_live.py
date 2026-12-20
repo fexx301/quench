@@ -1,4 +1,4 @@
-"""Live v4 coordinator for Quench-operated testnet accounts. No implicit funding."""
+"""Live v4 coordinator for local or external testnet validators. No implicit funding."""
 from contextlib import ExitStack
 import argparse
 from functools import lru_cache
@@ -18,6 +18,7 @@ from eth_utils import keccak, to_checksum_address
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from quench import anchor, chain, job, observer, protocol, v4_jobs as jobs, v4_votes as votes
+from quench import v4_mailbox as mailbox
 from quench.v4_jobs import CHAIN, ESCROW, META, RUNTIME, data, require
 from scripts.v4_signed import SignedFlow, Signer, serve_ballots
 
@@ -97,7 +98,8 @@ class LiveSigner(Signer):
 
 
 class Testnet:
-    def __init__(self, p, folder, funding):
+    def __init__(self, p, folder, funding, remote=None):
+        self.remote = remote or {}
         self.p, self.folder = p, folder
         self.signers, self.accounts = {}, {}
         self.cost = 0
@@ -116,11 +118,15 @@ class Testnet:
 
     def start_voters(self, stack, jid, c, ex, caller, control):
         config = dict(plan=self.p, runtime=RUNTIME, jid=jid, source=c, examples=ex, caller=caller, control=control)
-        for role,m in zip(("validator","validator_b"), [m for m in self.p["participants"] if m["role"]=="validator"], strict=True):
-            signer = LiveSigner(role,self.folder/role,config)
-            stack.callback(signer.close)
-            require(signer.address==m["address"], "unexpected validator")
-            self.signers[signer.address]=signer
+        for uid, address in mailbox.voters(self.p).items():
+            if uid in self.remote:
+                signer = mailbox.RemoteSigner(self.remote[uid], address, config)
+            else:
+                role = self.local_roles[uid]
+                signer = LiveSigner(role, self.folder/role, config)
+                stack.callback(signer.close)
+            require(signer.address == address, "unexpected validator")
+            self.signers[address] = signer
 
     def prepare(self, intent):
         sender = intent["sender"]
@@ -129,8 +135,7 @@ class Testnet:
             require(intent["value"]==0,"nonzero validator call")
             reply=self.signers[sender].send(self.proposal)
             require("error" not in reply,reply.get("error","voter refused"))
-            require(reply["data"]==intent["data"] and Account.recover_transaction(reply["raw"])==sender,
-                    "independent ballot mismatch")
+            mailbox.verify_reply(reply, intent, self.p)
             signed=SimpleNamespace(**reply)
         else:
             tx=dict(to=ESCROW,data=intent["data"],value=intent["value"])
@@ -180,17 +185,17 @@ class Testnet:
         return int(call(ESCROW,"claimable(address)",addr),16)
 
 
-def peers(p):
-    caller = chain.wallet("quench-ops","validator").hotkey
+def peers(p, caller_uid, caller_wallet, caller_hotkey):
+    caller = chain.wallet(caller_wallet,caller_hotkey).hotkey
     roster = {m["uid"]:m for m in p["participants"]}
-    require(roster[3]["role"]=="validator", "expected validator caller")
+    require(caller_uid in mailbox.voters(p), "expected validator caller")
     endpoints={}
     for uid,m in roster.items():
         if uid is None:
             continue
         raw=call(META,"getHotkey(uint16,uint16)",692,uid)
         hk=Keypair(public_key=bytes.fromhex(raw[2:])).ss58_address
-        if uid==3:
+        if uid==caller_uid:
             require(hk==caller.ss58_address,"wrong caller")
         if m["role"]=="validator":
             continue
@@ -201,6 +206,15 @@ def peers(p):
         require(ip.is_global and ax[3],"non-public endpoint")
         endpoints[uid]=(f"http://{ip}:{ax[3]}",hk)
     return caller,endpoints
+
+
+def bind_profile(s, remote, caller_uid):
+    """A resumed journal keeps its caller and its local/remote voter split."""
+    # Journals from before external voters had transactions and no key: all voters were local.
+    prior = s.get("remote_voter_uids", [] if s["transactions"] else sorted(remote))
+    require(prior == sorted(remote), "changed remote voter configuration")
+    require(s.get("caller_uid", caller_uid) == caller_uid, "caller UID changed")
+    s["remote_voter_uids"] = sorted(remote)
 
 
 def prepare_plan(c,ex,roster,ttl,window,audit,gas_cap):
@@ -305,10 +319,16 @@ def run(args):
             require(int(call(ESCROW,"claimable(address)",m["address"]),16)==0,"pre-existing shared credit")
     else:
         require(keccak(hexstr=read("eth_getCode",[ESCROW,"latest"])).hex()==RUNTIME,"wrong deployment")
-    op=Testnet(p,folder,funding)
-    for role,m in zip(("validator","validator_b"), [m for m in p["participants"] if m["role"]=="validator"], strict=True):
-        require(to_checksum_address(json.loads(anchor.KEYS.read_text())[role]["address"])==m["address"],
-                "wrong configured validator address")
+    remote = mailbox.mailboxes(args.external_validator, p)
+    op = Testnet(p, folder, funding, remote)
+    op.local_roles = {}
+    for uid, address in mailbox.voters(p).items():
+        if uid not in remote:
+            local = json.loads(anchor.KEYS.read_text())
+            matches = [role for role in ("validator","validator_b") if role in local
+                       and to_checksum_address(local[role]["address"]) == address]
+            require(len(matches) == 1, "no unique local validator for roster address")
+            op.local_roles[uid] = matches[0]
     require(op.cost+sum(m["gas_cap_wei"] for m in p["participants"])<=p["gas_cap_wei"],"funding gas exceeds reserve")
     with ExitStack() as stack:
         flow=SignedFlow(p,journal,op,c,ex,None)
@@ -316,19 +336,24 @@ def run(args):
         require(s.setdefault("funding",funding)==funding,"changed funding history")
         for entry in s["transactions"].values():
             op.receipt(entry["tx"])
-        caller,endpoints=peers(p)
+        caller,endpoints=peers(p, args.caller_uid, args.caller_wallet, args.caller_hotkey)
+        bind_profile(s, remote, args.caller_uid)
         keys={str(uid):hk for uid,(_,hk) in endpoints.items()}
         require(s.setdefault("hotkeys",keys)==keys,"miner identity changed")
         require(s.get("caller",caller.ss58_address)==caller.ss58_address,"caller changed")
-        s.update(caller_uid=3,caller=caller.ss58_address,c_src=c,examples=ex,control=control)
+        s.update(caller_uid=args.caller_uid,caller=caller.ss58_address,c_src=c,examples=ex,control=control)
         flow.journal.save()
         if "post" not in s["transactions"]:
             for uid,(url,hk) in endpoints.items():
                 path_,payload=("/break",dict(jobs=[],budget_s=1)) if uid in flow.group["breaker"] else (
                     "/reveal",dict(task_id="v4-ready-"+str(time.time_ns())))
                 protocol.call(url,path_,payload,caller,hk,timeout=20)
+            for uid, directory in remote.items():
+                print("Waiting for read-only check-in from UID", uid, flush=True)
+                mailbox.confirm_ready(directory, mailbox.voters(p)[uid],
+                                      dict(plan=p, runtime=RUNTIME, caller=caller.ss58_address))
         flow.post()
-        print("Job",s["job"],"disclosure",s["deadline"],flush=True)
+        print("Job",s["job"],"post",s["transactions"]["post"]["tx"],"disclosure",s["deadline"],flush=True)
         tid=votes.task_id(p,s["job"])
         miners={uid:endpoints[uid] for uid in flow.group["translator"]}
         if "proofs" not in s:
@@ -345,7 +370,7 @@ def run(args):
         flow.close()
         flow.withdraw()
         public={k:v for k,v in s.items() if k!="nonces"}
-        public.update(kind="v4-job",ownership="Quench-operated testnet roles",gas_wei=op.cost,
+        public.update(kind="v4-job",ownership=("External validator transport, ownership unverified" if remote else "Quench-operated testnet roles"),gas_wei=op.cost,
                       receipts=op.receipts,version=4)
         from quench.v4_replay import offline
         print("Replayed", offline(public), flush=True)
@@ -356,6 +381,11 @@ def run(args):
 def options(parser, required=True):
     parser.add_argument("--roster",type=Path,required=required)
     parser.add_argument("--control",type=Path)
+    parser.add_argument("--external-validator", action="append", default=[], metavar="UID=DIR",
+                        help="one private v4 mailbox per external voter")
+    parser.add_argument("--caller-uid", type=int, default=3)
+    parser.add_argument("--caller-wallet", default="quench-ops")
+    parser.add_argument("--caller-hotkey", default="validator")
     parser.add_argument("--funding",type=Path,help="receipt hashes for funding transfers included in the gas cap")
     parser.add_argument("--ttl",type=int,default=24)
     parser.add_argument("--audit",type=int,default=30)

@@ -12,6 +12,8 @@ For a public emission round use `python -m quench replay`. These are three separ
 
 ## V4 review
 
+Use [external v4 coordination](external-v4.md) for a separate validator, wallet-free check-in and recovery.
+
 The [v4 rehearsal and review instructions](v4-migration.md#signed-rehearsal-and-ballot-review)
 cover signed loopback requests, isolated local voting and read-only checks of
 testnet proposals with `quench v4-review`. The signing commands below remain
@@ -38,7 +40,7 @@ against the [trial record](../examples/jobs/redis_crc16/README.md).
 The local v3 and v4 tests can be selected with
 `python -m pytest -q tests/test_observer.py -k redis_crc16`.
 
-## Joining a coordinated testnet run
+## Joining a legacy v3 testnet run
 
 1. Agree on a job ID, a specific C file, a fixed examples file, the breaker payout address
    and a private job-specific directory for exchanging requests and receipt hashes.
