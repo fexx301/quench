@@ -41,7 +41,7 @@ while IFS='|' read -r name script args; do
   [[ -z "$name" || "$name" == \#* ]] && continue
   printf 'SCRIPT=%s\nARGS=%s\n' "$script" "$args" > "/etc/quench/$name.env"
 done < /opt/quench/deploy/neurons.conf
-# the validators start rounds on fixed clock slots 450 s apart (neurons.conf), so no start delay is needed;
+# the validators start rounds on fixed clock slots 1800 s apart (neurons.conf), so no start delay is needed;
 # remove the old one (a 7-minute ExecStartPre) where an earlier setup installed it
 rm -f /etc/systemd/system/quench@validator_b.service.d/stagger.conf
 systemctl daemon-reload

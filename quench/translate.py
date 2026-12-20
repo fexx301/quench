@@ -8,6 +8,7 @@ replays stale recordings from a different model.
 """
 from __future__ import annotations
 
+import fcntl
 import hashlib
 import json
 import os
@@ -18,7 +19,7 @@ import urllib.error
 import urllib.request
 from pathlib import Path
 
-from . import build, fuzz, harvest, judge
+from . import build, fuzz, harvest, judge, spend
 
 REC = Path(__file__).resolve().parent.parent / "recordings" / "llm"
 CONTRACT = """You translate a C function into safe Rust.
@@ -33,33 +34,69 @@ Rules:
   you may panic."""
 
 
+RUST_HINTS = """
+- Before replying, check Rust types. Use usize for slice indices, lengths and ranges,
+  explicit casts at u32 boundaries, b'x' for byte literals and 1u32 instead of C's 1u.
+- Mark reassigned bindings mut. Avoid conflicting borrows. Use core and fixed-size arrays.
+- Use wrapping_add, wrapping_sub and wrapping_mul on unsigned values. Preserve C's casts.
+- Translate the entire target including the final transformation. Do not add a main function."""
+
+
+def system_prompt():
+    return CONTRACT + (RUST_HINTS if os.getenv("QUENCH_LLM_RUST_HINTS") == "1" else "")
+
+
 def _chat(messages: list[dict]) -> str:
     base = os.environ.get("QUENCH_LLM_BASE", "https://openrouter.ai/api/v1").rstrip("/")
     model = os.environ.get("QUENCH_LLM_MODEL", "anthropic/claude-haiku-5.5")
-    key = hashlib.sha256(json.dumps({"model": model, "base": base, "messages": messages}, sort_keys=True).encode()).hexdigest()
+    identity = {"model": model, "base": base, "messages": messages}
+    direct = os.getenv("QUENCH_LLM_DIRECT") == "1"
+    if direct:
+        identity["reasoning"] = {"enabled": False}
+    key = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
     path = REC / f"{key}.json"
     if path.exists():
         return json.loads(path.read_text())["content"]
     # Legacy recording lookup (keyed by messages only) if the stored recording matches the active model
     legacy_key = hashlib.sha256(json.dumps(messages, sort_keys=True).encode()).hexdigest()
     legacy_path = REC / f"{legacy_key}.json"
-    if legacy_path.exists():
+    if not direct and legacy_path.exists():
         rec = json.loads(legacy_path.read_text())
         if rec.get("model") == model or os.environ.get("QUENCH_LLM_REPLAY"):
             return rec["content"]
     if os.environ.get("QUENCH_LLM_REPLAY"):
         raise RuntimeError("no recording for this prompt (replay mode)")
+    # The two local translators can miss the cache simultaneously. Keep lock
+    # files separate from atomic cache replacements and bound their number.
+    REC.mkdir(parents=True, exist_ok=True)
+    with (REC / f".inference-{key[:3]}.tmp").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX)
+        if path.exists():
+            return json.loads(path.read_text())["content"]
+        return _request(messages, base, model, path)
+
+
+def _request(messages: list[dict], base: str, model: str, path: Path) -> str:
     api_key = os.environ.get("QUENCH_LLM_KEY") or os.environ.get("OPENAI_API_KEY", "")
     body = {"model": model, "messages": messages, "temperature": 0}
+    if os.getenv("QUENCH_LLM_DIRECT") == "1":
+        body["reasoning"] = {"enabled": False}
     if os.environ.get("QUENCH_LLM_MAX_TOKENS"):  # caps a reply's cost and the provider's up-front reservation
         body["max_tokens"] = int(os.environ["QUENCH_LLM_MAX_TOKENS"])
+    budget = spend.Budget.configured()
+    maximum = spend.constrain(body, base) if budget else None
     req = urllib.request.Request(base + "/chat/completions", method="POST",
                                  data=json.dumps(body).encode(),
                                  headers={"Content-Type": "application/json", "Authorization": f"Bearer {api_key}"})
-    for wait in (5, 15, 45, 120, None):  # back off on rate limits and provider hiccups
+    for wait in ((None,) if budget else (5, 15, 45, 120, None)):
+        if budget:
+            ticket = budget.reserve(model, maximum)
         try:
             with urllib.request.urlopen(req, timeout=120) as r:
-                content = json.load(r)["choices"][0]["message"]["content"]
+                response = json.load(r)
+                if budget:
+                    budget.settle(ticket, (response.get("usage") or {}).get("cost"))
+                content = response["choices"][0]["message"]["content"]
             break
         except urllib.error.HTTPError as e:
             if wait is None or e.code not in (429, 500, 502, 503, 529):
@@ -67,9 +104,12 @@ def _chat(messages: list[dict]) -> str:
             time.sleep(wait)
     if not content:  # e.g. a reasoning model that spent its output on thinking: never record it, or it replays forever
         raise RuntimeError(f"empty reply from {model}")
-    REC.mkdir(parents=True, exist_ok=True)
+    usage = response.get("usage") or {}
+    metrics = {k: usage[k] for k in ("prompt_tokens", "completion_tokens", "cost")
+               if isinstance(usage.get(k), (int, float))}
     tmp = path.with_suffix(f".{os.getpid()}.{threading.get_ident()}.json.tmp")
-    tmp.write_text(json.dumps({"model": model, "base": base, "at": int(time.time()), "content": content}))
+    tmp.write_text(json.dumps({"model": model, "base": base, "at": int(time.time()),
+                               "content": content, "usage": metrics}))
     os.replace(tmp, path)
     return content
 
@@ -83,7 +123,7 @@ def translate(c_src: str, attempts: int = 4, fuzz_s: float = 8.0, log=print) -> 
     """Return Rust that compiles and survived symbolic + dictionary self-fuzzing, or the last compiling attempt."""
     c_wasm = build.compile_c(c_src)
     c_tokens = fuzz.constants(c_wasm, c_src)
-    messages = [{"role": "system", "content": CONTRACT},
+    messages = [{"role": "system", "content": system_prompt()},
                 {"role": "user", "content": f"Translate this C:\n```c\n{c_src}\n```"}]
     last_ok = None
     for i in range(attempts):

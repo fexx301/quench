@@ -26,8 +26,8 @@ entries tied to its previous hotkey. C fuel exhaustion earns neither a kill nor 
 
 Each round is written to `rounds/<block>.json` with the hash of the previous record, so the log is
 tamper-evident. Validator A anchors the first completed round after startup, then every
-sixth round (roughly 90 minutes). Validator B runs on its own 15-minute clock offset by
-450 seconds and does not publish a second anchor stream. `python -m quench replay` checks
+sixth round (roughly six hours). Validator B runs on its own hourly clock offset by
+1,800 seconds and does not publish a second anchor stream. `python -m quench replay` checks
 a public round against validator A's signed digest before compiling its submissions.
 
 ## Payouts
@@ -95,7 +95,7 @@ means hiding pays.
 | Quench escrow, W = 20, bond 1 | +0.34 | −0.28 | −0.76 |
 
 The first live window (W = 3) let hiding pay until outsiders found a bug in about 10% of rounds, so
-the live window is now 20 counted rounds per validator (about five hours with 15-minute slots if every canary is found). Row C-race shows why
+the live window is now 20 counted rounds per validator (about 20 hours with hourly slots if every canary is found). Row C-race shows why
 witnesses count only when revealed: if a coalition could hold a witness back and reveal it only when
 an outsider strikes, hiding would pay at any bond.
 

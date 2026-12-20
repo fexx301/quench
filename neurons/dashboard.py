@@ -154,6 +154,29 @@ def _load_customer_jobs(jobs_dir: Path) -> list[dict]:
     return sorted(out, key=lambda x: x["posted"], reverse=True)  # newest first: v3 restarts job numbers at 0
 
 
+def production_summary(rounds, neurons, now):
+    """Historical records contain UIDs. Report the label source explicitly."""
+    staged = {str(n["uid"]) for n in neurons if n["staged"]}
+    week = {"rounds": 0, "submitted": 0, "accepted": 0, "productive_rounds": 0, "matured": 0}
+    last, gap, staged_kills = None, 0, 0
+    for r in rounds:
+        staged_kills += sum(k.rpartition(":")[2] in staged for k in r["kills"] if ":" in k)
+        candidates = [t for uid, t in r["translations"].items() if uid not in staged]
+        accepted = sum(t["survived"] for t in candidates)
+        if accepted:
+            last, gap = r["time"], 0
+        else:
+            gap += 1
+        if now - 7 * 86400 <= r["time"] <= now:
+            week["rounds"] += 1
+            week["submitted"] += len(candidates)
+            week["accepted"] += accepted
+            week["productive_rounds"] += bool(accepted)
+            week["matured"] += sum(m.rpartition(":")[2] not in staged for m in r["matured"])
+    return {"week": week, "last_accepted": last, "rounds_without_acceptance": gap,
+            "warning": gap >= 3, "staged_kills": staged_kills}
+
+
 class Log:
     def __init__(self, d: Path, interval: int = 600, roster: Roster | None = None,
                  jobs_dir: Path | None = None):
@@ -275,10 +298,12 @@ class Log:
                 latest["c_lines"] = len(make_task(latest["family"], int(latest["seed"]), staged=latest["staged"]).c_src.splitlines())
             live_jobs = _load_customer_jobs(self.jobs_dir)
             featured_job = live_jobs[0] if live_jobs else ESCROW_JOB
+            neurons = self.roster.neurons
             self.cache = {
+                "production": production_summary(rounds, neurons, time.time()),
                 "network": "Bittensor testnet", "netuid": 692, "window": BREAK_WINDOW, "now": time.time(),
                 "interval": self.interval, "escrow_job": featured_job, "customer_jobs": live_jobs,
-                "explorer": EXPLORER, "escrow": ESCROW, "neurons": self.roster.neurons, "roster_live": self.roster.from_chain,
+                "explorer": EXPLORER, "escrow": ESCROW, "neurons": neurons, "roster_live": self.roster.from_chain,
                 "totals": totals, "miners": per, "kill_log": kill_log[-8:][::-1],
                 "families": [{"name": f, "whole": f in WHOLE_PROGRAMS, "real": f in REAL_WORLD, "rounds": n} for f, n in fam_count.items()],
                 "ema": state.get("ema", {}), "last_weights_block": state.get("last_weights_block"),

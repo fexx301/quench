@@ -33,8 +33,8 @@ results on defined C behaviour can disqualify a translation. Survival cannot pro
 |---|---|---|
 | What runs | One of 23 rotating task families | Supplied C, a byte-buffer harness and examples |
 | Tests | 120 family-specific cases seeded after commits | 400 cases including supplied examples and seeded mutations |
-| Break window | 20 counted rounds per validator, about five hours when every canary is found | The two migration trials used 24 or 30 break blocks and 30 audit blocks. The number of breaker passes varies. |
-| Evidence | Hash-linked records. Validator A anchors every sixth round, about every 90 minutes. | Bond hashes and decisions on the EVM, recorded counterexamples, settlement and withdrawals |
+| Break window | 20 counted rounds per validator, about 20 hours when every canary is found | The two migration trials used 24 or 30 break blocks and 30 audit blocks. The number of breaker passes varies. |
+| Evidence | Hash-linked records. Validator A anchors every sixth round, about every six hours. | Bond hashes and decisions on the EVM, recorded counterexamples, settlement and withdrawals |
 | Try it | `python -m quench replay` fetches and rejudges a public round without a wallet | `python -m quench check-cert docs/jobs/ns_parse.json --anchor` replays the evidence and reads the escrow and receipts |
 
 [The film's round certificate](certificates/8622779-1.json) follows the honest `dn_expand` translation

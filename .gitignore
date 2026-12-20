@@ -15,3 +15,5 @@ engine/target/
 recordings/llm/*.tmp
 *.egg-info/
 recordings/llm/*.json
+
+recordings/*.sqlite*

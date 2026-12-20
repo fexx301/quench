@@ -24,7 +24,7 @@ One witness re-check (what a kill costs the validator): 0.1 ms.
 
 ## Capacity of one validator
 
-- Each validator starts a round on a fixed 900 s clock slot; the two live validators sit 450 s apart, so a round starts every 7.5 minutes and one never runs into the other's. Commits have 300 s, judging is the parallel time above, and the break phase is capped at 240 s (live rounds since Dec 13, 12:45 UTC, with one fuzz worker per breaker: about 225 s of breaking, 255-291 s in all).
+- Each validator starts a round once an hour. Their slots are 30 minutes apart, for 48 scheduled rounds per day across both validators. Commits have 300 s, judging is the parallel time above, and the break phase is capped at 240 s (live rounds measured on Dec 13, 12:45 UTC, with one fuzz worker per breaker: about 225 s of breaking, 255-291 s in all).
 - Even judged one at a time (0.21 s each, C compile included), 240 s covers about 1,154 translations a round, so judging is not the limit at today's 3 translators. The first `rustc` run in a process takes about 0.4 s longer while it loads.
 - The break phase: every breaker gets every target while targets x per-target time fits in 240 s. Past that, per-target time shrinks to a 1 s floor, then targets are sharded by a salt-ordered rotation with the canary sent to all, so each target still meets at least one breaker per round (`round.assign_targets`, tested). Sharding lowers q, the per-round chance an outside breaker finds a bug; `scripts/withholding.py` already covers q from 0.01 to 0.5.
 

@@ -373,6 +373,8 @@ footer { margin-top: 36px; color: var(--ink-3); font-size: 12.5px; text-align: c
     <div class="stat cool"><div class="lab">Paid out</div><div class="n skel" style="height:44px;width:40%"></div><div class="s">&nbsp;</div></div>
   </div>
 
+  <p class="desc" id="production" role="status" hidden></p>
+
   <section class="panel strip" aria-labelledby="h-latest">
     <div class="ph"><h2 id="h-latest">Latest round</h2><span class="count" id="latest-count"></span></div>
     <ol class="flow" id="flow"><li><div class="skel" style="height:96px"></div></li></ol>
@@ -478,17 +480,26 @@ footer { margin-top: 36px; color: var(--ink-3); font-size: 12.5px; text-align: c
   }
 
   function renderStats() {
-    const t = data.totals;
+    const t = data.totals, p = data.production, status = $("#production");
+    status.hidden = !p;
+    if (p) {
+      const w = p.week;
+      const alert = p.warning ? `No qualifying acceptance for ${p.rounds_without_acceptance} rounds. ` : "";
+      const last = p.last_accepted ? `Last acceptance ${ago(p.last_accepted)}.` : "No acceptance recorded.";
+      status.style.color = p.warning ? "var(--ember)" : "";
+      status.textContent = alert + `Last 7 days excluding UIDs currently marked staged · ${w.accepted} of ${w.submitted} submissions accepted across ${w.productive_rounds} of ${w.rounds} rounds · ${w.matured} matured. ${last}`;
+    }
+    const breakdown = p ? `${p.staged_kills} staged by current UID labels, ${t.real_kills - p.staged_kills} other` : `${t.real_kills} translations`;
     $("#stats").innerHTML = `
       <div class="stat"><div class="lab">Rounds</div><div class="n">${t.rounds}</div><div class="s">${t.anchored} anchored on chain</div></div>
       <div class="stat cool"><div class="lab">Accepted</div><div class="n">${t.survived}</div><div class="s">of ${t.translations} passed 120 hidden tests</div></div>
-      <div class="stat hot"><div class="lab">Breaks</div><div class="n">${t.canary_kills + t.real_kills}</div><div class="s">${t.canary_kills} canaries, ${t.real_kills} real translations</div></div>
+      <div class="stat hot"><div class="lab">Breaks</div><div class="n">${t.canary_kills + t.real_kills}</div><div class="s">${t.canary_kills} canaries, ${breakdown}</div></div>
       <div class="stat cool"><div class="lab">Paid out</div><div class="n">${t.matured}</div><div class="s">unbroken for ${data.window} rounds, then paid</div></div>`;
   }
 
   function renderWindow() {
     const W = data.window, m = multi();
-    $("#window-desc").textContent = `Accepted translations stay open to breakers for ${W} rounds. Each cell is a round survived; at ${W}, the translator is paid. A break inside the window sends that pay to the breaker instead, so hiding a bug you found never pays.`;
+    $("#window-desc").textContent = `Accepted translations stay open to breakers for ${W} rounds. Each cell is a round survived; at ${W}, the translator is paid. A break inside the window sends that pay to the breaker instead, so a verified mismatch can change who earns the reward.`;
     $("#window-count").textContent = data.pending.length ? `${data.pending.length} open` : "";
     $("#ticks").innerHTML = [1, 5, 10, 15, 20].filter(k => k <= W).map(k => `<span style="left:${((k - .5) / W) * 100}%">${k}</span>`).join("");
     const p = [...data.pending].sort((a, b) => b.age - a.age), LIM = 5;

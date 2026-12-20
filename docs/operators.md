@@ -23,7 +23,7 @@ For a new translation, configure an OpenAI-compatible endpoint using
 `QUENCH_LLM_BASE`, `QUENCH_LLM_MODEL` and, if required, `QUENCH_LLM_KEY`.
 The default endpoint is OpenRouter. Generation can send the entire C file and
 compiler feedback to the provider and incur charges. Use only approved inputs.
-Set `QUENCH_LLM_REPLAY=1` to require cached responses.
+Set `QUENCH_LLM_REPLAY=1` to require cached responses. See the [inference guide](inference.md) for shared spending limits and model trials.
 
 ```sh
 quench translate examples/add.c --fn add -o /tmp/add.rs
