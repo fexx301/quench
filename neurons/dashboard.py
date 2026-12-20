@@ -346,7 +346,7 @@ def handler(log: Log, page: Path):
             self.request.settimeout(15)
 
         def _send(self, code, body: bytes, ctype):
-            use_gz = "gzip" in (self.headers.get("Accept-Encoding") or "") and len(body) > 1024 and ctype != "font/woff2"
+            use_gz = "gzip" in (self.headers.get("Accept-Encoding") or "") and len(body) > 1024 and ctype not in ("font/woff2", "application/zip")
             if use_gz:
                 body = gzip.compress(body, compresslevel=5)
             self.send_response(code)
@@ -364,6 +364,8 @@ def handler(log: Log, page: Path):
             path = self.path.split("?", 1)[0]
             if path in ("/", "/index.html"):
                 return self._send(200, page.read_bytes(), "text/html; charset=utf-8")
+            if path == "/quench-dns.zip":
+                return self._send(200, (page.parent / "quench-dns.zip").read_bytes(), "application/zip")
             if path in ("/studio", "/studio.js", "/economics.js", "/operators", "/operators.js"):
                 filename = path[1:] if path.endswith(".js") else path[1:] + ".html"
                 mime = "text/javascript" if path.endswith(".js") else "text/html"

@@ -1,0 +1,38 @@
+[
+  {
+    "module": "dn_comp",
+    "certificate": "docs/jobs/dn_comp-q2.json",
+    "certificate_sha256": "911671cbd8dcc307c7d119a6e00941c574d31e85fe01a2491b879e2b91273166",
+    "escrow": "0x3bFfFeC4Ed50104E5c32dD737220fa3CBAf018Bd",
+    "job": 0,
+    "uid": 1,
+    "rust_sha256": "06a0b21d86640a5b4a4254910c8c6422c5345766c94a03a6e8626a70e364bbe6",
+    "source": "examples/jobs/dn_comp/job.c",
+    "source_sha256": "f69a42dd600f25009113d7f79c06c3194b315d5eaa351c38aea0ed7377f6ec9c",
+    "cases": 400
+  },
+  {
+    "module": "dns_parse",
+    "certificate": "docs/jobs/dns_parse.json",
+    "certificate_sha256": "84115337a05f01f8fe5b10f410838ce6b4117b2f89159ee56060de3ffa665f1c",
+    "escrow": "0x3bFfFeC4Ed50104E5c32dD737220fa3CBAf018Bd",
+    "job": 1,
+    "uid": 1,
+    "rust_sha256": "f1c73a973ec70e709709618d31377b38718d170b7bcc65fa0848b4c257a82326",
+    "source": "examples/jobs/dns_parse/job.c",
+    "source_sha256": "09bf12a65ed520d20d7c8a2cf17bb35a7f0084a95f3d13da13bb3f1d37f30e4e",
+    "cases": 400
+  },
+  {
+    "module": "ns_parse",
+    "certificate": "docs/jobs/ns_parse.json",
+    "certificate_sha256": "ac99d6b18eb32673068ebae75fda69c34bbad88480a2f7410037a23d2a85bb47",
+    "escrow": "0x3bFfFeC4Ed50104E5c32dD737220fa3CBAf018Bd",
+    "job": 2,
+    "uid": 1,
+    "rust_sha256": "683563f1586cbeaad6c5c1b1b59b361a871a079318aa831a647bf8a2941b6ad6",
+    "source": "examples/jobs/ns_parse/job.c",
+    "source_sha256": "7083bd9d60c4d3a599f9c77148dae08151adb8082509351e7391b9b453598e44",
+    "cases": 400
+  }
+]

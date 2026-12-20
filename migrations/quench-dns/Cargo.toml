@@ -1,0 +1,7 @@
+[package]
+name = "quench-dns"
+version = "0.1.0"
+edition = "2021"
+description = "Bounded DNS packet parsing and name compression from three Quench testnet jobs"
+license = "MIT"
+publish = false

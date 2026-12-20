@@ -29,6 +29,10 @@ def test_static_routes_include_operators(tmp_path):
             kind, body = fetch(path)
             assert kind.startswith("text/html") and "</html>" in body
             assert path == "/operators" or 'href="/operators"' in body
+        assert 'href="/quench-dns.zip"' in fetch("/studio")[1]
+        with urllib.request.urlopen(base + "/quench-dns.zip", timeout=10) as response:
+            assert response.headers["Content-Type"] == "application/zip"
+            assert response.read() == (root / "dashboard/quench-dns.zip").read_bytes()
         kind, body = fetch("/operators.js")
         assert kind.startswith("text/javascript") and "/api/summary" in body
         summary = json.loads(fetch("/api/summary")[1])

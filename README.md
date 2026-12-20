@@ -49,6 +49,18 @@ Send one self-contained C function and a few example inputs. Quench returns:
 
 Survival is evidence, not a proof of equivalence on every input. Quench says so in every report.
 
+### Run the migrated DNS library
+
+[Download the Rust crate](dashboard/quench-dns.zip) or [inspect its source](migrations/quench-dns/).
+Three archived musl jobs now work together in a DNS packet reader. The native Rust
+modules matched the C return codes and output bytes on all 1,200 recorded cases.
+The package includes a runnable example, the C inputs and the three original testnet
+certificates. Quench operated all participants and added the public API locally.
+
+```sh
+cargo run --offline --locked --manifest-path migrations/quench-dns/Cargo.toml --example inspect
+```
+
 ### One honest example
 
 **[V4 job 0](docs/jobs/redis_crc16_v4.md), Redis 7.2.4 CRC16.** The paid Rust survived 400 checks and the audit. A breaker

@@ -16,6 +16,11 @@ jobs:
         run: git clone --depth 1 https://github.com/foundry-rs/forge-std contracts/lib/forge-std
       - name: Python deps
         run: pip install -e '.[dev]'
+      - name: Verify DNS migration sources and replay native cases
+        run: |
+          python scripts/dns_migration.py
+          cargo test --locked --offline --release --manifest-path migrations/quench-dns/Cargo.toml
+          cargo run --locked --offline --manifest-path migrations/quench-dns/Cargo.toml --example inspect
       - name: Solidity tests
         run: cd contracts && forge test
       - name: Python tests (includes the attack lab and the two-validator determinism check)
