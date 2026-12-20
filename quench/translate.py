@@ -50,9 +50,14 @@ def _chat(messages: list[dict]) -> str:
     base = os.environ.get("QUENCH_LLM_BASE", "https://openrouter.ai/api/v1").rstrip("/")
     model = os.environ.get("QUENCH_LLM_MODEL", "anthropic/claude-haiku-5.5")
     identity = {"model": model, "base": base, "messages": messages}
-    direct = os.getenv("QUENCH_LLM_DIRECT") == "1"
-    if direct:
+    # Leave repairs at the model default. A lower first-pass effort can reserve
+    # more of the output window for the translation itself.
+    if os.getenv("QUENCH_LLM_DIRECT") == "1":
         identity["reasoning"] = {"enabled": False}
+    elif (os.getenv("QUENCH_HAIKU_LOW_FIRST") == "1"
+          and model == "anthropic/claude-haiku-5.5"
+          and base == "https://openrouter.ai/api/v1" and len(messages) == 2):
+        identity["reasoning"] = {"effort": "low"}
     key = hashlib.sha256(json.dumps(identity, sort_keys=True).encode()).hexdigest()
     path = REC / f"{key}.json"
     if path.exists():
@@ -60,7 +65,7 @@ def _chat(messages: list[dict]) -> str:
     # Legacy recording lookup (keyed by messages only) if the stored recording matches the active model
     legacy_key = hashlib.sha256(json.dumps(messages, sort_keys=True).encode()).hexdigest()
     legacy_path = REC / f"{legacy_key}.json"
-    if not direct and legacy_path.exists():
+    if "reasoning" not in identity and legacy_path.exists():
         rec = json.loads(legacy_path.read_text())
         if rec.get("model") == model or os.environ.get("QUENCH_LLM_REPLAY"):
             return rec["content"]
@@ -73,14 +78,14 @@ def _chat(messages: list[dict]) -> str:
         fcntl.flock(lock, fcntl.LOCK_EX)
         if path.exists():
             return json.loads(path.read_text())["content"]
-        return _request(messages, base, model, path)
+        return _request(messages, base, model, path, identity.get("reasoning"))
 
 
-def _request(messages: list[dict], base: str, model: str, path: Path) -> str:
+def _request(messages: list[dict], base: str, model: str, path: Path, reasoning=None) -> str:
     api_key = os.environ.get("QUENCH_LLM_KEY") or os.environ.get("OPENAI_API_KEY", "")
     body = {"model": model, "messages": messages, "temperature": 0}
-    if os.getenv("QUENCH_LLM_DIRECT") == "1":
-        body["reasoning"] = {"enabled": False}
+    if reasoning is not None:
+        body["reasoning"] = reasoning
     if os.environ.get("QUENCH_LLM_MAX_TOKENS"):  # caps a reply's cost and the provider's up-front reservation
         body["max_tokens"] = int(os.environ["QUENCH_LLM_MAX_TOKENS"])
     budget = spend.Budget.configured()
@@ -107,9 +112,13 @@ def _request(messages: list[dict], base: str, model: str, path: Path) -> str:
     usage = response.get("usage") or {}
     metrics = {k: usage[k] for k in ("prompt_tokens", "completion_tokens", "cost")
                if isinstance(usage.get(k), (int, float))}
+    details = usage.get("completion_tokens_details") or {}
+    if isinstance(details.get("reasoning_tokens"), int):
+        metrics["reasoning_tokens"] = details["reasoning_tokens"]
     tmp = path.with_suffix(f".{os.getpid()}.{threading.get_ident()}.json.tmp")
     tmp.write_text(json.dumps({"model": model, "base": base, "at": int(time.time()),
-                               "content": content, "usage": metrics}))
+                               "content": content, "usage": metrics, "reasoning": reasoning,
+                               "finish_reason": response["choices"][0].get("finish_reason")}))
     os.replace(tmp, path)
     return content
 

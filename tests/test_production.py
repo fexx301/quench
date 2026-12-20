@@ -205,3 +205,28 @@ def test_trial_defaults_to_offline_and_separates_repair(tmp_path, monkeypatch):
     with patch.object(translate.urllib.request, "urlopen", side_effect=AssertionError):
         assert trial.run((*pair, False))["verdict"] == "MISSING_RECORDING"
         assert trial.run((*pair, True))["verdict"] == "NO_COMPILE_REPAIR"
+
+
+def test_low_first_keeps_repair_default_and_separates_cache(tmp_path, monkeypatch):
+    monkeypatch.setattr(translate, "REC", tmp_path)
+    monkeypatch.setenv("QUENCH_LLM_MODEL", "anthropic/claude-haiku-5.5")
+    monkeypatch.setenv("QUENCH_LLM_BASE", "https://openrouter.ai/api/v1")
+    monkeypatch.setenv("QUENCH_HAIKU_LOW_FIRST", "1")
+    monkeypatch.delenv("QUENCH_LLM_DIRECT", raising=False)
+    monkeypatch.delenv("QUENCH_LLM_REPLAY", raising=False)
+    first = [{"role": "system", "content": "rules"}, {"role": "user", "content": "C"}]
+    repair = first + [{"role": "assistant", "content": "rust"}, {"role": "user", "content": "fix"}]
+    reply = {"choices": [{"message": {"content": "code"}, "finish_reason": "stop"}],
+             "usage": {"completion_tokens_details": {"reasoning_tokens": 23}}}
+    with patch.object(translate.urllib.request, "urlopen",
+                      side_effect=lambda *a, **kw: io.BytesIO(json.dumps(reply).encode())) as request:
+        translate._chat(first)
+        translate._chat(first)
+        translate._chat(repair)
+        monkeypatch.delenv("QUENCH_HAIKU_LOW_FIRST")
+        translate._chat(first)
+        bodies = [json.loads(c.args[0].data) for c in request.call_args_list]
+        assert [b.get("reasoning") for b in bodies] == [{"effort": "low"}, None, None]
+    for path in tmp_path.glob("*.json"):
+        saved = json.loads(path.read_text())
+        assert saved["usage"]["reasoning_tokens"] == 23 and saved["finish_reason"] == "stop"

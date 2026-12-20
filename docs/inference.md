@@ -52,3 +52,9 @@ The 23-family comparison including repairs incurred $0.012713 in reported Qwen c
 For local context, the first available archived Haiku 5.5 reply per family in ascending block order passed 21 of 23 when regraded with the same salt. Those replies used different task seeds and the original prompt. This sample selects recorded responses, so it cannot measure service availability or support a matched cost comparison. The local caches are outside this report. The CSV captures observed outcomes and a fresh paid run may differ.
 
 Keep the existing translator while testing cheaper options. A low token price alone did not predict a usable translation on this workload.
+
+## Lower first-pass effort for Haiku
+
+Set `QUENCH_HAIKU_LOW_FIRST=1` to request low effort on the first two-message translation prompt for Claude Haiku 5.5 on OpenRouter. Subsequent repairs keep the provider default. Direct mode takes precedence. A separate cache identity prevents a default-effort recording from satisfying a low-effort request. Existing daily and total limits apply to both paths.
+
+[OpenRouter's reasoning controls](https://openrouter.ai/docs/guides/best-practices/reasoning-tokens) let the model spend less of its output window on reasoning. Actual cost depends on the provider and the number of repairs. Compare total charges per accepted translation, failure rate and completion lengths before adopting the setting. New recordings include finish reason and any reported reasoning token count. No reasoning text is stored.
