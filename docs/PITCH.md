@@ -120,6 +120,8 @@ Quench aims to attract independent breakers by paying for counterexamples. The c
 method is enough: run alone, the symbolic tier catches every backdoor (152/152) but only 9 of 89 mutants,
 and the fuzzer catches every mutant but misses 33 backdoors ([breaker-split.md](breaker-split.md)).
 
+In a [translation replay](allocation.md) across 20 task families, Qwen alone solved three after repairs. DeepSeek solved one additional family. A sequential fallback reached all four with fewer requests than parallel submission. A centralized coordinator could obtain the same candidates. The case for open entry depends on attracting strategies the coordinator would otherwise have missed.
+
 A [fixed-budget comparison](competition.md) tested one hybrid breaker, two replicas,
 two specialists and a three-way competition. All four detected 201 of 201 known-fault
 trials at 1.5 worker-seconds. The question for outside operators is whether new methods

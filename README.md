@@ -10,6 +10,7 @@
 **Legacy C in, memory-safe Rust out, and a Bittensor market that pays miners to prove the translation wrong.**
 
 <p>
+  <a href="https://quenchai.duckdns.org/judges"><strong>Review the evidence</strong></a> ·
   <a href="https://quenchai.duckdns.org/studio"><strong>Open Studio</strong></a> ·
   <a href="https://quenchai.duckdns.org/playground"><strong>Try the Playground</strong></a> ·
   <a href="https://quenchai.duckdns.org/operators"><strong>Run a role</strong></a> ·
@@ -366,6 +367,7 @@ The archive contains Quench-operated v3 trials. New testnet jobs use v4.
 
 | Question | Result |
 |---|---|
+| [What does a second translator add?](docs/allocation.md) | With a shared inference budget, Qwen solved 3 of 20 tasks after repairs. DeepSeek added one. Sequential fallback reached the same 4 as parallel submission with 51 vs 65 requests. A centralized pair tied the miner pair. |
 | [Do more breakers find more faults?](docs/competition.md) | All four configurations rediscovered all 67 recorded faults at least once at each budget. This local comparison found no detection advantage for the competing team. |
 | [Can validators decide separately?](docs/independent-validation.md) | Two processes on a local chain independently accepted valid translations, refused a false witness and reproduced a kill. The historical testnet jobs used a single operator. |
 | [Can breakers earn without kills?](docs/fee-market.md) | V4 paid 20% to a quorum-approved canary winner on testnet. The simple model breaks even at 178 jobs per month. At that volume the three-round simulation with 90% quorum loses $2.33 per breaker per month on average. V4 is the default for new jobs. |

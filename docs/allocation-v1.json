@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "design": "Retrospective replay of the December 20 trial. Previous admission outcomes were known when this plan was written.",
+  "csv": "model-trial.csv",
+  "seed": 206012,
+  "prompt_development": ["crc32", "inet_pton", "json_min"],
+  "models": ["qwen/qwen4-35b-a3b", "deepseek/deepseek-v4-flash-0731"],
+  "admission_salt": "quench-priced-trial-v1",
+  "additional_salt": "quench-allocation-review-v1",
+  "additional_cases": 400,
+  "ceilings_micro_usd_per_family": [2916, 5832, 11664, 25000],
+  "call_ceilings": [1, 2, 4],
+  "primary": "Across the 20 families outside prompt development, count admissions that also pass 400 additional cases. Primary cell is 2916 microdollars and four requests per family. Show all 23 separately.",
+  "policies": ["qwen_first", "deepseek_first", "qwen_repair", "deepseek_repair", "qwen_then_deepseek", "deepseek_then_qwen", "central_pair", "miner_pair"],
+  "accounting": "Preauthorize the original maximum before each wave. Bill reported costs rounded up to microdollars or retain the full reservation on HTTP 429. No pooling across tasks. No new requests.",
+  "selection": "Serial fallback switches after a missing reply or compilation rejection, stops on the first compiling candidate, and cannot see test results. Paired policies admit both models in one wave, then all eligible compiler repairs in a second wave. A wave that does not fit is skipped intact. The centralized pair uses identical inputs and verification.",
+  "limits": "Same spending and call ceilings, not matched realized cost, hardware, latency or compute. Excludes settlement and networking costs. No inference about ownership or a decentralized advantage."
+}

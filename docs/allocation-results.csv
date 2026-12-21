@@ -1,0 +1,385 @@
+cohort,families,ceiling,max_calls,policy,mode,attempted,blocked_families,requests,unresolved,reported,accounted,admitted,passed,passed_families
+evaluation,20,2916,1,qwen_first,fixed,19,1,19,6,5088,18912,2,2,csv_norm rle
+evaluation,20,2916,1,qwen_first,pooled,20,0,20,6,6225,20049,2,2,csv_norm rle
+evaluation,20,2916,1,deepseek_first,fixed,19,1,19,0,8837,8837,0,0,
+evaluation,20,2916,1,deepseek_first,pooled,20,0,20,0,10201,10201,0,0,
+evaluation,20,2916,1,qwen_repair,fixed,19,9,19,6,5088,18912,2,2,csv_norm rle
+evaluation,20,2916,1,qwen_repair,pooled,20,9,20,6,6225,20049,2,2,csv_norm rle
+evaluation,20,2916,1,deepseek_repair,fixed,19,16,19,0,8837,8837,0,0,
+evaluation,20,2916,1,deepseek_repair,pooled,20,16,20,0,10201,10201,0,0,
+evaluation,20,2916,1,qwen_then_deepseek,fixed,19,15,19,6,5088,18912,2,2,csv_norm rle
+evaluation,20,2916,1,qwen_then_deepseek,pooled,20,15,20,6,6225,20049,2,2,csv_norm rle
+evaluation,20,2916,1,deepseek_then_qwen,fixed,19,16,19,0,8837,8837,0,0,
+evaluation,20,2916,1,deepseek_then_qwen,pooled,20,16,20,0,10201,10201,0,0,
+evaluation,20,2916,1,central_pair,fixed,0,20,0,0,0,0,0,0,
+evaluation,20,2916,1,central_pair,pooled,0,20,0,0,0,0,0,0,
+evaluation,20,2916,1,miner_pair,fixed,0,20,0,0,0,0,0,0,
+evaluation,20,2916,1,miner_pair,pooled,0,20,0,0,0,0,0,0,
+evaluation,20,2916,2,qwen_first,fixed,19,1,19,6,5088,18912,2,2,csv_norm rle
+evaluation,20,2916,2,qwen_first,pooled,20,0,20,6,6225,20049,2,2,csv_norm rle
+evaluation,20,2916,2,deepseek_first,fixed,19,1,19,0,8837,8837,0,0,
+evaluation,20,2916,2,deepseek_first,pooled,20,0,20,0,10201,10201,0,0,
+evaluation,20,2916,2,qwen_repair,fixed,19,8,20,6,5333,19157,2,2,csv_norm rle
+evaluation,20,2916,2,qwen_repair,pooled,20,0,29,6,11667,25491,3,3,csv_norm hexdump rle
+evaluation,20,2916,2,deepseek_repair,fixed,19,12,23,0,10021,10021,0,0,
+evaluation,20,2916,2,deepseek_repair,pooled,20,0,36,0,21137,21137,1,1,inflate
+evaluation,20,2916,2,qwen_then_deepseek,fixed,19,15,24,6,7343,21167,2,2,csv_norm rle
+evaluation,20,2916,2,qwen_then_deepseek,pooled,20,10,35,6,14259,28083,3,3,csv_norm hexdump rle
+evaluation,20,2916,2,deepseek_then_qwen,fixed,19,16,28,2,11092,15607,0,0,
+evaluation,20,2916,2,deepseek_then_qwen,pooled,20,15,36,0,21137,21137,1,1,inflate
+evaluation,20,2916,2,central_pair,fixed,0,20,0,0,0,0,0,0,
+evaluation,20,2916,2,central_pair,pooled,20,16,40,6,16426,30250,2,2,csv_norm rle
+evaluation,20,2916,2,miner_pair,fixed,0,20,0,0,0,0,0,0,
+evaluation,20,2916,2,miner_pair,pooled,20,16,40,6,16426,30250,2,2,csv_norm rle
+evaluation,20,2916,4,qwen_first,fixed,19,1,19,6,5088,18912,2,2,csv_norm rle
+evaluation,20,2916,4,qwen_first,pooled,20,0,20,6,6225,20049,2,2,csv_norm rle
+evaluation,20,2916,4,deepseek_first,fixed,19,1,19,0,8837,8837,0,0,
+evaluation,20,2916,4,deepseek_first,pooled,20,0,20,0,10201,10201,0,0,
+evaluation,20,2916,4,qwen_repair,fixed,19,8,20,6,5333,19157,2,2,csv_norm rle
+evaluation,20,2916,4,qwen_repair,pooled,20,0,29,6,11667,25491,3,3,csv_norm hexdump rle
+evaluation,20,2916,4,deepseek_repair,fixed,19,12,23,0,10021,10021,0,0,
+evaluation,20,2916,4,deepseek_repair,pooled,20,0,36,0,21137,21137,1,1,inflate
+evaluation,20,2916,4,qwen_then_deepseek,fixed,19,15,25,6,7598,21422,2,2,csv_norm rle
+evaluation,20,2916,4,qwen_then_deepseek,pooled,20,0,51,6,26129,39953,4,4,csv_norm hexdump inflate rle
+evaluation,20,2916,4,deepseek_then_qwen,fixed,19,13,32,3,11815,18422,0,0,
+evaluation,20,2916,4,deepseek_then_qwen,pooled,20,0,60,3,32473,39080,3,3,csv_norm hexdump inflate
+evaluation,20,2916,4,central_pair,fixed,0,20,0,0,0,0,0,0,
+evaluation,20,2916,4,central_pair,pooled,20,0,65,6,32804,46628,4,4,csv_norm hexdump inflate rle
+evaluation,20,2916,4,miner_pair,fixed,0,20,0,0,0,0,0,0,
+evaluation,20,2916,4,miner_pair,pooled,20,0,65,6,32804,46628,4,4,csv_norm hexdump inflate rle
+evaluation,20,5832,1,qwen_first,fixed,20,0,20,6,6225,20049,2,2,csv_norm rle
+evaluation,20,5832,1,qwen_first,pooled,20,0,20,6,6225,20049,2,2,csv_norm rle
+evaluation,20,5832,1,deepseek_first,fixed,20,0,20,0,10201,10201,0,0,
+evaluation,20,5832,1,deepseek_first,pooled,20,0,20,0,10201,10201,0,0,
+evaluation,20,5832,1,qwen_repair,fixed,20,9,20,6,6225,20049,2,2,csv_norm rle
+evaluation,20,5832,1,qwen_repair,pooled,20,9,20,6,6225,20049,2,2,csv_norm rle
+evaluation,20,5832,1,deepseek_repair,fixed,20,16,20,0,10201,10201,0,0,
+evaluation,20,5832,1,deepseek_repair,pooled,20,16,20,0,10201,10201,0,0,
+evaluation,20,5832,1,qwen_then_deepseek,fixed,20,15,20,6,6225,20049,2,2,csv_norm rle
+evaluation,20,5832,1,qwen_then_deepseek,pooled,20,15,20,6,6225,20049,2,2,csv_norm rle
+evaluation,20,5832,1,deepseek_then_qwen,fixed,20,16,20,0,10201,10201,0,0,
+evaluation,20,5832,1,deepseek_then_qwen,pooled,20,16,20,0,10201,10201,0,0,
+evaluation,20,5832,1,central_pair,fixed,0,20,0,0,0,0,0,0,
+evaluation,20,5832,1,central_pair,pooled,0,20,0,0,0,0,0,0,
+evaluation,20,5832,1,miner_pair,fixed,0,20,0,0,0,0,0,0,
+evaluation,20,5832,1,miner_pair,pooled,0,20,0,0,0,0,0,0,
+evaluation,20,5832,2,qwen_first,fixed,20,0,20,6,6225,20049,2,2,csv_norm rle
+evaluation,20,5832,2,qwen_first,pooled,20,0,20,6,6225,20049,2,2,csv_norm rle
+evaluation,20,5832,2,deepseek_first,fixed,20,0,20,0,10201,10201,0,0,
+evaluation,20,5832,2,deepseek_first,pooled,20,0,20,0,10201,10201,0,0,
+evaluation,20,5832,2,qwen_repair,fixed,20,1,28,6,10391,24215,3,3,csv_norm hexdump rle
+evaluation,20,5832,2,qwen_repair,pooled,20,0,29,6,11667,25491,3,3,csv_norm hexdump rle
+evaluation,20,5832,2,deepseek_repair,fixed,20,1,35,0,19319,19319,1,1,inflate
+evaluation,20,5832,2,deepseek_repair,pooled,20,0,36,0,21137,21137,1,1,inflate
+evaluation,20,5832,2,qwen_then_deepseek,fixed,20,10,35,6,14347,28171,3,3,csv_norm hexdump rle
+evaluation,20,5832,2,qwen_then_deepseek,pooled,20,10,35,6,14259,28083,3,3,csv_norm hexdump rle
+evaluation,20,5832,2,deepseek_then_qwen,fixed,20,15,36,0,20456,20456,1,1,inflate
+evaluation,20,5832,2,deepseek_then_qwen,pooled,20,15,36,0,21137,21137,1,1,inflate
+evaluation,20,5832,2,central_pair,fixed,19,16,38,6,13925,27749,2,2,csv_norm rle
+evaluation,20,5832,2,central_pair,pooled,20,16,40,6,16426,30250,2,2,csv_norm rle
+evaluation,20,5832,2,miner_pair,fixed,19,16,38,6,13925,27749,2,2,csv_norm rle
+evaluation,20,5832,2,miner_pair,pooled,20,16,40,6,16426,30250,2,2,csv_norm rle
+evaluation,20,5832,4,qwen_first,fixed,20,0,20,6,6225,20049,2,2,csv_norm rle
+evaluation,20,5832,4,qwen_first,pooled,20,0,20,6,6225,20049,2,2,csv_norm rle
+evaluation,20,5832,4,deepseek_first,fixed,20,0,20,0,10201,10201,0,0,
+evaluation,20,5832,4,deepseek_first,pooled,20,0,20,0,10201,10201,0,0,
+evaluation,20,5832,4,qwen_repair,fixed,20,1,28,6,10391,24215,3,3,csv_norm hexdump rle
+evaluation,20,5832,4,qwen_repair,pooled,20,0,29,6,11667,25491,3,3,csv_norm hexdump rle
+evaluation,20,5832,4,deepseek_repair,fixed,20,1,35,0,19319,19319,1,1,inflate
+evaluation,20,5832,4,deepseek_repair,pooled,20,0,36,0,21137,21137,1,1,inflate
+evaluation,20,5832,4,qwen_then_deepseek,fixed,20,3,47,6,20807,34631,3,3,csv_norm hexdump rle
+evaluation,20,5832,4,qwen_then_deepseek,pooled,20,0,51,6,26129,39953,4,4,csv_norm hexdump inflate rle
+evaluation,20,5832,4,deepseek_then_qwen,fixed,20,3,56,3,27747,34354,3,3,csv_norm hexdump inflate
+evaluation,20,5832,4,deepseek_then_qwen,pooled,20,0,60,3,32473,39080,3,3,csv_norm hexdump inflate
+evaluation,20,5832,4,central_pair,fixed,19,9,46,6,17031,30855,2,2,csv_norm rle
+evaluation,20,5832,4,central_pair,pooled,20,0,65,6,32804,46628,4,4,csv_norm hexdump inflate rle
+evaluation,20,5832,4,miner_pair,fixed,19,9,46,6,17031,30855,2,2,csv_norm rle
+evaluation,20,5832,4,miner_pair,pooled,20,0,65,6,32804,46628,4,4,csv_norm hexdump inflate rle
+evaluation,20,11664,1,qwen_first,fixed,20,0,20,6,6225,20049,2,2,csv_norm rle
+evaluation,20,11664,1,qwen_first,pooled,20,0,20,6,6225,20049,2,2,csv_norm rle
+evaluation,20,11664,1,deepseek_first,fixed,20,0,20,0,10201,10201,0,0,
+evaluation,20,11664,1,deepseek_first,pooled,20,0,20,0,10201,10201,0,0,
+evaluation,20,11664,1,qwen_repair,fixed,20,9,20,6,6225,20049,2,2,csv_norm rle
+evaluation,20,11664,1,qwen_repair,pooled,20,9,20,6,6225,20049,2,2,csv_norm rle
+evaluation,20,11664,1,deepseek_repair,fixed,20,16,20,0,10201,10201,0,0,
+evaluation,20,11664,1,deepseek_repair,pooled,20,16,20,0,10201,10201,0,0,
+evaluation,20,11664,1,qwen_then_deepseek,fixed,20,15,20,6,6225,20049,2,2,csv_norm rle
+evaluation,20,11664,1,qwen_then_deepseek,pooled,20,15,20,6,6225,20049,2,2,csv_norm rle
+evaluation,20,11664,1,deepseek_then_qwen,fixed,20,16,20,0,10201,10201,0,0,
+evaluation,20,11664,1,deepseek_then_qwen,pooled,20,16,20,0,10201,10201,0,0,
+evaluation,20,11664,1,central_pair,fixed,0,20,0,0,0,0,0,0,
+evaluation,20,11664,1,central_pair,pooled,0,20,0,0,0,0,0,0,
+evaluation,20,11664,1,miner_pair,fixed,0,20,0,0,0,0,0,0,
+evaluation,20,11664,1,miner_pair,pooled,0,20,0,0,0,0,0,0,
+evaluation,20,11664,2,qwen_first,fixed,20,0,20,6,6225,20049,2,2,csv_norm rle
+evaluation,20,11664,2,qwen_first,pooled,20,0,20,6,6225,20049,2,2,csv_norm rle
+evaluation,20,11664,2,deepseek_first,fixed,20,0,20,0,10201,10201,0,0,
+evaluation,20,11664,2,deepseek_first,pooled,20,0,20,0,10201,10201,0,0,
+evaluation,20,11664,2,qwen_repair,fixed,20,0,29,6,11667,25491,3,3,csv_norm hexdump rle
+evaluation,20,11664,2,qwen_repair,pooled,20,0,29,6,11667,25491,3,3,csv_norm hexdump rle
+evaluation,20,11664,2,deepseek_repair,fixed,20,0,36,0,21137,21137,1,1,inflate
+evaluation,20,11664,2,deepseek_repair,pooled,20,0,36,0,21137,21137,1,1,inflate
+evaluation,20,11664,2,qwen_then_deepseek,fixed,20,10,35,6,14259,28083,3,3,csv_norm hexdump rle
+evaluation,20,11664,2,qwen_then_deepseek,pooled,20,10,35,6,14259,28083,3,3,csv_norm hexdump rle
+evaluation,20,11664,2,deepseek_then_qwen,fixed,20,15,36,0,21137,21137,1,1,inflate
+evaluation,20,11664,2,deepseek_then_qwen,pooled,20,15,36,0,21137,21137,1,1,inflate
+evaluation,20,11664,2,central_pair,fixed,20,16,40,6,16426,30250,2,2,csv_norm rle
+evaluation,20,11664,2,central_pair,pooled,20,16,40,6,16426,30250,2,2,csv_norm rle
+evaluation,20,11664,2,miner_pair,fixed,20,16,40,6,16426,30250,2,2,csv_norm rle
+evaluation,20,11664,2,miner_pair,pooled,20,16,40,6,16426,30250,2,2,csv_norm rle
+evaluation,20,11664,4,qwen_first,fixed,20,0,20,6,6225,20049,2,2,csv_norm rle
+evaluation,20,11664,4,qwen_first,pooled,20,0,20,6,6225,20049,2,2,csv_norm rle
+evaluation,20,11664,4,deepseek_first,fixed,20,0,20,0,10201,10201,0,0,
+evaluation,20,11664,4,deepseek_first,pooled,20,0,20,0,10201,10201,0,0,
+evaluation,20,11664,4,qwen_repair,fixed,20,0,29,6,11667,25491,3,3,csv_norm hexdump rle
+evaluation,20,11664,4,qwen_repair,pooled,20,0,29,6,11667,25491,3,3,csv_norm hexdump rle
+evaluation,20,11664,4,deepseek_repair,fixed,20,0,36,0,21137,21137,1,1,inflate
+evaluation,20,11664,4,deepseek_repair,pooled,20,0,36,0,21137,21137,1,1,inflate
+evaluation,20,11664,4,qwen_then_deepseek,fixed,20,0,51,6,26129,39953,4,4,csv_norm hexdump inflate rle
+evaluation,20,11664,4,qwen_then_deepseek,pooled,20,0,51,6,26129,39953,4,4,csv_norm hexdump inflate rle
+evaluation,20,11664,4,deepseek_then_qwen,fixed,20,0,60,3,32473,39080,3,3,csv_norm hexdump inflate
+evaluation,20,11664,4,deepseek_then_qwen,pooled,20,0,60,3,32473,39080,3,3,csv_norm hexdump inflate
+evaluation,20,11664,4,central_pair,fixed,20,1,63,6,29710,43534,4,4,csv_norm hexdump inflate rle
+evaluation,20,11664,4,central_pair,pooled,20,0,65,6,32804,46628,4,4,csv_norm hexdump inflate rle
+evaluation,20,11664,4,miner_pair,fixed,20,1,63,6,29710,43534,4,4,csv_norm hexdump inflate rle
+evaluation,20,11664,4,miner_pair,pooled,20,0,65,6,32804,46628,4,4,csv_norm hexdump inflate rle
+evaluation,20,25000,1,qwen_first,fixed,20,0,20,6,6225,20049,2,2,csv_norm rle
+evaluation,20,25000,1,qwen_first,pooled,20,0,20,6,6225,20049,2,2,csv_norm rle
+evaluation,20,25000,1,deepseek_first,fixed,20,0,20,0,10201,10201,0,0,
+evaluation,20,25000,1,deepseek_first,pooled,20,0,20,0,10201,10201,0,0,
+evaluation,20,25000,1,qwen_repair,fixed,20,9,20,6,6225,20049,2,2,csv_norm rle
+evaluation,20,25000,1,qwen_repair,pooled,20,9,20,6,6225,20049,2,2,csv_norm rle
+evaluation,20,25000,1,deepseek_repair,fixed,20,16,20,0,10201,10201,0,0,
+evaluation,20,25000,1,deepseek_repair,pooled,20,16,20,0,10201,10201,0,0,
+evaluation,20,25000,1,qwen_then_deepseek,fixed,20,15,20,6,6225,20049,2,2,csv_norm rle
+evaluation,20,25000,1,qwen_then_deepseek,pooled,20,15,20,6,6225,20049,2,2,csv_norm rle
+evaluation,20,25000,1,deepseek_then_qwen,fixed,20,16,20,0,10201,10201,0,0,
+evaluation,20,25000,1,deepseek_then_qwen,pooled,20,16,20,0,10201,10201,0,0,
+evaluation,20,25000,1,central_pair,fixed,0,20,0,0,0,0,0,0,
+evaluation,20,25000,1,central_pair,pooled,0,20,0,0,0,0,0,0,
+evaluation,20,25000,1,miner_pair,fixed,0,20,0,0,0,0,0,0,
+evaluation,20,25000,1,miner_pair,pooled,0,20,0,0,0,0,0,0,
+evaluation,20,25000,2,qwen_first,fixed,20,0,20,6,6225,20049,2,2,csv_norm rle
+evaluation,20,25000,2,qwen_first,pooled,20,0,20,6,6225,20049,2,2,csv_norm rle
+evaluation,20,25000,2,deepseek_first,fixed,20,0,20,0,10201,10201,0,0,
+evaluation,20,25000,2,deepseek_first,pooled,20,0,20,0,10201,10201,0,0,
+evaluation,20,25000,2,qwen_repair,fixed,20,0,29,6,11667,25491,3,3,csv_norm hexdump rle
+evaluation,20,25000,2,qwen_repair,pooled,20,0,29,6,11667,25491,3,3,csv_norm hexdump rle
+evaluation,20,25000,2,deepseek_repair,fixed,20,0,36,0,21137,21137,1,1,inflate
+evaluation,20,25000,2,deepseek_repair,pooled,20,0,36,0,21137,21137,1,1,inflate
+evaluation,20,25000,2,qwen_then_deepseek,fixed,20,10,35,6,14259,28083,3,3,csv_norm hexdump rle
+evaluation,20,25000,2,qwen_then_deepseek,pooled,20,10,35,6,14259,28083,3,3,csv_norm hexdump rle
+evaluation,20,25000,2,deepseek_then_qwen,fixed,20,15,36,0,21137,21137,1,1,inflate
+evaluation,20,25000,2,deepseek_then_qwen,pooled,20,15,36,0,21137,21137,1,1,inflate
+evaluation,20,25000,2,central_pair,fixed,20,16,40,6,16426,30250,2,2,csv_norm rle
+evaluation,20,25000,2,central_pair,pooled,20,16,40,6,16426,30250,2,2,csv_norm rle
+evaluation,20,25000,2,miner_pair,fixed,20,16,40,6,16426,30250,2,2,csv_norm rle
+evaluation,20,25000,2,miner_pair,pooled,20,16,40,6,16426,30250,2,2,csv_norm rle
+evaluation,20,25000,4,qwen_first,fixed,20,0,20,6,6225,20049,2,2,csv_norm rle
+evaluation,20,25000,4,qwen_first,pooled,20,0,20,6,6225,20049,2,2,csv_norm rle
+evaluation,20,25000,4,deepseek_first,fixed,20,0,20,0,10201,10201,0,0,
+evaluation,20,25000,4,deepseek_first,pooled,20,0,20,0,10201,10201,0,0,
+evaluation,20,25000,4,qwen_repair,fixed,20,0,29,6,11667,25491,3,3,csv_norm hexdump rle
+evaluation,20,25000,4,qwen_repair,pooled,20,0,29,6,11667,25491,3,3,csv_norm hexdump rle
+evaluation,20,25000,4,deepseek_repair,fixed,20,0,36,0,21137,21137,1,1,inflate
+evaluation,20,25000,4,deepseek_repair,pooled,20,0,36,0,21137,21137,1,1,inflate
+evaluation,20,25000,4,qwen_then_deepseek,fixed,20,0,51,6,26129,39953,4,4,csv_norm hexdump inflate rle
+evaluation,20,25000,4,qwen_then_deepseek,pooled,20,0,51,6,26129,39953,4,4,csv_norm hexdump inflate rle
+evaluation,20,25000,4,deepseek_then_qwen,fixed,20,0,60,3,32473,39080,3,3,csv_norm hexdump inflate
+evaluation,20,25000,4,deepseek_then_qwen,pooled,20,0,60,3,32473,39080,3,3,csv_norm hexdump inflate
+evaluation,20,25000,4,central_pair,fixed,20,0,65,6,32804,46628,4,4,csv_norm hexdump inflate rle
+evaluation,20,25000,4,central_pair,pooled,20,0,65,6,32804,46628,4,4,csv_norm hexdump inflate rle
+evaluation,20,25000,4,miner_pair,fixed,20,0,65,6,32804,46628,4,4,csv_norm hexdump inflate rle
+evaluation,20,25000,4,miner_pair,pooled,20,0,65,6,32804,46628,4,4,csv_norm hexdump inflate rle
+all,23,2916,1,qwen_first,fixed,22,1,22,7,6134,21972,2,2,csv_norm rle
+all,23,2916,1,qwen_first,pooled,23,0,23,7,7271,23109,2,2,csv_norm rle
+all,23,2916,1,deepseek_first,fixed,22,1,22,0,10248,10248,0,0,
+all,23,2916,1,deepseek_first,pooled,23,0,23,0,11612,11612,0,0,
+all,23,2916,1,qwen_repair,fixed,22,10,22,7,6134,21972,2,2,csv_norm rle
+all,23,2916,1,qwen_repair,pooled,23,10,23,7,7271,23109,2,2,csv_norm rle
+all,23,2916,1,deepseek_repair,fixed,22,18,22,0,10248,10248,0,0,
+all,23,2916,1,deepseek_repair,pooled,23,18,23,0,11612,11612,0,0,
+all,23,2916,1,qwen_then_deepseek,fixed,22,17,22,7,6134,21972,2,2,csv_norm rle
+all,23,2916,1,qwen_then_deepseek,pooled,23,17,23,7,7271,23109,2,2,csv_norm rle
+all,23,2916,1,deepseek_then_qwen,fixed,22,18,22,0,10248,10248,0,0,
+all,23,2916,1,deepseek_then_qwen,pooled,23,18,23,0,11612,11612,0,0,
+all,23,2916,1,central_pair,fixed,0,23,0,0,0,0,0,0,
+all,23,2916,1,central_pair,pooled,0,23,0,0,0,0,0,0,
+all,23,2916,1,miner_pair,fixed,0,23,0,0,0,0,0,0,
+all,23,2916,1,miner_pair,pooled,0,23,0,0,0,0,0,0,
+all,23,2916,2,qwen_first,fixed,22,1,22,7,6134,21972,2,2,csv_norm rle
+all,23,2916,2,qwen_first,pooled,23,0,23,7,7271,23109,2,2,csv_norm rle
+all,23,2916,2,deepseek_first,fixed,22,1,22,0,10248,10248,0,0,
+all,23,2916,2,deepseek_first,pooled,23,0,23,0,11612,11612,0,0,
+all,23,2916,2,qwen_repair,fixed,22,9,23,7,6379,22217,2,2,csv_norm rle
+all,23,2916,2,qwen_repair,pooled,23,0,33,8,12713,32555,3,3,csv_norm hexdump rle
+all,23,2916,2,deepseek_repair,fixed,22,14,26,0,11432,11432,0,0,
+all,23,2916,2,deepseek_repair,pooled,23,0,41,0,24159,24159,1,1,inflate
+all,23,2916,2,qwen_then_deepseek,fixed,22,17,27,7,8389,24227,2,2,csv_norm rle
+all,23,2916,2,qwen_then_deepseek,pooled,23,11,40,8,15445,35287,3,3,csv_norm hexdump rle
+all,23,2916,2,deepseek_then_qwen,fixed,22,18,32,2,12882,17397,0,0,
+all,23,2916,2,deepseek_then_qwen,pooled,23,17,41,0,24159,24159,1,1,inflate
+all,23,2916,2,central_pair,fixed,0,23,0,0,0,0,0,0,
+all,23,2916,2,central_pair,pooled,23,18,46,7,18883,34721,2,2,csv_norm rle
+all,23,2916,2,miner_pair,fixed,0,23,0,0,0,0,0,0,
+all,23,2916,2,miner_pair,pooled,23,18,46,7,18883,34721,2,2,csv_norm rle
+all,23,2916,4,qwen_first,fixed,22,1,22,7,6134,21972,2,2,csv_norm rle
+all,23,2916,4,qwen_first,pooled,23,0,23,7,7271,23109,2,2,csv_norm rle
+all,23,2916,4,deepseek_first,fixed,22,1,22,0,10248,10248,0,0,
+all,23,2916,4,deepseek_first,pooled,23,0,23,0,11612,11612,0,0,
+all,23,2916,4,qwen_repair,fixed,22,9,23,7,6379,22217,2,2,csv_norm rle
+all,23,2916,4,qwen_repair,pooled,23,0,33,8,12713,32555,3,3,csv_norm hexdump rle
+all,23,2916,4,deepseek_repair,fixed,22,14,26,0,11432,11432,0,0,
+all,23,2916,4,deepseek_repair,pooled,23,0,41,0,24159,24159,1,1,inflate
+all,23,2916,4,qwen_then_deepseek,fixed,22,17,28,7,8644,24482,2,2,csv_norm rle
+all,23,2916,4,qwen_then_deepseek,pooled,23,0,58,8,29223,49065,4,4,csv_norm hexdump inflate rle
+all,23,2916,4,deepseek_then_qwen,fixed,22,15,36,3,13605,20212,0,0,
+all,23,2916,4,deepseek_then_qwen,pooled,23,0,68,4,36541,47152,3,3,csv_norm hexdump inflate
+all,23,2916,4,central_pair,fixed,0,23,0,0,0,0,0,0,
+all,23,2916,4,central_pair,pooled,23,0,74,8,36872,56714,4,4,csv_norm hexdump inflate rle
+all,23,2916,4,miner_pair,fixed,0,23,0,0,0,0,0,0,
+all,23,2916,4,miner_pair,pooled,23,0,74,8,36872,56714,4,4,csv_norm hexdump inflate rle
+all,23,5832,1,qwen_first,fixed,23,0,23,7,7271,23109,2,2,csv_norm rle
+all,23,5832,1,qwen_first,pooled,23,0,23,7,7271,23109,2,2,csv_norm rle
+all,23,5832,1,deepseek_first,fixed,23,0,23,0,11612,11612,0,0,
+all,23,5832,1,deepseek_first,pooled,23,0,23,0,11612,11612,0,0,
+all,23,5832,1,qwen_repair,fixed,23,10,23,7,7271,23109,2,2,csv_norm rle
+all,23,5832,1,qwen_repair,pooled,23,10,23,7,7271,23109,2,2,csv_norm rle
+all,23,5832,1,deepseek_repair,fixed,23,18,23,0,11612,11612,0,0,
+all,23,5832,1,deepseek_repair,pooled,23,18,23,0,11612,11612,0,0,
+all,23,5832,1,qwen_then_deepseek,fixed,23,17,23,7,7271,23109,2,2,csv_norm rle
+all,23,5832,1,qwen_then_deepseek,pooled,23,17,23,7,7271,23109,2,2,csv_norm rle
+all,23,5832,1,deepseek_then_qwen,fixed,23,18,23,0,11612,11612,0,0,
+all,23,5832,1,deepseek_then_qwen,pooled,23,18,23,0,11612,11612,0,0,
+all,23,5832,1,central_pair,fixed,0,23,0,0,0,0,0,0,
+all,23,5832,1,central_pair,pooled,0,23,0,0,0,0,0,0,
+all,23,5832,1,miner_pair,fixed,0,23,0,0,0,0,0,0,
+all,23,5832,1,miner_pair,pooled,0,23,0,0,0,0,0,0,
+all,23,5832,2,qwen_first,fixed,23,0,23,7,7271,23109,2,2,csv_norm rle
+all,23,5832,2,qwen_first,pooled,23,0,23,7,7271,23109,2,2,csv_norm rle
+all,23,5832,2,deepseek_first,fixed,23,0,23,0,11612,11612,0,0,
+all,23,5832,2,deepseek_first,pooled,23,0,23,0,11612,11612,0,0,
+all,23,5832,2,qwen_repair,fixed,23,1,32,8,11437,31279,3,3,csv_norm hexdump rle
+all,23,5832,2,qwen_repair,pooled,23,0,33,8,12713,32555,3,3,csv_norm hexdump rle
+all,23,5832,2,deepseek_repair,fixed,23,1,40,0,22341,22341,1,1,inflate
+all,23,5832,2,deepseek_repair,pooled,23,0,41,0,24159,24159,1,1,inflate
+all,23,5832,2,qwen_then_deepseek,fixed,23,11,40,8,15533,35375,3,3,csv_norm hexdump rle
+all,23,5832,2,qwen_then_deepseek,pooled,23,11,40,8,15445,35287,3,3,csv_norm hexdump rle
+all,23,5832,2,deepseek_then_qwen,fixed,23,17,41,0,23478,23478,1,1,inflate
+all,23,5832,2,deepseek_then_qwen,pooled,23,17,41,0,24159,24159,1,1,inflate
+all,23,5832,2,central_pair,fixed,22,18,44,7,16382,32220,2,2,csv_norm rle
+all,23,5832,2,central_pair,pooled,23,18,46,7,18883,34721,2,2,csv_norm rle
+all,23,5832,2,miner_pair,fixed,22,18,44,7,16382,32220,2,2,csv_norm rle
+all,23,5832,2,miner_pair,pooled,23,18,46,7,18883,34721,2,2,csv_norm rle
+all,23,5832,4,qwen_first,fixed,23,0,23,7,7271,23109,2,2,csv_norm rle
+all,23,5832,4,qwen_first,pooled,23,0,23,7,7271,23109,2,2,csv_norm rle
+all,23,5832,4,deepseek_first,fixed,23,0,23,0,11612,11612,0,0,
+all,23,5832,4,deepseek_first,pooled,23,0,23,0,11612,11612,0,0,
+all,23,5832,4,qwen_repair,fixed,23,1,32,8,11437,31279,3,3,csv_norm hexdump rle
+all,23,5832,4,qwen_repair,pooled,23,0,33,8,12713,32555,3,3,csv_norm hexdump rle
+all,23,5832,4,deepseek_repair,fixed,23,1,40,0,22341,22341,1,1,inflate
+all,23,5832,4,deepseek_repair,pooled,23,0,41,0,24159,24159,1,1,inflate
+all,23,5832,4,qwen_then_deepseek,fixed,23,4,52,8,21993,41835,3,3,csv_norm hexdump rle
+all,23,5832,4,qwen_then_deepseek,pooled,23,0,58,8,29223,49065,4,4,csv_norm hexdump inflate rle
+all,23,5832,4,deepseek_then_qwen,fixed,23,4,63,3,31815,38422,3,3,csv_norm hexdump inflate
+all,23,5832,4,deepseek_then_qwen,pooled,23,0,68,4,36541,47152,3,3,csv_norm hexdump inflate
+all,23,5832,4,central_pair,fixed,22,10,53,7,20032,35870,2,2,csv_norm rle
+all,23,5832,4,central_pair,pooled,23,0,74,8,36872,56714,4,4,csv_norm hexdump inflate rle
+all,23,5832,4,miner_pair,fixed,22,10,53,7,20032,35870,2,2,csv_norm rle
+all,23,5832,4,miner_pair,pooled,23,0,74,8,36872,56714,4,4,csv_norm hexdump inflate rle
+all,23,11664,1,qwen_first,fixed,23,0,23,7,7271,23109,2,2,csv_norm rle
+all,23,11664,1,qwen_first,pooled,23,0,23,7,7271,23109,2,2,csv_norm rle
+all,23,11664,1,deepseek_first,fixed,23,0,23,0,11612,11612,0,0,
+all,23,11664,1,deepseek_first,pooled,23,0,23,0,11612,11612,0,0,
+all,23,11664,1,qwen_repair,fixed,23,10,23,7,7271,23109,2,2,csv_norm rle
+all,23,11664,1,qwen_repair,pooled,23,10,23,7,7271,23109,2,2,csv_norm rle
+all,23,11664,1,deepseek_repair,fixed,23,18,23,0,11612,11612,0,0,
+all,23,11664,1,deepseek_repair,pooled,23,18,23,0,11612,11612,0,0,
+all,23,11664,1,qwen_then_deepseek,fixed,23,17,23,7,7271,23109,2,2,csv_norm rle
+all,23,11664,1,qwen_then_deepseek,pooled,23,17,23,7,7271,23109,2,2,csv_norm rle
+all,23,11664,1,deepseek_then_qwen,fixed,23,18,23,0,11612,11612,0,0,
+all,23,11664,1,deepseek_then_qwen,pooled,23,18,23,0,11612,11612,0,0,
+all,23,11664,1,central_pair,fixed,0,23,0,0,0,0,0,0,
+all,23,11664,1,central_pair,pooled,0,23,0,0,0,0,0,0,
+all,23,11664,1,miner_pair,fixed,0,23,0,0,0,0,0,0,
+all,23,11664,1,miner_pair,pooled,0,23,0,0,0,0,0,0,
+all,23,11664,2,qwen_first,fixed,23,0,23,7,7271,23109,2,2,csv_norm rle
+all,23,11664,2,qwen_first,pooled,23,0,23,7,7271,23109,2,2,csv_norm rle
+all,23,11664,2,deepseek_first,fixed,23,0,23,0,11612,11612,0,0,
+all,23,11664,2,deepseek_first,pooled,23,0,23,0,11612,11612,0,0,
+all,23,11664,2,qwen_repair,fixed,23,0,33,8,12713,32555,3,3,csv_norm hexdump rle
+all,23,11664,2,qwen_repair,pooled,23,0,33,8,12713,32555,3,3,csv_norm hexdump rle
+all,23,11664,2,deepseek_repair,fixed,23,0,41,0,24159,24159,1,1,inflate
+all,23,11664,2,deepseek_repair,pooled,23,0,41,0,24159,24159,1,1,inflate
+all,23,11664,2,qwen_then_deepseek,fixed,23,11,40,8,15445,35287,3,3,csv_norm hexdump rle
+all,23,11664,2,qwen_then_deepseek,pooled,23,11,40,8,15445,35287,3,3,csv_norm hexdump rle
+all,23,11664,2,deepseek_then_qwen,fixed,23,17,41,0,24159,24159,1,1,inflate
+all,23,11664,2,deepseek_then_qwen,pooled,23,17,41,0,24159,24159,1,1,inflate
+all,23,11664,2,central_pair,fixed,23,18,46,7,18883,34721,2,2,csv_norm rle
+all,23,11664,2,central_pair,pooled,23,18,46,7,18883,34721,2,2,csv_norm rle
+all,23,11664,2,miner_pair,fixed,23,18,46,7,18883,34721,2,2,csv_norm rle
+all,23,11664,2,miner_pair,pooled,23,18,46,7,18883,34721,2,2,csv_norm rle
+all,23,11664,4,qwen_first,fixed,23,0,23,7,7271,23109,2,2,csv_norm rle
+all,23,11664,4,qwen_first,pooled,23,0,23,7,7271,23109,2,2,csv_norm rle
+all,23,11664,4,deepseek_first,fixed,23,0,23,0,11612,11612,0,0,
+all,23,11664,4,deepseek_first,pooled,23,0,23,0,11612,11612,0,0,
+all,23,11664,4,qwen_repair,fixed,23,0,33,8,12713,32555,3,3,csv_norm hexdump rle
+all,23,11664,4,qwen_repair,pooled,23,0,33,8,12713,32555,3,3,csv_norm hexdump rle
+all,23,11664,4,deepseek_repair,fixed,23,0,41,0,24159,24159,1,1,inflate
+all,23,11664,4,deepseek_repair,pooled,23,0,41,0,24159,24159,1,1,inflate
+all,23,11664,4,qwen_then_deepseek,fixed,23,0,58,8,29223,49065,4,4,csv_norm hexdump inflate rle
+all,23,11664,4,qwen_then_deepseek,pooled,23,0,58,8,29223,49065,4,4,csv_norm hexdump inflate rle
+all,23,11664,4,deepseek_then_qwen,fixed,23,0,68,4,36541,47152,3,3,csv_norm hexdump inflate
+all,23,11664,4,deepseek_then_qwen,pooled,23,0,68,4,36541,47152,3,3,csv_norm hexdump inflate
+all,23,11664,4,central_pair,fixed,23,1,72,8,33778,53620,4,4,csv_norm hexdump inflate rle
+all,23,11664,4,central_pair,pooled,23,0,74,8,36872,56714,4,4,csv_norm hexdump inflate rle
+all,23,11664,4,miner_pair,fixed,23,1,72,8,33778,53620,4,4,csv_norm hexdump inflate rle
+all,23,11664,4,miner_pair,pooled,23,0,74,8,36872,56714,4,4,csv_norm hexdump inflate rle
+all,23,25000,1,qwen_first,fixed,23,0,23,7,7271,23109,2,2,csv_norm rle
+all,23,25000,1,qwen_first,pooled,23,0,23,7,7271,23109,2,2,csv_norm rle
+all,23,25000,1,deepseek_first,fixed,23,0,23,0,11612,11612,0,0,
+all,23,25000,1,deepseek_first,pooled,23,0,23,0,11612,11612,0,0,
+all,23,25000,1,qwen_repair,fixed,23,10,23,7,7271,23109,2,2,csv_norm rle
+all,23,25000,1,qwen_repair,pooled,23,10,23,7,7271,23109,2,2,csv_norm rle
+all,23,25000,1,deepseek_repair,fixed,23,18,23,0,11612,11612,0,0,
+all,23,25000,1,deepseek_repair,pooled,23,18,23,0,11612,11612,0,0,
+all,23,25000,1,qwen_then_deepseek,fixed,23,17,23,7,7271,23109,2,2,csv_norm rle
+all,23,25000,1,qwen_then_deepseek,pooled,23,17,23,7,7271,23109,2,2,csv_norm rle
+all,23,25000,1,deepseek_then_qwen,fixed,23,18,23,0,11612,11612,0,0,
+all,23,25000,1,deepseek_then_qwen,pooled,23,18,23,0,11612,11612,0,0,
+all,23,25000,1,central_pair,fixed,0,23,0,0,0,0,0,0,
+all,23,25000,1,central_pair,pooled,0,23,0,0,0,0,0,0,
+all,23,25000,1,miner_pair,fixed,0,23,0,0,0,0,0,0,
+all,23,25000,1,miner_pair,pooled,0,23,0,0,0,0,0,0,
+all,23,25000,2,qwen_first,fixed,23,0,23,7,7271,23109,2,2,csv_norm rle
+all,23,25000,2,qwen_first,pooled,23,0,23,7,7271,23109,2,2,csv_norm rle
+all,23,25000,2,deepseek_first,fixed,23,0,23,0,11612,11612,0,0,
+all,23,25000,2,deepseek_first,pooled,23,0,23,0,11612,11612,0,0,
+all,23,25000,2,qwen_repair,fixed,23,0,33,8,12713,32555,3,3,csv_norm hexdump rle
+all,23,25000,2,qwen_repair,pooled,23,0,33,8,12713,32555,3,3,csv_norm hexdump rle
+all,23,25000,2,deepseek_repair,fixed,23,0,41,0,24159,24159,1,1,inflate
+all,23,25000,2,deepseek_repair,pooled,23,0,41,0,24159,24159,1,1,inflate
+all,23,25000,2,qwen_then_deepseek,fixed,23,11,40,8,15445,35287,3,3,csv_norm hexdump rle
+all,23,25000,2,qwen_then_deepseek,pooled,23,11,40,8,15445,35287,3,3,csv_norm hexdump rle
+all,23,25000,2,deepseek_then_qwen,fixed,23,17,41,0,24159,24159,1,1,inflate
+all,23,25000,2,deepseek_then_qwen,pooled,23,17,41,0,24159,24159,1,1,inflate
+all,23,25000,2,central_pair,fixed,23,18,46,7,18883,34721,2,2,csv_norm rle
+all,23,25000,2,central_pair,pooled,23,18,46,7,18883,34721,2,2,csv_norm rle
+all,23,25000,2,miner_pair,fixed,23,18,46,7,18883,34721,2,2,csv_norm rle
+all,23,25000,2,miner_pair,pooled,23,18,46,7,18883,34721,2,2,csv_norm rle
+all,23,25000,4,qwen_first,fixed,23,0,23,7,7271,23109,2,2,csv_norm rle
+all,23,25000,4,qwen_first,pooled,23,0,23,7,7271,23109,2,2,csv_norm rle
+all,23,25000,4,deepseek_first,fixed,23,0,23,0,11612,11612,0,0,
+all,23,25000,4,deepseek_first,pooled,23,0,23,0,11612,11612,0,0,
+all,23,25000,4,qwen_repair,fixed,23,0,33,8,12713,32555,3,3,csv_norm hexdump rle
+all,23,25000,4,qwen_repair,pooled,23,0,33,8,12713,32555,3,3,csv_norm hexdump rle
+all,23,25000,4,deepseek_repair,fixed,23,0,41,0,24159,24159,1,1,inflate
+all,23,25000,4,deepseek_repair,pooled,23,0,41,0,24159,24159,1,1,inflate
+all,23,25000,4,qwen_then_deepseek,fixed,23,0,58,8,29223,49065,4,4,csv_norm hexdump inflate rle
+all,23,25000,4,qwen_then_deepseek,pooled,23,0,58,8,29223,49065,4,4,csv_norm hexdump inflate rle
+all,23,25000,4,deepseek_then_qwen,fixed,23,0,68,4,36541,47152,3,3,csv_norm hexdump inflate
+all,23,25000,4,deepseek_then_qwen,pooled,23,0,68,4,36541,47152,3,3,csv_norm hexdump inflate
+all,23,25000,4,central_pair,fixed,23,0,74,8,36872,56714,4,4,csv_norm hexdump inflate rle
+all,23,25000,4,central_pair,pooled,23,0,74,8,36872,56714,4,4,csv_norm hexdump inflate rle
+all,23,25000,4,miner_pair,fixed,23,0,74,8,36872,56714,4,4,csv_norm hexdump inflate rle
+all,23,25000,4,miner_pair,pooled,23,0,74,8,36872,56714,4,4,csv_norm hexdump inflate rle

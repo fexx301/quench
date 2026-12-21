@@ -10,6 +10,7 @@ and JSON responses are gzip-compressed when the browser accepts it.
 from __future__ import annotations
 
 import argparse
+import csv
 import gzip
 import hashlib
 import json
@@ -364,9 +365,15 @@ def handler(log: Log, page: Path):
             path = self.path.split("?", 1)[0]
             if path in ("/", "/index.html"):
                 return self._send(200, page.read_bytes(), "text/html; charset=utf-8")
+            if path == "/api/allocation":
+                with (ROOT / "docs/allocation-results.csv").open() as table:
+                    return self._send(200, json.dumps(list(csv.DictReader(table))).encode(), "application/json")
+            if path in ("/evidence/allocation-results.csv", "/evidence/model-trial.csv", "/evidence/allocation.md"):
+                kind = "text/csv" if path.endswith(".csv") else "text/markdown"
+                return self._send(200, (ROOT / "docs" / path.split("/")[-1]).read_bytes(), kind + "; charset=utf-8")
             if path == "/quench-dns.zip":
                 return self._send(200, (page.parent / "quench-dns.zip").read_bytes(), "application/zip")
-            if path in ("/studio", "/studio.js", "/economics.js", "/operators", "/operators.js"):
+            if path in ("/judges", "/judges.js", "/studio", "/studio.js", "/economics.js", "/operators", "/operators.js"):
                 filename = path[1:] if path.endswith(".js") else path[1:] + ".html"
                 mime = "text/javascript" if path.endswith(".js") else "text/html"
                 return self._send(200, (page.parent / filename).read_bytes(), mime + "; charset=utf-8")

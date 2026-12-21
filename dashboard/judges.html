@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Quench · Evidence for Track 1</title>
+<meta name="description" content="Run a migrated DNS crate, review testnet settlement and compare model costs on Bittensor testnet subnet 692.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='40 40 600 600'%3E%3Cstyle%3Epath%7Bfill:%230B0C0E%7D%40media (prefers-color-scheme:dark)%7Bpath%7Bfill:%23F2F4F7%7D%7D%3C/style%3E%3Cdefs%3E%3Cmask id='c' maskUnits='userSpaceOnUse'%3E%3Crect width='680' height='680' fill='%23fff'/%3E%3Cpolygon points='222,350 452,350 728,626 498,626' fill='%23000'/%3E%3C/mask%3E%3C/defs%3E%3Cpath mask='url(%23c)' fill='%230B0C0E' fill-rule='evenodd' d='M 224,44 H 376 A 180,180 0 0 1 556,224 V 376 A 180,180 0 0 1 376,556 H 224 A 180,180 0 0 1 44,376 V 224 A 180,180 0 0 1 224,44 Z M 224,136 H 376 A 88,88 0 0 1 464,224 V 376 A 88,88 0 0 1 376,464 H 224 A 88,88 0 0 1 136,376 V 224 A 88,88 0 0 1 224,136 Z'/%3E%3Cpolygon fill='%23E85D2A' points='274,350 400,350 636,586 510,586'/%3E%3C/svg%3E">
+<style>
+@font-face { font-family: "IBM Plex Sans"; font-weight: 400 600; font-display: swap; src: url(/fonts/IBMPlexSans.woff2) format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-weight: 400; font-display: swap; src: url(/fonts/IBMPlexMono-400.woff2) format("woff2"); }
+@font-face { font-family: "IBM Plex Mono"; font-weight: 500; font-display: swap; src: url(/fonts/IBMPlexMono-500.woff2) format("woff2"); }
+@font-face { font-family: "Instrument Serif"; font-style: normal; font-display: swap; src: url(/fonts/InstrumentSerif-400.woff2) format("woff2"); }
+@font-face { font-family: "Instrument Serif"; font-style: italic; font-display: swap; src: url(/fonts/InstrumentSerif-400i.woff2) format("woff2"); }
+
+:root {
+  --bg: #0a0c0f; --bg-2: #0e1115; --panel: #11151a; --panel-2: #151a20; --raise: #1b2129;
+  --line: #232b34; --line-soft: #1a2028;
+  --ink: #ede8df; --ink-2: #b0b5bb; --ink-3: #7f8790;
+  --ember: #ff6a2b; --ember-2: #ffa149; --ember-glow: rgba(255, 106, 43, .26);
+  --steel: #82b4e6; --steel-glow: rgba(130, 180, 230, .2);
+  --t0: #f3d98e; --t1: #e6bb62; --t2: #cc8a45; --t3: #a3603f; --t4: #8b4f8f; --t5: #6a55b8; --t6: #4a72cc; --t7: #82b4e6;
+  --serif: "Instrument Serif", "Iowan Old Style", Georgia, serif;
+  --sans: "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
+  --r: 14px; --r-sm: 8px;
+  color-scheme: dark;
+}
+@media (prefers-color-scheme: light) {
+  :root:not([data-theme="dark"]) {
+    --bg: #f3efe7; --bg-2: #ece7dd; --panel: #fbf9f4; --panel-2: #f5f1e9; --raise: #ffffff;
+    --line: #ddd5c7; --line-soft: #e8e1d5;
+    --ink: #1c1d1f; --ink-2: #4b5056; --ink-3: #736e66;
+    --ember: #d34410; --ember-2: #c9600a; --ember-glow: rgba(211, 68, 16, .15);
+    --steel: #2c5fae; --steel-glow: rgba(44, 95, 174, .14);
+    --t0: #dcbb5e; --t1: #c99a3c; --t2: #b5742f; --t3: #94512f; --t4: #7d3f80; --t5: #5a46a5; --t6: #3a5fb8; --t7: #2c5fae;
+    color-scheme: light;
+  }
+}
+*, *::before, *::after { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 15px/1.5 var(--sans); font-variant-numeric: tabular-nums; -webkit-font-smoothing: antialiased; min-height: 100vh; }
+body::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 0;
+  background: radial-gradient(900px 520px at 6% -10%, var(--ember-glow), transparent 62%), radial-gradient(760px 560px at 104% 6%, var(--steel-glow), transparent 60%); }
+a { color: inherit; }
+button { font: inherit; color: inherit; }
+code { font-family: var(--mono); font-size: .9em; }
+.wrap { position: relative; z-index: 1; max-width: 1320px; margin: 0 auto; padding: 0 28px 56px; }
+
+/* header */
+.top { display: flex; align-items: center; gap: 16px; padding: 22px 0; }
+.brand { display: flex; align-items: center; gap: 11px; }
+.brand { color: var(--ink); }
+.brand b { font: 700 27px/1 var(--sans); letter-spacing: -.045em; }  /* matches the logo lockup's wordmark */
+.brand span { color: var(--ink-3); font-size: 13px; padding-left: 12px; margin-left: 2px; border-left: 1px solid var(--line); }
+.top .spacer { flex: 1; }
+h1 { font:400 clamp(44px,5vw,72px)/1 var(--serif); letter-spacing:-.025em; margin:0 0 14px }
+h1 em, a, .good {color:var(--steel)}
+header {border-bottom:1px solid var(--line)}
+p {color:var(--ink-2);margin:5px 0}
+.wrap{max-width:1120px}
+.top, .links{display:flex;gap:20px;flex-wrap:wrap;align-items:center}
+.top a,.links a{text-decoration:none;font-weight:500}
+a{text-underline-offset:3px}
+a:hover{text-decoration:underline}
+:focus-visible{outline:3px solid var(--steel);outline-offset:4px}
+section{padding:42px 0;border-bottom:1px solid var(--line)}
+h1{font-size:clamp(50px,6vw,82px);max-width:15ch;margin:18px 0 22px}
+h2{font:400 clamp(34px,4vw,50px)/1.06 var(--serif);letter-spacing:-.02em;margin:0 0 14px}
+h3{margin:0 0 10px;font-size:18px}
+p{max-width:74ch;line-height:1.6;color:var(--ink-2);margin:8px 0}
+.tag,small,th,dt,select{font:500 12px/1.5 var(--mono)}
+.tag{color:var(--ember);letter-spacing:.06em;text-transform:uppercase;margin-bottom:14px}
+small,dt,th{color:var(--ink-2)}
+.hero{display:grid;grid-template-columns:1.2fr 1fr;align-items:center;gap:40px}
+.hero p{font-size:17px;max-width:52ch}
+.links{margin-top:22px;gap:18px}
+.primary{background:var(--ink);color:var(--bg);border-radius:var(--r-sm);padding:12px 18px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--r);padding:24px;min-width:0}
+dl{display:grid;grid-template-columns:repeat(3,1fr);gap:16px;margin:20px 0}
+dd{font:500 22px var(--mono);margin:3px 0}
+code{overflow-wrap:anywhere}
+.command{display:block;background:var(--bg-2);padding:14px;margin:14px 0;color:var(--ink);border-radius:var(--r-sm)}
+#health{display:block;margin-top:18px}
+.filters{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:16px;margin:26px 0 20px}
+label{font-size:14px;font-weight:500;min-width:0}
+select{display:block;margin-top:6px;width:100%;padding:10px;color:var(--ink);border:1px solid var(--line);background:var(--panel);border-radius:var(--r-sm);font-size:14px}
+table{border-collapse:collapse;width:100%;text-align:right}
+th,td{padding:12px 8px;border-bottom:1px solid var(--line)}
+th:first-child,td:first-child{text-align:left;padding-left:0}
+td{font:400 14px var(--mono)}
+td:first-child{font:500 15px var(--sans)}
+td:last-child,th:last-child{text-align:left;width:24%;padding-right:0}
+.mark{display:flex;gap:12px;align-items:center;justify-content:flex-end}
+.track{display:flex;background:var(--line);height:7px;width:100px}
+.track i{background:var(--steel)}
+tr[data-pair] .track i{background:var(--ember)}
+#finding{margin:0 0 16px;color:var(--ink);font-weight:500}
+#notes{margin-top:16px}
+details{padding:14px 0;margin-top:10px}
+summary{cursor:pointer;color:var(--steel)}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:32px;margin-top:28px}
+.grid article{border-top:1px solid var(--line);padding-top:16px}
+.grid p{max-width:49ch}
+footer{padding-top:22px;font-size:14px;color:var(--ink-2)}
+[hidden]{display:none}
+@media(max-width:860px){
+.hero{grid-template-columns:1fr;gap:24px}.filters{grid-template-columns:1fr 1fr}
+.track{width:60px}.brand span{display:none}.top{gap:14px}
+}
+@media(max-width:720px){
+.wrap{padding:0 16px 36px}section{padding:28px 0}.grid{grid-template-columns:1fr;gap:18px}
+.card{padding:16px}.top{font-size:14px}.brand b{font-size:20px}.links{gap:12px}
+dl{gap:8px}dd{font-size:19px}.filters{gap:10px}select{font-size:13px;padding:9px 5px}
+table,tbody,tr{display:block}thead{position:absolute;clip-path:inset(100%);height:1px;width:1px;overflow:hidden}
+tr{display:grid;grid-template-columns:1fr 1fr;gap:6px 8px;padding:14px 0;border-top:1px solid var(--line)}
+td,td:first-child,td:last-child{display:block;font-size:13px;text-align:left;border:none;width:auto;padding:0}
+td:first-child{font-weight:600;font-size:15px;grid-column:1/-1}
+td:last-child{grid-column:1/-1;overflow-wrap:anywhere;color:var(--ink-2)}
+td[data-label]::before{content:attr(data-label) " ";color:var(--ink-2);font:13px var(--sans)}
+.mark{display:inline-flex}.track{display:none}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">
+      <svg viewBox="40 40 600 600" width="30" height="30" aria-hidden="true"><defs><mask id="brand-cut" maskUnits="userSpaceOnUse"><rect width="680" height="680" fill="#fff"/><polygon points="222,350 452,350 728,626 498,626" fill="#000"/></mask></defs><path mask="url(#brand-cut)" fill="currentColor" fill-rule="evenodd" d="M 224,44 H 376 A 180,180 0 0 1 556,224 V 376 A 180,180 0 0 1 376,556 H 224 A 180,180 0 0 1 44,376 V 224 A 180,180 0 0 1 224,44 Z M 224,136 H 376 A 88,88 0 0 1 464,224 V 376 A 88,88 0 0 1 376,464 H 224 A 88,88 0 0 1 136,376 V 224 A 88,88 0 0 1 224,136 Z"/><polygon fill="#E85D2A" points="274,350 400,350 636,586 510,586"/></svg>
+      <b>quench</b><span>Subnet 692 · Bittensor testnet</span>
+    </div>
+    <div class="spacer"></div>
+    <a href="/studio">Studio</a>
+    <a href="/playground">Playground</a> <a href="/">Dashboard</a>
+  </header><main>
+<section class="hero">
+  <div>
+    <div class="tag">Track 1 · Build a Subnet · NetUID 692</div>
+    <h1>Can you trust a <em>Rust rewrite?</em></h1>
+    <p>Quench pays miners to translate C into safe Rust. Other miners earn rewards for finding an input where the programs disagree. Validators replay the evidence before payout.</p>
+    <div class="links"><a class="primary" href="/playground">Replay a mismatch →</a><a href="https://youtu.be/4alrvOXZxxM">Watch the demo ↗</a></div>
+    <small id="health" role="status">Checking the latest validator round…</small>
+  </div>
+  <article class="card">
+    <div class="tag">Testnet case study · musl v1.2.5</div>
+    <h2>A DNS reader you can run.</h2>
+    <p>Three archived translations now work together in one Rust library. The package includes the original C inputs, testnet certificates and a working example.</p>
+    <dl><div><dt>Settled jobs</dt><dd>3</dd></div><div><dt>Cases matched</dt><dd>1,200</dd></div><div><dt>Rust deps</dt><dd>0</dd></div></dl>
+    <a href="/quench-dns.zip" download>Download the crate (.zip) ↓</a>
+    <code class="command">cargo run --locked --offline --example inspect</code>
+    <small>Run inside the extracted directory. Quench operated all roles and wrote the public API locally. The checks cover tested inputs only.</small>
+  </article>
+</section>
+<section id="comparison">
+  <div class="tag">01 / Model comparison · December 20, 2026</div>
+  <h2>What does a second translator add?</h2>
+  <p>Qwen and DeepSeek each solved at least one task the other missed. Compare strategies with the same spending limits. This simulation reuses recorded responses and makes no paid requests.</p>
+  <div class="filters">
+    <label>Budget allocation<select id="mode"><option value="pooled">Shared pool</option><option value="fixed">Fixed per task</option></select></label>
+    <label>Allowance per task<select id="budget"><option value="2916">$0.002916</option><option value="5832">$0.005832</option><option value="11664">$0.011664</option><option value="25000">$0.025000</option></select></label>
+    <label>Calls per task<select id="calls"><option value="4">Up to 4</option><option value="2">Up to 2</option><option value="1">Up to 1</option></select></label>
+    <label>Task families<select id="cohort"><option value="evaluation">20 evaluation</option><option value="all">All 23</option></select></label>
+  </div>
+  <p id="finding" role="status">Loading the comparison…</p>
+  <table id="results" hidden aria-label="Translation strategy results">
+    <thead><tr><th>Strategy</th><th>Passed</th><th>Calls</th><th>Reported</th><th>Accounted</th><th>Passing families</th></tr></thead>
+    <tbody></tbody>
+  </table>
+  <p id="notes"></p>
+  <details><summary>How to read the comparison</summary>
+    <p>We used one staged function per family. The 20-family view excludes the three used to refine the prompt. Each passing result cleared the safe Rust gate, 120 initial cases and 400 additional cases. No escrow or live contest ran for this comparison.</p>
+    <p>Reported costs are model receipts. Accounted costs also reserve the full amount for unanswered requests. A fixed allowance applies to each task individually. The shared pool lets tasks use unspent funds in alphabetical order. The fixed limit was the primary test. We added the shared pool afterward.</p>
+    <p>Serial fallback tries the second model if the first fails to deliver compilable Rust. Parallel policies reserve both requests together. A group that cannot fit is skipped. The centralized and miner pairs use identical candidates and scheduling, so they tie by design. This tests diversity of strategies. A benefit from independent ownership remains unmeasured.</p>
+    <p>These figures exclude validator compute, network overhead, settlement and operating expenses. The trial used two low-cost models and does not measure the live Haiku miner.</p>
+  </details>
+  <div class="links"><a href="/evidence/allocation-results.csv" download>All 384 results ↓</a><a href="/evidence/model-trial.csv" download>Original trial ↓</a><a href="/evidence/allocation.md" download>Method and limits ↓</a></div>
+</section>
+<section>
+  <div class="tag">02 / Track 1 evidence</div>
+  <h2>Follow the evidence.</h2>
+  <div class="grid">
+    <article><h3>Incentive design · 30%</h3><p>On v4, a breaker received 20% of a test job fee for catching a separate control while the paid Rust survived. Both validator accounts had one owner.</p><a href="https://github.com/fexx301/quench/blob/main/docs/jobs/redis_crc16_v4.md">Inspect the payout ↗</a></article>
+    <article><h3>Technical execution · 25%</h3><p>Replay 400 archived cases in your browser. Download the surviving code, compare it with the C and check the original settlement record.</p><a href="/studio">Open Migration Studio →</a></article>
+    <article><h3>Commercial potential · 15%</h3><p>The first proposed customers are Rust consultancies reviewing C migrations. The DNS reader is a self-initiated trial. Paying demand remains untested.</p><a href="/studio#pilot">See the pilot workflow →</a></article>
+    <article><h3>Suitability for Bittensor · 10%</h3><p>New translators can enter with different implementations. Quench uses subnet weights and testnet escrow to pay for results validators can reproduce.</p><a href="/operators">Try a participant role →</a></article>
+    <article><h3>Scalability and economics · 10%</h3><p>The calculator shows how workload, participant count and hosting costs affect break-even. The inputs are assumptions. Test TAO payouts do not establish profitability.</p><a href="/studio#economics">Change the assumptions →</a></article>
+    <article><h3>Go-to-market · 10%</h3><p>Start with one public function, measure review time and ask whether the reviewer wants a second migration. The first external pilot is still open.</p><a href="https://github.com/fexx301/quench/blob/main/docs/ACQUISITION.md">Review the acquisition plan ↗</a></article>
+  </div>
+</section>
+</main>
+<footer>Quench · Bittensor testnet 692 · <a href="https://github.com/fexx301/quench">Source repository ↗</a></footer>
+</div>
+<script src="/judges.js"></script>
+</body>
+</html>
