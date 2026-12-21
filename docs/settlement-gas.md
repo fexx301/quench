@@ -106,3 +106,16 @@ a fresh random nonce, two local validator processes and a [V5 certificate verifi
 It is limited to the three published DNS sources. The general customer driver still uses V4. V5 uses quorum-approved direct kills, the
 path exercised by the live v4 driver. It does not expose v3's separate
 witness-claim queue.
+
+## Follow-up on the expensive V5 close
+
+In [DNS batch 0](jobs/dns_batch_v5.md), the close accounted for 6,730,778 of 7,582,619 settlement gas. The staking debit was zero. Gas estimation returned 6,612,611 for a one-, two- or three-function close. The first gas guard stopped the call before broadcast. All three slots ultimately closed together, and the final escrow balance and all four outstanding credits were zero.
+
+A local [regression experiment](../scripts/v5_staking_probe.py) gives the outer close 500,000 gas and substitutes a [staking test double](../contracts/experiments/BoundedStake.t.sol) that consumes its entire call allowance. Run `python scripts/v5_staking_probe.py` with the pinned Foundry project installed. The script works in a temporary directory and never sends a transaction.
+
+| Source under test | Behavior under simulated failure | Regression checks |
+|---|---|---:|
+| Deployed V5 source | Close failed atomically, balances unchanged | 14/14 |
+| Candidate with 200,000 gas reserved as the maximum for the staking call | Close succeeded and all three participants withdrew their credits | 14/14 |
+
+The baseline test expects that failure. Both runs also exercise successful mock staking and conservation across 256 randomized inputs. This isolates a plausible failure mode. It does not establish the reason for the real precompile's behavior. The 200,000 limit is experimental and could prevent a valid stake that needs more gas. Measure the success path with realistic staking amounts before considering a new deployment. The deployed contract remains unchanged and V4 remains the default.
