@@ -3,8 +3,8 @@
 **Local result, December 14, 2026.** With one translator and the same two
 coverage recipients, five functions settled in nine transactions instead of
 55. Gas per function fell 87.0%. Single-function savings were 36.6%, below
-the 70% target. The [v5 prototype](../contracts/src/QuenchEscrowV5.sol) is
-undeployed. V4 still handles testnet jobs.
+the 70% target. The [v5 contract](../contracts/src/QuenchEscrowV5.sol) later deployed on
+[testnet](escrow-deployments.md) for a separate DNS trial. V4 still handles testnet jobs.
 
 ## Results
 
@@ -24,7 +24,7 @@ jobs. Each v5 batch closes together and withdraws once per recipient.
 The fee column converts gas at the archived 10 gwei price and divides by
 0.03 test TAO per function. It is a projection. The [live v4 jobs](jobs/v4-migration.md)
 cost about 1.63 million gas each, versus 1.75 million for one local v4 job.
-Use the local baseline for comparisons. A v5 testnet price is still unknown.
+Use the local baseline for comparisons. The [testnet DNS pilot](jobs/dns_batch_v5.md) used 7,582,619 gas for three functions, with 88.8% spent on closure. Its fee and batch size differed.
 
 [All 12 results with gas for every transaction](settlement-gas.json) include
 deployment separately (3,890,244 gas for v4 and 3,163,680 for v5). The same
@@ -101,9 +101,8 @@ checked it and no live funds moved.
 
 The Python helpers build roots, inclusion paths, typed ballots, quorum
 payloads and a credit ledger. The benchmark uses local Anvil signers.
-A live release still needs the v5 workflow in the operator, validator and
-certificate tools, production-quality random commitment nonces, and an
-authorized testnet comparison with real precompiles. Keep v4 active until
-the new workflow is verified. V5 uses quorum-approved direct kills, the
+The DNS pilot uses a separate [fixed-batch operator](../scripts/v5_dns.py),
+a fresh random nonce, two local validator processes and a [V5 certificate verifier](../quench/v5_cert.py).
+It is limited to the three published DNS sources. The general customer driver still uses V4. V5 uses quorum-approved direct kills, the
 path exercised by the live v4 driver. It does not expose v3's separate
 witness-claim queue.

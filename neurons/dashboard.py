@@ -122,6 +122,23 @@ def _load_customer_jobs(jobs_dir: Path) -> list[dict]:
     for f in sorted(jobs_dir.glob("*.json")):
         try:
             rec = json.loads(f.read_text())
+            if rec.get("kind") == "v5-dns":
+                labels = {
+                    "post": ("Posted", "Three DNS functions in one batch"),
+                    "bond": ("Bonded", "One translator bond covers all three"),
+                    "disclose": ("Disclosed", "Ordered Rust source root revealed"),
+                    "review": ("Accepted", "Two validators approved all three modules"),
+                    "coverage": ("Coverage", "Two breakers returned six signed responses"),
+                    "close": ("Closed", "All three functions settled together"),
+                    "withdraw-translator": ("Withdrawn", "Translator fees and returned bond"),
+                    "withdraw-breaker": ("Withdrawn", "Coverage payment to UID 2"),
+                    "withdraw-breaker2": ("Withdrawn", "Coverage payment to UID 5"),
+                }
+                steps = [[title, note, rec["transactions"][k]["hash"]] for k,(title,note) in labels.items()]
+                out.append(dict(job=rec["batch"], posted=int(rec["receipts"]["post"]["blockNumber"],16),
+                                name=f.stem, escrow=rec["escrow"], steps=steps,
+                                title=f"Escrow v5 batch {rec['batch']} · 3 DNS functions · 9 transactions"))
+                continue
             if rec.get("kind") in {"v4","v4-job"}:
                 if rec["kind"] == "v4":
                     steps = [(name, rec["txs"][name]) for name in (
@@ -371,6 +388,13 @@ def handler(log: Log, page: Path):
             if path in ("/evidence/allocation-results.csv", "/evidence/model-trial.csv", "/evidence/allocation.md"):
                 kind = "text/csv" if path.endswith(".csv") else "text/markdown"
                 return self._send(200, (ROOT / "docs" / path.split("/")[-1]).read_bytes(), kind + "; charset=utf-8")
+            if path == "/evidence/dns_batch_v5.md":
+                return self._send(200, (ROOT / "docs/jobs/dns_batch_v5.md").read_bytes(), "text/markdown; charset=utf-8")
+            if path == "/records/dns_batch_v5.json":
+                certificate = ROOT / "docs/jobs/dns_batch_v5.json"
+                if certificate.is_file():
+                    return self._send(200, certificate.read_bytes(), "application/json")
+                return self._send(404, b"not found", "text/plain")
             if path == "/quench-dns.zip":
                 return self._send(200, (page.parent / "quench-dns.zip").read_bytes(), "application/zip")
             if path in ("/judges", "/judges.js", "/studio", "/studio.js", "/economics.js", "/operators", "/operators.js"):

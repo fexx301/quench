@@ -79,8 +79,8 @@ The next ones (`inet_aton.c`, `inet_ntop.c`, `ether.c`, `strverscmp.c`) are name
 
 ## How it makes money
 
-Eleven test jobs have settled across [four escrow deployments](escrow-deployments.md).
-Ten involved live miners. The [last two trials](jobs/v4-migration.md) paid two breakers each for checking a translation that survived. One operator controlled both
+Eleven individual jobs and one [DNS batch](jobs/dns_batch_v5.md) settled across [five testnet deployments](escrow-deployments.md).
+Ten individual jobs involved live miners. The [last two V4 trials](jobs/v4-migration.md) paid two breakers each for checking a translation that survived. One operator controlled both
 validator accounts and the participating miners.
 
 - Translators bond their submissions. A confirmed mismatch pays the bond to the breaker.
@@ -149,7 +149,7 @@ Target dates are plans; the status column is what exists today.
 | Stage | Target | What ships | Status |
 |---|---|---|---|
 | 1. Testnet | done | Live subnet with staged adversaries, certificates, anchored round log, escrow, seed commitments | live on NetUID 692 since Dec 8, 2026, on a hosted server since Dec 13 |
-| 2. Pre-mainnet hardening | Dec 2026 | OS sandbox around the compiler on a Linux host, a public dashboard, an escrow quorum of 2 or more validators, more upstream C | sandbox and public dashboard live since Dec 13; seven quorum-2 jobs settled with two validators under one owner. Eight upstream targets have run. Done when an outside validator re-judges the round log and agrees |
+| 2. Pre-mainnet hardening | Dec 2026 | OS sandbox around the compiler on a Linux host, a public dashboard, an escrow quorum of 2 or more validators, more upstream C | sandbox and public dashboard live since Dec 13; seven individual quorum-2 jobs and one V5 batch settled with two validators under one owner. Eight upstream targets have run. Done when an outside validator re-judges the round log and agrees |
 | 3. Mainnet registration | Q1 2027 | Register the subnet (current mainnet registration cost: **192.40 τ**, dynamic — exact `192.399998289 τ`, queried via `btcli subnets create-cost --network finney` on Dec 13, 2026 at 13:44 UTC / 14:44 WAT; funded by an incubation program or validator/launch partner, not self-funded). Emissions run the rotating task families so translators and breakers compete from day one | done when outside breakers find canaries every round |
 | 4. First paid jobs | Q2 2027 | Open-source parser certificates published. Escrow on EVM mainnet. Design-partner pilots with teams migrating decoders | done when a first customer fee closes on chain with a buyback |
 | 5. Scale | H2 2027 | Function extraction from multi-file C, libc shims, longer windows sold as higher-assurance tiers | a multi-file library certified function by function, plus a breaker share of fees ([ECONOMICS.md](ECONOMICS.md#when-fees-can-replace-emissions)) |

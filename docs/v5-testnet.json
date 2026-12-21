@@ -1,0 +1,12 @@
+{
+  "escrow": "0x88AEE7Ac4eF15f75227dac329F8d02b16499616c",
+  "chain_id": 945,
+  "netuid": 692,
+  "block": 8706972,
+  "gas_price": 10000000000,
+  "gas_used": 3164064,
+  "runtime_keccak256": "a31651cc3112f392a7d2f8e88d7c3747ff50a56e4d144371e1045d6c9fcb3a69",
+  "transaction": "0x4087cc1f447c872aa17c8e05965cac7620ce4b45a874a0620eac1314d0fa5b55",
+  "stake_hotkey": "0x2e2f7ae2914a7b8dd99982256a9a202ce8312ab4bfb1d1fc50c2546b472f7c68",
+  "creation_keccak256": "561256f45192525ca7994fb888adc5956df54662792bb06be3d10a3ee836d9f0"
+}

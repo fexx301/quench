@@ -38,6 +38,10 @@ def test_static_routes_include_operators(tmp_path):
         for filename in ["model-trial.csv", "allocation-results.csv", "allocation.md"]:
             assert fetch("/evidence/" + filename)[1] == (root / "docs" / filename).read_text()
         assert 'href="/quench-dns.zip"' in fetch("/studio")[1]
+        for path in ("/studio", "/judges"):
+            assert 'href="/records/dns_batch_v5.json"' in fetch(path)[1]
+        mime, body = fetch("/records/dns_batch_v5.json")
+        assert mime == "application/json" and json.loads(body)["kind"] == "v5-dns"
         with urllib.request.urlopen(base + "/quench-dns.zip", timeout=10) as response:
             assert response.headers["Content-Type"] == "application/zip"
             assert response.read() == (root / "dashboard/quench-dns.zip").read_bytes()

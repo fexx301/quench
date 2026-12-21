@@ -27,4 +27,7 @@ def test_studio_zip_contains_current_crate_and_public_evidence():
                 assert hashlib.sha256(data).hexdigest() == row[field + "_sha256"]
             src = bundle.read(prefix + "src/" + row["module"] + ".rs")
             assert hashlib.sha256(b"#![no_std]\n" + src).hexdigest() == row["rust_sha256"]
+        for filename in ("docs/jobs/dns_batch_v5.json", "docs/v5-testnet.json"):
+            assert bundle.read(prefix + filename) == (ROOT / filename).read_bytes()
+            included.add(prefix + filename)
         assert sorted(included) == sorted(bundle.namelist())

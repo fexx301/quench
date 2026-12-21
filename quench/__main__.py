@@ -206,7 +206,10 @@ def cmd_certify(a) -> int:
 def cmd_check_cert(a) -> int:
     from . import anchor, cert, job
     c = json.loads(Path(a.cert).read_text())
-    if c.get("kind") == "v4-job":
+    if c.get("kind") == "v5-dns":
+        from . import v5_cert
+        results = v5_cert.check(c, a.anchor)
+    elif c.get("kind") == "v4-job":
         from . import v4_replay
         results = v4_replay.check(c, a.anchor)
     elif c.get("kind") == "v4":

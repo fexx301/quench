@@ -24,9 +24,9 @@
 
 <br /><br />
 
-| 368 / 368 | 16 / 16 | 11 | 23 |
+| 368 / 368 | 16 / 16 | 12 | 23 |
 | :---: | :---: | :---: | :---: |
-| **held-out backdoors caught by the pre-payout audit, with 0 / 23 correct references flagged** | **attacks on the judge refused** | **escrow jobs settled on testnet** | **task families re-parameterised every round, 3 taken verbatim from musl and SipHash** |
+| **held-out backdoors caught by the pre-payout audit, with 0 / 23 correct references flagged** | **attacks on the judge refused** | **settlements on testnet, including one batch** | **task families re-parameterised every round, 3 taken verbatim from musl and SipHash** |
 
 <sub>Bittensor testnet, subnet 692 · 2026 Bittensor Global Hackathon, Track 1 · MIT. Every count is reproducible from this repo: <a href="docs/audit-heldout.md">audit</a>, <code>scripts/attack_lab.py</code>, <a href="docs/escrow-deployments.md">escrow jobs</a>, <code>quench/tasks</code>. All escrow roles so far were operated by Quench.</sub>
 
@@ -54,12 +54,23 @@ Survival is evidence, not a proof of equivalence on every input. Quench says so 
 
 [Download the Rust crate](dashboard/quench-dns.zip) or [inspect its source](migrations/quench-dns/).
 Three archived musl jobs now work together in a DNS packet reader. The native Rust
-modules matched the C return codes and output bytes on all 1,200 recorded cases.
-The package includes a runnable example, the C inputs and the three original testnet
-certificates. Quench operated all participants and added the public API locally.
+modules matched the C return codes and output bytes on all 2,400 checks across 2,200 distinct cases.
+The package includes a runnable example, C inputs, three original testnet certificates and the new batch certificate. Quench operated all participants and added the public API locally.
 
 ```sh
 cargo run --offline --locked --manifest-path migrations/quench-dns/Cargo.toml --example inspect
+```
+
+### V5 DNS settlement
+
+[Batch 0](docs/jobs/dns_batch_v5.md) bonded three existing Rust sources on chain 945.
+Two validators rechecked each function and two breakers submitted six signed replies.
+All three withdrawals succeeded. The nine escrow transactions used 7,582,619 gas.
+Per function, that was 55.2% more than the single V4 DNS reference job. The staking
+debit was zero. V4 remains the default for new jobs.
+
+```sh
+python -m quench check-cert docs/jobs/dns_batch_v5.json --anchor
 ```
 
 ### One honest example
@@ -74,7 +85,7 @@ python -m quench check-cert docs/jobs/redis_crc16_v4.json --anchor
 
 [Local v5 settlement benchmark](docs/settlement-gas.md) · Five functions
 settled at 87% less gas per function than separate local v4 jobs. One
-function saved 36.6%. V5 has no live deployment.
+function saved 36.6%. The [testnet DNS trial](docs/jobs/dns_batch_v5.md) did not reproduce those savings.
 
 ## Try it in 60 seconds
 
@@ -154,7 +165,7 @@ coordinator verifies each signed envelope before relaying it. This is rehearsed 
 | Proven on testnet | Not proven yet |
 |---|---|
 | Subnet 692 running since epoch 8616298 with Yuma payouts | An outside operator in any role |
-| 11 escrow jobs settled, 10 with live miners, 3 on v4 | A customer-selected function or paid demand |
+| 11 individual jobs and one [V5 batch](docs/jobs/dns_batch_v5.md) settled | A customer-selected function or paid demand |
 | Two validator accounts voting with quorum 2 | Independent ownership of those validators (both are Quench's) |
 | Kills with witnesses on chain, 10% subnet staking | An advantage over a centralised fuzzing baseline ([competition.md](docs/competition.md)) |
 | | Mainnet registration, or any production scale |
@@ -243,7 +254,7 @@ Every family passes `python scripts/check_family.py <name>`: the reference match
 - **Break window.** A surviving translation stays open to breakers for W rounds (W = 20 live, chosen with `scripts/withholding.py`) and pays its translator only if it comes out unbroken. Only rounds in which a breaker finds the canary advance the window. Twenty counted rounds take about 20 hours per validator at the current cadence, longer if canaries are missed. A kill inside the window pays the breaker instead, so hiding a bug you found forfeits it.
 - **Pre-payout audit.** In the round a survivor would pay, the validator searches it itself with the symbolic tier and a seeded fuzz, on count budgets so every replay agrees. A kill pays nobody and is recorded for `quench verify` to replay. Hiding then pays only for a bug the public auditor misses: 368/368 held-out backdoors broken, 0/23 correct references flagged ([`docs/audit-heldout.md`](docs/audit-heldout.md)).
 - **Canaries.** Each round the validator plants a fresh wrong translation under an opaque id. Half are planted backdoors, so breakers are paid to build tools that find them.
-- **Escrow jobs** settle in test TAO through `QuenchEscrow`. Eleven test escrow jobs have closed, including [one scripted run](docs/escrow-run.md) and ten with live miners. In the seven v2 and v3 live trials the honest Rust survived, the lookup miner returned nothing and a breaker killed the staged backdoor in the first pass. Four used [v3 with quorum 2](docs/escrow-deployments.md). Both validators have the same owner. Each survivor recovered its bond and received 0.027 τ of the 0.03 τ fee. The breaker received the killed bond and 0.003 τ was staked into the subnet in each of those four jobs.
+- **Escrow jobs** settle in test TAO through `QuenchEscrow`. Eleven individual test escrow jobs have closed alongside the V5 batch, including [one scripted run](docs/escrow-run.md) and ten with live miners. In the seven v2 and v3 live trials the honest Rust survived, the lookup miner returned nothing and a breaker killed the staged backdoor in the first pass. Four used [v3 with quorum 2](docs/escrow-deployments.md). Both validators have the same owner. Each survivor recovered its bond and received 0.027 τ of the 0.03 τ fee. The breaker received the killed bond and 0.003 τ was staked into the subnet in each of those four jobs.
 - **Measured:** a strong model's honest mistakes are rare (Claude Haiku 5.5: 1/40 first answers wrong, 0/40 after repair on the original families; 2/28 and 0/28 on the 7 new whole programs, [`docs/difficulty-whole-programs.md`](docs/difficulty-whole-programs.md); 0/16 and 0/16 on the next 4, [`docs/difficulty-whole-programs-2.md`](docs/difficulty-whole-programs-2.md); 0/12 and 0/12 on the 3 upstream musl and SipHash functions, [`docs/difficulty-real-world.md`](docs/difficulty-real-world.md)), so breakers mainly defend against planted backdoors. On the backdoor shape the dictionary breaker was built for, plain fuzzing finds 0/18 and dictionary fuzzing 18/18 in 10 s. On held-out shapes, plain and dictionary fuzzing miss guards that pin distant bytes or an exact length; a source-level symbolic tier (Z3, following loops) solves those, usually in under a second. Over three held-out sets on 20 families, each wrapped in its generated stage, it catches 320/320 planted backdoors, against 231/320 for plain fuzzing and 254/320 with the dictionary. A trigger behind a real cryptographic hash would still escape every tier, which is the open end of the arms race breakers are paid to win ([`docs/breaker-tiers.md`](docs/breaker-tiers.md)).
 
 Details, attacks and residual risks: [`docs/MECHANISM.md`](docs/MECHANISM.md). Evidence: [`docs/difficulty.md`](docs/difficulty.md), [`docs/backdoor-race.md`](docs/backdoor-race.md), [`docs/backdoor-heldout.md`](docs/backdoor-heldout.md), [`docs/escrow-run.md`](docs/escrow-run.md).

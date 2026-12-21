@@ -12,9 +12,18 @@ fn decode(s: &str) -> Vec<u8> {
 }
 
 #[test]
-fn replay_all_c_cases() {
+fn replay_original_jobs() {
+    replay(include_str!("../tests/cases.tsv"));
+}
+
+#[test]
+fn replay_v5_batch() {
+    replay(include_str!("../tests/v5.tsv"));
+}
+
+fn replay(corpus: &str) {
     let mut counts = [0; 3];
-    for (index, row) in include_str!("../tests/cases.tsv").lines().enumerate() {
+    for (index, row) in corpus.lines().enumerate() {
         let mut fields = row.split('\t');
         let name = fields.next().unwrap();
         let data = decode(fields.next().unwrap());

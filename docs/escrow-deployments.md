@@ -2,10 +2,18 @@
 
 | Version | Address | Source | Used by |
 |---|---|---|---|
+| v5, experimental batch | [`0x88AEE7Ac4eF15f75227dac329F8d02b16499616c`](https://evm-testscan.dev.opentensor.ai/address/0x88AEE7Ac4eF15f75227dac329F8d02b16499616c) | `contracts/src/QuenchEscrowV5.sol` | [DNS batch 0](jobs/dns_batch_v5.md) |
 | v4, quorum 2 (default) | [`0x6b053b56c96517d084aD501354D75C7b25d5Ce01`](https://evm-testscan.dev.opentensor.ai/address/0x6b053b56c96517d084aD501354D75C7b25d5Ce01) | `contracts/src/QuenchEscrowV4.sol` | [job 0](fee-market.md), [jobs 1 and 2](jobs/v4-migration.md) |
 | v3, quorum 2 (legacy) | [`0x3bFfFeC4Ed50104E5c32dD737220fa3CBAf018Bd`](https://evm-testscan.dev.opentensor.ai/address/0x3bFfFeC4Ed50104E5c32dD737220fa3CBAf018Bd) | `contracts/src/QuenchEscrow.sol` | job 0: [`jobs/dn_comp-q2.md`](jobs/dn_comp-q2.md), job 1: [`jobs/dns_parse.md`](jobs/dns_parse.md), job 2: [`jobs/ns_parse.md`](jobs/ns_parse.md), job 3: [Redis CRC16](jobs/redis_crc16.md) |
 | v3, quorum 1 | [`0x62501B4843fA9Add2D9a3D96182CD10304B86522`](https://evm-testscan.dev.opentensor.ai/address/0x62501B4843fA9Add2D9a3D96182CD10304B86522) | `contracts/src/QuenchEscrow.sol` | job 3 on: [`jobs/fnmatch-v3.md`](jobs/fnmatch-v3.md) (v3's job 0) |
 | v2 | [`0x1Fde4C1FD9Aa3b909be00620883280CeCd9277DA`](https://evm-testscan.dev.opentensor.ai/address/0x1Fde4C1FD9Aa3b909be00620883280CeCd9277DA) | `contracts/src/QuenchEscrowV2.sol` | jobs 0–2: [`escrow-run.md`](escrow-run.md), [`jobs/fnmatch.md`](jobs/fnmatch.md), [`jobs/dn_comp.md`](jobs/dn_comp.md) |
+
+**V5** deployed at block 8706972 on December 21, 2026 in
+[transaction 0x4087cc1f…](https://evm-testscan.dev.opentensor.ai/tx/0x4087cc1f447c872aa17c8e05965cac7620ce4b45a874a0620eac1314d0fa5b55).
+It used 3,164,064 gas at 10 gwei, or 0.03164064 test TAO. The deployed runtime matched
+the constructor simulation. [Deployment metadata](v5-testnet.json) pins both the
+creation and runtime digests. The Solidity contract comes from
+`04a034e10b11d44528aaf06498f03a11958662fa`. V4 remains the customer default.
 
 **V4** deployed at block 8657981 on December 14, 2026 in
 [transaction 0x0ac136ca…](https://evm-testscan.dev.opentensor.ai/tx/0x0ac136ca020c79cb20a52a2b70e607904c1d88d2987a72178d150cccf21f6ec4).

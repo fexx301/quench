@@ -59,3 +59,8 @@ jobs:
         with:
           certificate: docs/jobs/dns_multi_v4.json
           anchor: ${{ inputs.anchor == true }}
+      - name: Verify three-function V5 DNS batch and signed coverage
+        uses: ./
+        with:
+          certificate: docs/jobs/dns_batch_v5.json
+          anchor: ${{ inputs.anchor == true }}

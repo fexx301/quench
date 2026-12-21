@@ -51,6 +51,12 @@ The native regression test compares each translated module's return code and obs
 
 Quench ran all participants on testnet subnet 692, using v3 escrow on chain 945. The jobs were self-initiated. Neither musl endorsement nor a customer payment is implied. The test corpus does not prove equivalence. Treat this as a review candidate before adopting it in production.
 
+## V5 batch replay
+
+The same three translations were submitted together to QuenchEscrow V5 on Bittensor testnet on December 21, 2026. The new bond block seeded a second set of 400 cases per module in `tests/v5.tsv`. The two sets contain 2,400 executions and 2,200 distinct combinations of function, input and output capacity. The fuel table above covers the original set only.
+
+In a full Quench checkout, `python -m quench check-cert docs/jobs/dns_batch_v5.json` recomputes the batch roots, compiler checks, audit, coverage evidence and payouts. Add `--anchor` to check the public transactions. The native crate tests work offline without Python. The downloadable ZIP includes the V5 certificate and deployment metadata alongside the original v3 records.
+
 ## Reproduce provenance
 
 `provenance.json` identifies the certificates, C jobs and SHA-256 digests. The ZIP includes the three certificates and C inputs at the listed paths. In a full Quench checkout run the following from its root.

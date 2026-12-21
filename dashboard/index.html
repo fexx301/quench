@@ -629,7 +629,7 @@ footer { margin-top: 36px; color: var(--ink-3); font-size: 12.5px; text-align: c
       <p class="fine">${zero ? `${plural(zero, "miner")} at 0. ` : ""}Moving average of round scores, set on chain${data.last_weights_block ? ` at block ${data.last_weights_block}` : ""}. A maturing translation earns 60% of a round; breakers split 40% by kills. Translators are paid only after ${data.window} unbroken rounds, so their weight trails their work by about ${lag} hours and dips after an outage.</p>`;
     const jobs = data.customer_jobs?.length ? data.customer_jobs : [data.escrow_job];
     $("#job-count").textContent = `${jobs.length} ${jobs.length === 1 ? "record" : "records"} · QuenchEscrow`;
-    $("#job").innerHTML = jobs.map(job => `<p class="jobtitle">${esc(job.title)}</p><ol class="steps" style="margin-bottom:16px">${job.steps.map(([a, b, tx]) => `
+    $("#job").innerHTML = jobs.map(job => `<p class="jobtitle">${esc(job.title)}${job.name === "dns_batch_v5" ? ' · <a href="/records/dns_batch_v5.json" download>Certificate ↓</a>' : ''}</p><ol class="steps" style="margin-bottom:16px">${job.steps.map(([a, b, tx]) => `
       <li class="${a === "Killed" ? "kill" : ""}"><span class="node"></span><div><b>${esc(a)}</b><p>${esc(b)}</p></div>
         <a href="${data.explorer}/tx/${esc(tx)}" target="_blank" rel="noopener" aria-label="${esc(a)} transaction on the explorer">${esc(tx.slice(0, 8))} ↗</a></li>`).join("")}</ol>`).join("");
     $("#chain").innerHTML = data.rounds.slice(0, 7).map(r => `

@@ -7,3 +7,7 @@ libs = ["lib"]
 
 optimizer = true
 optimizer_runs = 200
+
+# Reproduce the compiler and target used for the testnet V5 DNS deployment.
+solc = "0.8.35"
+evm_version = "osaka"

@@ -18,6 +18,25 @@ def sha(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def v5_cases(salt):
+    """Generate the second native regression set from the V5 bond block."""
+    from quench import dns_batch
+    lines = []
+    for name, (c, rust, examples) in zip(JOBS, dns_batch.material(), strict=True):
+        tests = job.hidden_tests(c, examples, salt)
+        c_run = sandbox.Runner(build.compile_c(c))
+        r_run = sandbox.Runner(build.compile_rust(rust))
+        for data, cap in tests:
+            reference = c_run.run(data, cap)
+            if reference.trapped or reference.observable() != r_run.run(data, cap).observable():
+                raise ValueError(f"{name}: V5 replay failed")
+            expected = reference.output.hex() or "-"
+            lines.append(f"{name.split('-')[0]}\t{data.hex()}\t{cap}\t{reference.rc}\t{expected}\n")
+    if len(lines) != 1200:
+        raise ValueError("incomplete V5 corpus")
+    return "".join(lines).encode()
+
+
 def artifacts():
     manifest, cases = [], []
     for name in JOBS:
@@ -59,15 +78,20 @@ def artifacts():
                              certificate_sha256=sha(raw), escrow=rec["escrow"], job=rec["job"],
                              uid=1, rust_sha256=sha(rust.encode()), source=str(source.relative_to(ROOT)),
                              source_sha256=sha(source.read_bytes()), cases=len(tests)))
+    from quench import v5_cert
+    batch = json.loads((ROOT / "docs/jobs/dns_batch_v5.json").read_text())
+    v5_cert.offline(batch)
+    yield "tests/v5.tsv", v5_cases(batch["salt"])
     yield "tests/cases.tsv", "".join(cases).encode()
     yield "provenance.json", (json.dumps(manifest, indent=2) + "\n").encode()
 
 
 def bundle(destination):
     sources = ["Cargo.toml", "Cargo.lock", "LICENSE", "MUSL-COPYRIGHT", "README.md",
-               "provenance.json", "tests/cases.tsv", "examples/inspect.rs",
+               "provenance.json", "tests/cases.tsv", "tests/v5.tsv", "examples/inspect.rs",
                "src/lib.rs", "src/tests.rs", "src/dn_comp.rs", "src/ns_parse.rs", "src/dns_parse.rs"]
     paths = [CRATE / name for name in sources]
+    paths.extend([ROOT / "docs/jobs/dns_batch_v5.json", ROOT / "docs/v5-testnet.json"])
     for row in json.loads((CRATE / "provenance.json").read_text()):
         paths.extend([ROOT / row["source"], ROOT / row["certificate"]])
     # Include only the package and its public evidence. No build outputs or machine metadata.
@@ -84,7 +108,7 @@ def bundle(destination):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--write", action="store_true", help="replace the generated crate files")
-    parser.add_argument("--bundle", type=Path, help="write the crate and three public certificates as a ZIP")
+    parser.add_argument("--bundle", type=Path, help="write the crate and four public certificates as a ZIP")
     args = parser.parse_args()
     outputs = list(artifacts())
     for name, data in outputs:
