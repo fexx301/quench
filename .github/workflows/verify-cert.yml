@@ -64,3 +64,8 @@ jobs:
         with:
           certificate: docs/jobs/dns_batch_v5.json
           anchor: ${{ inputs.anchor == true }}
+      - name: Verify V5.1 DNS settlement, pooled reserve and operator top-up
+        uses: ./
+        with:
+          certificate: docs/jobs/dns_batch_v51.json
+          anchor: ${{ inputs.anchor == true }}

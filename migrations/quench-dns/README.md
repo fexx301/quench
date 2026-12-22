@@ -57,6 +57,12 @@ The same three translations were submitted together to QuenchEscrow V5 on Bitten
 
 In a full Quench checkout, `python -m quench check-cert docs/jobs/dns_batch_v5.json` recomputes the batch roots, compiler checks, audit, coverage evidence and payouts. Add `--anchor` to check the public transactions. The native crate tests work offline without Python. The downloadable ZIP includes the V5 certificate and deployment metadata alongside the original v3 records.
 
+## V5.1 comparison
+
+The V5.1 testnet batch uses the same three C and Rust sources. A separate bond block seeded another 1,200 checks in `tests/v51.tsv`. Across all three test sets, the crate passes 3,600 checks covering 3,197 distinct combinations of function, input and output capacity. Some examples are intentionally repeated.
+
+In a Quench checkout, run `python -m quench check-cert docs/jobs/dns_batch_v51.json --anchor` to verify the new contract, both validator ballots, signed breaker exchanges, separate staking transaction and the three withdrawals. For offline verification omit `--anchor`. The ZIP includes both batches and the three earlier individual certificates.
+
 ## Reproduce provenance
 
 `provenance.json` identifies the certificates, C jobs and SHA-256 digests. The ZIP includes the three certificates and C inputs at the listed paths. In a full Quench checkout run the following from its root.

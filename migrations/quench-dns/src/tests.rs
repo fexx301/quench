@@ -21,6 +21,11 @@ fn replay_v5_batch() {
     replay(include_str!("../tests/v5.tsv"));
 }
 
+#[test]
+fn replay_v51_batch() {
+    replay(include_str!("../tests/v51.tsv"));
+}
+
 fn replay(corpus: &str) {
     let mut counts = [0; 3];
     for (index, row) in corpus.lines().enumerate() {

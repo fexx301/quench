@@ -81,7 +81,7 @@ not model this observed gas burden.
 
 The [local settlement benchmark](settlement-gas.md) compares immediate
 v4 withdrawals, pooled v4 withdrawals and the experimental v5 contract.
-Savings depend on batch size and shared participants. The [live DNS batch](jobs/dns_batch_v5.md) used 55.2% more gas per function than V4 DNS job 2. It recorded zero staking debit. The model below does not assume local savings will transfer to testnet.
+Savings depend on batch size and shared participants. The [live DNS batch](jobs/dns_batch_v5.md) used 55.2% more gas per function than V4 DNS job 2. It recorded zero staking debit. The [V5.1 repeat](jobs/dns_batch_v51.md) used 85.3% less settlement gas than V5, including the staking call. It required a separate 0.0018 test TAO top-up. The model below does not assume these savings generalize.
 
 ## Pricing (proposal, not tested with buyers)
 
@@ -125,7 +125,7 @@ yet to be tested with buyers.
 ## What is not proven yet
 
 * No buyer has paid. Pricing is a proposal.
-* Eleven individual jobs and one [V5 batch](jobs/dns_batch_v5.md) settled across [five testnet deployments](escrow-deployments.md).
+* Eleven individual jobs and two [DNS batches](jobs/dns_batch_v51.md) settled across [six testnet deployments](escrow-deployments.md).
   V2 ran the scripted example, fnmatch and dn_comp. Quorum-1 v3 ran fnmatch again.
   Quorum-2 v3 settled [dn_comp](jobs/dn_comp-q2.md), [dns_parse](jobs/dns_parse.md),
   [ns_parse](jobs/ns_parse.md) and [Redis CRC16](jobs/redis_crc16.md).

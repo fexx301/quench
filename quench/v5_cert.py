@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+from dataclasses import dataclass
 from eth_account import Account
 from eth_account.messages import encode_typed_data
 from eth_utils import keccak, to_checksum_address
@@ -57,6 +58,47 @@ VALUES = {"fund": 4 * 10**15, "post": 3 * dns.FEE, "bond": 3 * dns.BOND}
 GAS_CAP = 125 * 10**15
 
 
+@dataclass(frozen=True)
+class Profile:
+    kind: str
+    version: str
+    deployment: dict
+    steps: tuple
+    payers: dict
+    values: dict
+    gas_cap: int
+
+    @property
+    def escrow(self):
+        return self.deployment["escrow"]
+
+
+ORIGINAL = Profile("v5-dns", "5", DEPLOYMENT, STEPS, PAYER, VALUES, GAS_CAP)
+POOLED = Profile(
+    "v51-dns",
+    "5.1",
+    json.loads((dns.ROOT / "docs/v51-testnet.json").read_text()),
+    STEPS[:8] + ("flush",) + STEPS[8:],
+    PAYER | {"coverage": "breaker", "flush": "breaker"},
+    VALUES | {"flush": 18 * 10**14},
+    60 * 10**15,
+)
+
+
+def profile(record):
+    for candidate in (ORIGINAL, POOLED):
+        if record["kind"] == candidate.kind:
+            require(
+                record["escrow"] == candidate.escrow
+                and record["chain_id"] == 945
+                and record["runtime"] == candidate.deployment["runtime_keccak256"]
+                and record["batch"] == 0,
+                "unexpected deployment",
+            )
+            return candidate
+    raise ValueError("unknown batch certificate")
+
+
 def _ballots(record, name, action):
     require(
         set(record["voter_identities"]) == {ROLES["validator"], ROLES["validator_b"]}, "wrong voter roster"
@@ -71,7 +113,7 @@ def _ballots(record, name, action):
     for address, v, r, s in signatures:
         identity = bytes.fromhex(record["voter_identities"][address])
         require(len(identity) == 32 and identity != v5.ZERO and v in (27, 28), "invalid voter identity")
-        msg = v5.ballot(945, ESCROW, 0, 0, action, identity)
+        msg = v5.ballot(945, record["escrow"], 0, 0, action, identity, version=profile(record).version)
         signature = bytes.fromhex(r + s) + bytes([v])
         require(
             Account.recover_message(encode_typed_data(full_message=msg), signature=signature) == address,
@@ -82,7 +124,7 @@ def _ballots(record, name, action):
 
 
 def _event(record, label, signature):
-    batch, fields = receipt_event(record["receipts"][label], ESCROW, signature)
+    batch, fields = receipt_event(record["receipts"][label], record["escrow"], signature)
     require(batch == 0, "unexpected batch")
     return fields
 
@@ -96,7 +138,7 @@ def _payloads(record, items, modules):
     c, rust = dns.roots(items)
     require(record["c_root"] == c.hex() and record["rust_root"] == rust.hex(), "unexpected ordered roots")
     nonce = bytes.fromhex(record["nonce"])
-    commitment = coverage.bond_commitment(945, ESCROW, 0, ROLES["translator"], rust, nonce)
+    commitment = coverage.bond_commitment(945, record["escrow"], 0, ROLES["translator"], rust, nonce)
     action = v5.review_action(c, rust, dns.MASK, modules)
     review = _ballots(record, "review", action)
     _check_quorum(record, "review", action)
@@ -135,6 +177,8 @@ def _payloads(record, items, modules):
         ),
         "close": enc("close(uint256,uint32)", 0, dns.MASK),
     }
+    if profile(record) is POOLED:
+        payloads["flush"] = enc("flushStake()")
     for role in ("translator", "breaker", "breaker2"):
         payloads["withdraw-" + role] = enc("withdraw()")
     require(
@@ -159,20 +203,21 @@ def _payloads(record, items, modules):
         "wrong coverage event",
     )
     return {name: keccak(hexstr=payload).hex() for name, payload in payloads.items()} | {
-        "deploy": DEPLOYMENT["creation_keccak256"]
+        "deploy": profile(record).deployment["creation_keccak256"]
     }
 
 
 def _money(record, hashes):
+    config = profile(record)
     receipts = record["receipts"]
     require(
-        set(receipts) == set(record["transactions"]) == set(record["gas"]) == set(STEPS),
+        set(receipts) == set(record["transactions"]) == set(record["gas"]) == set(config.steps),
         "receipt set mismatch",
     )
-    ledger = v5.CreditLedger(ESCROW)
+    ledger = v5.CreditLedger(config.escrow)
     last = (-1, -1)
     total_cost = 0
-    for label in STEPS:
+    for label in config.steps:
         rec = receipts[label]
         tx = record["transactions"][label]
         position = int(rec["blockNumber"], 16), int(rec["transactionIndex"], 16)
@@ -181,11 +226,11 @@ def _money(record, hashes):
             "bad receipt order or status",
         )
         last = position
-        sender = ROLES[PAYER[label]]
-        target = {"deploy": None, "fund": ROLES["customer"]}.get(label, ESCROW)
+        sender = ROLES[config.payers[label]]
+        target = {"deploy": None, "fund": ROLES["customer"]}.get(label, config.escrow)
         require(
             tx["request"]
-            == dict(sender=sender, target=target, value=VALUES.get(label, 0), data_hash=hashes[label]),
+            == dict(sender=sender, target=target, value=config.values.get(label, 0), data_hash=hashes[label]),
             "wrong intent " + label,
         )
         require(
@@ -198,9 +243,12 @@ def _money(record, hashes):
         total_cost += gas * price
         if label not in ("deploy", "fund"):
             ledger.apply(rec)
-    require(total_cost == record["gas_wei"] <= GAS_CAP, "aggregate gas mismatch")
-    require(record["settlement_gas"] == sum(record["gas"][k] for k in STEPS[2:]), "wrong settlement gas")
-    mask, success, debit, refund = _event(record, "close", "Closed(uint256,uint32,uint32,uint256,uint256)")
+    require(total_cost == record["gas_wei"] <= config.gas_cap, "aggregate gas mismatch")
+    require(
+        record["settlement_gas"] == sum(record["gas"][k] for k in config.steps[2:]), "wrong settlement gas"
+    )
+    event = "BatchClosed" if config is POOLED else "Closed"
+    mask, success, debit, refund = _event(record, "close", event + "(uint256,uint32,uint32,uint256,uint256)")
     require(mask == success == dns.MASK and refund == 0 and 0 <= debit <= 3 * dns.FEE // 10, "invalid close")
     expected = {
         ROLES["translator"]: 3 * dns.BOND + 3 * dns.FEE * 8 // 10 - debit,
@@ -210,24 +258,30 @@ def _money(record, hashes):
     require(
         ledger.paid == record["paid"] == expected and not ledger.outstanding, "withdrawals do not balance"
     )
+    if config is POOLED:
+        who, fields = receipt_event(
+            receipts["flush"], config.escrow, "StakeFlushed(address,uint256,uint256,uint256)"
+        )
+        top_up = config.values["flush"]
+        require(
+            who == int(ROLES["breaker"], 16)
+            and debit == 3 * dns.FEE // 10
+            and fields == (debit, top_up, debit + top_up)
+            and debit + top_up == config.deployment["min_stake_rao"] * 10**9,
+            "invalid pooled debit or top-up",
+        )
+        return debit + top_up
     return debit
 
 
 def offline(record):
-    require(
-        record["kind"] == "v5-dns"
-        and record["chain_id"] == 945
-        and record["escrow"] == ESCROW
-        and record["batch"] == 0
-        and record["runtime"] == DEPLOYMENT["runtime_keccak256"],
-        "unexpected deployment",
-    )
+    config = profile(record)
     r = record["receipts"]
     blocks = {k: int(v["blockNumber"], 16) for k, v in r.items()}
     require(
-        blocks["deploy"] == DEPLOYMENT["block"]
-        and r["deploy"]["transactionHash"] == DEPLOYMENT["transaction"]
-        and to_checksum_address(r["deploy"]["contractAddress"]) == ESCROW,
+        blocks["deploy"] == config.deployment["block"]
+        and r["deploy"]["transactionHash"] == config.deployment["transaction"]
+        and to_checksum_address(r["deploy"]["contractAddress"]) == config.escrow,
         "deployment receipt mismatch",
     )
     deadline = blocks["post"] + dns.TTL
@@ -274,20 +328,23 @@ def _call(contract, sig, *args, block="latest"):
     return read("eth_call", [{"to": contract, "data": v5.encode_call(sig, *args)}, block])
 
 
-def identity(address, block, role="voter"):
+def identity(address, block, role="voter", *, escrow=ESCROW):
     require(role in ("voter", "breaker"), "invalid role")
-    return _call(ESCROW, role + "Identity(address)", address, block=block)[2:]
+    return _call(escrow, role + "Identity(address)", address, block=block)[2:]
 
 
 def online(record):
     from bittensor_core import Keypair
 
+    config = profile(record)
+
     require(int(read("eth_chainId", []), 16) == 945, "wrong network")
     require(
-        keccak(hexstr=read("eth_getCode", [ESCROW, "latest"])).hex() == DEPLOYMENT["runtime_keccak256"],
+        keccak(hexstr=read("eth_getCode", [config.escrow, "latest"])).hex()
+        == config.deployment["runtime_keccak256"],
         "unexpected runtime",
     )
-    for label in STEPS:
+    for label in config.steps:
         intent = record["transactions"][label]
         tx_hash = intent["hash"]
         rec = anchor.read_transaction(tx_hash, receipt=True)
@@ -305,10 +362,14 @@ def online(record):
             "live input mismatch " + label,
         )
     for address, key in record["voter_identities"].items():
-        require(identity(address, hex(record["review_block"])) == key, "validator identity mismatch")
+        require(
+            identity(address, hex(record["review_block"]), escrow=config.escrow) == key,
+            "validator identity mismatch",
+        )
     for address, key in zip(record["payees"], record["identities"], strict=True):
         require(
-            identity(address, record["receipts"]["coverage"]["blockNumber"], "breaker") == key,
+            identity(address, record["receipts"]["coverage"]["blockNumber"], "breaker", escrow=config.escrow)
+            == key,
             "payee identity mismatch",
         )
     for uid, hk in {"3": record["caller"], **record["hotkeys"]}.items():
@@ -321,12 +382,20 @@ def online(record):
     }
     for block, h in blocks:
         require(read("eth_getBlockByNumber", [hex(block), False])["hash"] == h, "breaker block mismatch")
-    return "testnet 945, verified deployment, funding, 9 settlement transactions and role identities"
+    if config is POOLED:
+        at = record["receipts"]["flush"]["blockNumber"]
+        require(int(_call(config.escrow, "pendingStakeWei()", block=at), 16) == 0, "stake still pending")
+        for sig, key in [("minStakeRao()", "min_stake_rao"), ("STAKE_GAS()", "stake_gas")]:
+            require(
+                int(_call(config.escrow, sig, block=at), 16) == config.deployment[key],
+                "staking terms changed",
+            )
+    return f"testnet 945, verified deployment, funding, {len(config.steps) - 2} settlement transactions and role identities"
 
 
 def check(record, anchored=False):
     try:
-        results = [("V5 DNS settlement", True, offline(record))]
+        results = [(f"V{profile(record).version} DNS settlement", True, offline(record))]
         if anchored:
             results.append(("live receipts and registered signers", True, online(record)))
         return results
@@ -334,10 +403,10 @@ def check(record, anchored=False):
         return [("V5 DNS verification", False, f"{type(exc).__name__}: {exc}")]
 
 
-def archive(state):
+def archive(state, config=ORIGINAL):
     """Construct a public record only after closure, then check it against testnet."""
-    require(set(state["transactions"]) == set(STEPS) and "paid" in state, "incomplete batch")
-    require(state["escrow"] == ESCROW and state["chain_id"] == 945, "wrong trial")
+    require(set(state["transactions"]) == set(config.steps) and "paid" in state, "incomplete batch")
+    require(state["escrow"] == config.escrow and state["chain_id"] == 945, "wrong trial")
     fields = (
         "chain_id",
         "escrow",
@@ -364,12 +433,13 @@ def archive(state):
         "settlement_gas",
     )
     rec = {k: state[k] for k in fields}
-    rec["kind"] = "v5-dns"
+    rec["kind"] = config.kind
     rec["voter_identities"] = {
-        ROLES[k]: identity(ROLES[k], hex(rec["review_block"])) for k in ("validator", "validator_b")
+        ROLES[k]: identity(ROLES[k], hex(rec["review_block"]), escrow=config.escrow)
+        for k in ("validator", "validator_b")
     }
     rec["receipts"] = {
-        k: anchor.read_transaction(state["transactions"][k]["hash"], receipt=True) for k in STEPS
+        k: anchor.read_transaction(state["transactions"][k]["hash"], receipt=True) for k in config.steps
     }
     rec["gas_wei"] = sum(
         int(r["gasUsed"], 16) * int(r["effectiveGasPrice"], 16) for r in rec["receipts"].values()

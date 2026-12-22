@@ -1,0 +1,2 @@
+{"chain_id": 945, "netuid": 692, "block": 8708853, "block_hash": "0x76711f261cbdddcde1ef6779a1c7ef8c1e1fd6719b2b87f18e6f2a3bfb096999"}
+{"close_inner_gas": 89593, "flush_inner_gas": 82837, "pending_before": 2100000000000000, "pending_after": 0, "debit_wei": 2100000000000000, "translator_credit": 32100000000000000, "first_breaker_credit": 300000000000000, "second_breaker_credit": 300000000000000}

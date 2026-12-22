@@ -122,7 +122,8 @@ def _load_customer_jobs(jobs_dir: Path) -> list[dict]:
     for f in sorted(jobs_dir.glob("*.json")):
         try:
             rec = json.loads(f.read_text())
-            if rec.get("kind") == "v5-dns":
+            if rec.get("kind") in ("v5-dns","v51-dns"):
+                version = "5.1" if rec["kind"] == "v51-dns" else "5"
                 labels = {
                     "post": ("Posted", "Three DNS functions in one batch"),
                     "bond": ("Bonded", "One translator bond covers all three"),
@@ -134,10 +135,14 @@ def _load_customer_jobs(jobs_dir: Path) -> list[dict]:
                     "withdraw-breaker": ("Withdrawn", "Coverage payment to UID 2"),
                     "withdraw-breaker2": ("Withdrawn", "Coverage payment to UID 5"),
                 }
-                steps = [[title, note, rec["transactions"][k]["hash"]] for k,(title,note) in labels.items()]
+                if version == "5.1":
+                    labels["flush"] = ("Staked", "Fee reserve plus operator contribution")
+                ordered = sorted(labels,key=lambda k:(int(rec["receipts"][k]["blockNumber"],16),
+                                                       int(rec["receipts"][k]["transactionIndex"],16)))
+                steps = [[*labels[k], rec["transactions"][k]["hash"]] for k in ordered]
                 out.append(dict(job=rec["batch"], posted=int(rec["receipts"]["post"]["blockNumber"],16),
                                 name=f.stem, escrow=rec["escrow"], steps=steps,
-                                title=f"Escrow v5 batch {rec['batch']} · 3 DNS functions · 9 transactions"))
+                                title=f"Escrow v{version} batch {rec['batch']} · 3 DNS functions · {len(steps)} transactions"))
                 continue
             if rec.get("kind") in {"v4","v4-job"}:
                 if rec["kind"] == "v4":
@@ -388,10 +393,10 @@ def handler(log: Log, page: Path):
             if path in ("/evidence/allocation-results.csv", "/evidence/model-trial.csv", "/evidence/allocation.md"):
                 kind = "text/csv" if path.endswith(".csv") else "text/markdown"
                 return self._send(200, (ROOT / "docs" / path.split("/")[-1]).read_bytes(), kind + "; charset=utf-8")
-            if path == "/evidence/dns_batch_v5.md":
-                return self._send(200, (ROOT / "docs/jobs/dns_batch_v5.md").read_bytes(), "text/markdown; charset=utf-8")
-            if path == "/records/dns_batch_v5.json":
-                certificate = ROOT / "docs/jobs/dns_batch_v5.json"
+            if path in ("/evidence/dns_batch_v5.md", "/evidence/dns_batch_v51.md"):
+                return self._send(200, (ROOT / "docs/jobs" / path.split("/")[-1]).read_bytes(), "text/markdown; charset=utf-8")
+            if path in ("/records/dns_batch_v5.json", "/records/dns_batch_v51.json"):
+                certificate = ROOT / "docs/jobs" / path.split("/")[-1]
                 if certificate.is_file():
                     return self._send(200, certificate.read_bytes(), "application/json")
                 return self._send(404, b"not found", "text/plain")

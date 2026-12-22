@@ -1,0 +1,22 @@
+{"chain_id": 945, "netuid": 692, "block": 8708853, "block_hash": "0x76711f261cbdddcde1ef6779a1c7ef8c1e1fd6719b2b87f18e6f2a3bfb096999"}
+{"rao": 300000, "allowance": 200000, "call_success": false, "debit_wei": 0, "call_gas": 200429}
+{"rao": 300000, "allowance": 600000, "call_success": false, "debit_wei": 0, "call_gas": 600429}
+{"rao": 1500000, "allowance": 200000, "call_success": false, "debit_wei": 0, "call_gas": 200429}
+{"rao": 1800000, "allowance": 200000, "call_success": false, "debit_wei": 0, "call_gas": 200429}
+{"rao": 2000000, "allowance": 200000, "call_success": false, "debit_wei": 0, "call_gas": 200429}
+{"rao": 2100000, "allowance": 200000, "call_success": true, "debit_wei": 2100000000000000, "call_gas": 78999}
+{"rao": 2400000, "allowance": 200000, "call_success": true, "debit_wei": 2400000000000000, "call_gas": 78999}
+{"rao": 2700000, "allowance": 200000, "call_success": true, "debit_wei": 2700000000000000, "call_gas": 78999}
+{"rao": 3000000, "allowance": 200000, "call_success": true, "debit_wei": 3000000000000000, "call_gas": 78999}
+{"rao": 3000000, "allowance": 600000, "call_success": true, "debit_wei": 3000000000000000, "call_gas": 78999}
+{"chain_id": 945, "netuid": 692, "block": 8708923, "block_hash": "0x3c2313ea853a23a37ed90469298c3f689a7f0e993bf0a3518d3ca5c842478de1"}
+{"rao": 300000, "allowance": 200000, "call_success": false, "debit_wei": 0, "call_gas": 200429}
+{"rao": 300000, "allowance": 600000, "call_success": false, "debit_wei": 0, "call_gas": 600429}
+{"rao": 1500000, "allowance": 200000, "call_success": false, "debit_wei": 0, "call_gas": 200429}
+{"rao": 1800000, "allowance": 200000, "call_success": false, "debit_wei": 0, "call_gas": 200429}
+{"rao": 2000000, "allowance": 200000, "call_success": false, "debit_wei": 0, "call_gas": 200429}
+{"rao": 2100000, "allowance": 200000, "call_success": true, "debit_wei": 2100000000000000, "call_gas": 78999}
+{"rao": 2400000, "allowance": 200000, "call_success": true, "debit_wei": 2400000000000000, "call_gas": 78999}
+{"rao": 2700000, "allowance": 200000, "call_success": true, "debit_wei": 2700000000000000, "call_gas": 78999}
+{"rao": 3000000, "allowance": 200000, "call_success": true, "debit_wei": 3000000000000000, "call_gas": 78999}
+{"rao": 3000000, "allowance": 600000, "call_success": true, "debit_wei": 3000000000000000, "call_gas": 78999}

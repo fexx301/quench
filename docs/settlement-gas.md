@@ -107,6 +107,10 @@ It is limited to the three published DNS sources. The general customer driver st
 path exercised by the live v4 driver. It does not expose v3's separate
 witness-claim queue.
 
+## V5.1 testnet follow-up
+
+The [repeat trial](jobs/dns_batch_v51.md) isolated staking from payouts. It used 1,112,791 gas for ten transactions including staking, down 85.3% from the V5 batch. The fee reserve supplied 0.0003 test TAO, and the operator supplied 0.0018 separately. See the [historical and local simulations](v51-staking.md) for the staking floor and limitations.
+
 ## Follow-up on the expensive V5 close
 
 In [DNS batch 0](jobs/dns_batch_v5.md), the close accounted for 6,730,778 of 7,582,619 settlement gas. The staking debit was zero. Gas estimation returned 6,612,611 for a one-, two- or three-function close. The first gas guard stopped the call before broadcast. All three slots ultimately closed together, and the final escrow balance and all four outstanding credits were zero.

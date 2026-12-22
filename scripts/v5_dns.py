@@ -37,7 +37,15 @@ ADDRESSES = dict(
 STAKE = json.loads((ROOT / "docs/v4-testnet.json").read_text())["stake_hotkey"]
 
 
-def creation():
+def creation(version="5"):
+    if version == "5.1":
+        artifact_code = artifact("QuenchEscrowV51.sol", "QuenchEscrowV51", "bytecode")
+        args = encode(
+            ["uint16", "uint256", "bytes32", "uint8", "uint64"],
+            [692, dns.BOND, bytes.fromhex(STAKE[2:]), 2, 2_100_000],
+        )
+        return artifact_code + args.hex()
+    require(version == "5", "unknown escrow version")
     code = artifact("QuenchEscrowV5.sol", "QuenchEscrowV5", "bytecode")
     return (
         code
@@ -104,6 +112,8 @@ def preflight():
 
 class Live:
     chain = 945
+    gas_limit = GAS_LIMIT
+    version = "5"
     rpc = staticmethod(v4_live.read)
 
     def __init__(self):
@@ -127,22 +137,25 @@ class Live:
     def save(self):
         observer.atomic(self.path, self.state)
 
+    def validate_intent(self, label, role, target, value, payload):
+        from quench.v5_cert import STEPS, PAYER, VALUES, ESCROW
+
+        destination = self.addresses["customer"] if label == "fund" else ESCROW
+        require(
+            label in STEPS[1:]
+            and PAYER[label] == role
+            and target == destination
+            and value == VALUES.get(label, 0),
+            "unexpected transfer",
+        )
+
     def send(self, label, role, target, payload, value=0):
         require(int(self.rpc("eth_chainId", []), 16) == 945, "wrong chain")
         sender = self.addresses[role]
         entries = self.state["transactions"]
         request = dict(sender=sender, target=target, value=value, data_hash=keccak(hexstr=payload).hex())
         if label not in entries:
-            from quench.v5_cert import STEPS, PAYER, VALUES, ESCROW
-
-            destination = self.addresses["customer"] if label == "fund" else ESCROW
-            require(
-                label in STEPS[1:]
-                and PAYER[label] == role
-                and target == destination
-                and value == VALUES.get(label, 0),
-                "unexpected transfer",
-            )
+            self.validate_intent(label, role, target, value, payload)
             require(len(entries) == len(self.receipts), "unreconciled transaction")
             tx = {"data": payload, "value": hex(value), "from": sender}
             if target:
@@ -151,11 +164,13 @@ class Live:
             price = int(self.rpc("eth_gasPrice", []), 16)
             # The testnet close has a large estimate. Confirm its exact padded gas
             # budget by simulation, leaving room for the three withdrawals.
-            gas = estimate * (102 if label == "close" else 120) // 100
-            if label == "close":
-                require(self.cost + (gas + 180000) * price <= GAS_LIMIT, "withdrawal reserve")
+            gas = estimate * (102 if label == "close" and self.version == "5" else 120) // 100
+            if label in ("close", "flush"):
+                require(self.cost + (gas + 180000) * price <= self.gas_limit, "withdrawal reserve")
                 require(self.rpc("eth_call", [dict(tx, gas=hex(gas)), "latest"]) == "0x", "close failed")
-            require(price <= 10**10 and self.cost + gas * price <= GAS_LIMIT, "testnet gas ceiling exceeded")
+            require(
+                price <= 10**10 and self.cost + gas * price <= self.gas_limit, "testnet gas ceiling exceeded"
+            )
             require(
                 int(self.rpc("eth_getBalance", [sender, "latest"]), 16) >= gas * price + value,
                 f"insufficient test TAO for {label}",
@@ -186,9 +201,9 @@ class Live:
 
     def deploy(self):
         sender = self.addresses["breaker"]
-        runtime = self.rpc("eth_call", [{"from": sender, "data": creation()}, "latest"])
+        runtime = self.rpc("eth_call", [{"from": sender, "data": creation(self.version)}, "latest"])
         require(len(runtime) > 2, "no runtime")
-        receipt = self.send("deploy", "breaker", None, creation())
+        receipt = self.send("deploy", "breaker", None, creation(self.version))
         addr = to_checksum_address(receipt["contractAddress"])
         require(self.rpc("eth_getCode", [addr, "latest"]) == runtime, "runtime mismatch")
         for sig, expected in [
@@ -212,9 +227,9 @@ class Live:
 class Local:
     chain = 31337
 
-    def __init__(self, rpc):
+    def __init__(self, rpc, *, bench=None):
         self.rpc = rpc
-        b = self.bench = Bench(rpc, 5)
+        b = self.bench = bench or Bench(rpc, 5)
         self.addresses = dict(
             customer=b.owner,
             translator=b.miner,
@@ -360,7 +375,8 @@ def sign_live(role, state, stage):
         deployment["contractAddress"].lower() == contract.lower() and deployment["status"] == "0x1",
         "wrong deployment",
     )
-    reference = rpc("eth_call", [{"from": ADDRESSES["breaker"], "data": creation()}, "latest"])
+    version = state.get("version", "5")
+    reference = rpc("eth_call", [{"from": ADDRESSES["breaker"], "data": creation(version)}, "latest"])
     require(
         rpc("eth_getCode", [contract, "latest"]) == reference and len(reference) > 2, "unexpected runtime"
     )
@@ -368,7 +384,7 @@ def sign_live(role, state, stage):
     account = v4_live.wallet(role)
     require(account.address == ADDRESSES[role], "voter address changed")
     identity = bytes.fromhex(call(rpc, contract, "voterIdentity(address)", account.address)[2:])
-    message = v5.ballot(945, contract, state["batch"], 0, action, identity)
+    message = v5.ballot(945, contract, state["batch"], 0, action, identity, version=version)
     signed = account.sign_message(encode_typed_data(full_message=message))
     return account.address, message, bytes(signed.signature)
 
@@ -378,7 +394,7 @@ def signatures(chain, stage, action):
     if stage not in s.setdefault("votes", {}):
         if chain.chain == 31337:
             require(action == onchain_action(chain.rpc, s, chain.addresses, stage), "wrong local action")
-            votes = chain.bench.signatures(action)
+            votes = chain.bench.signatures(action, s["batch"])
         else:
             import multiprocessing
             from concurrent.futures import ProcessPoolExecutor
@@ -460,7 +476,7 @@ def settle(chain):
     chain.wait(end)
     tx(
         "coverage",
-        "breaker2",
+        "breaker" if s.get("version") == "5.1" else "breaker2",
         f"attestCoverage(uint256,uint8,uint32,bytes32,address[],{v5.VOTE_ABI})",
         batch,
         0,
@@ -471,6 +487,8 @@ def settle(chain):
     )
     chain.wait(end + dns.AUDIT)
     tx("close", "breaker", "close(uint256,uint32)", batch, dns.MASK)
+    if chain.chain == 945 and s.get("version") == "5.1":
+        chain.flush()
     for role in ["translator", "breaker", "breaker2"]:
         tx("withdraw-" + role, role, "withdraw()")
     ledger = v5.CreditLedger(contract)

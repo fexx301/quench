@@ -43,10 +43,12 @@ def kill_action(index, beneficiary, identity, witness, cap):
                          ["kill",index,beneficiary,identity,keccak(witness),cap]))
 
 
-def ballot(chain_id, contract, batch, bond, action, identity):
+def ballot(chain_id, contract, batch, bond, action, identity, *, version="5"):
     """The validator computes the action locally before signing."""
+    if version not in ("5", "5.1"):
+        raise ValueError("unsupported ballot version")
     return {
-        "domain": dict(name="QuenchEscrow", version="5", chainId=chain_id, verifyingContract=contract),
+        "domain": dict(name="QuenchEscrow", version=version, chainId=chain_id, verifyingContract=contract),
         "primaryType": "BatchVote",
         "types": {
             "EIP712Domain": [dict(name=k,type=t) for k,t in (

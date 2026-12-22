@@ -1,0 +1,122 @@
+{
+  "chain_id": 31337,
+  "functions": 21,
+  "version": "5.1",
+  "floor_rao": 2100000,
+  "deployment_gas": 3285537,
+  "batches": [
+    {
+      "batch": 0,
+      "gas": {
+        "post": 118041,
+        "bond": 152665,
+        "disclose": 39750,
+        "review": 194416,
+        "coverage": 356065,
+        "close": 155232,
+        "withdraw-translator": 32374,
+        "withdraw-breaker": 32374,
+        "withdraw-breaker2": 32374
+      },
+      "pending_wei": 300000000000000,
+      "settlement_gas": 1113291
+    },
+    {
+      "batch": 1,
+      "gas": {
+        "post": 100941,
+        "bond": 152677,
+        "disclose": 39762,
+        "review": 194609,
+        "coverage": 356101,
+        "close": 138144,
+        "withdraw-translator": 32374,
+        "withdraw-breaker": 32374,
+        "withdraw-breaker2": 32374
+      },
+      "pending_wei": 600000000000000,
+      "settlement_gas": 1079356
+    },
+    {
+      "batch": 2,
+      "gas": {
+        "post": 100941,
+        "bond": 152665,
+        "disclose": 39762,
+        "review": 194609,
+        "coverage": 356101,
+        "close": 138144,
+        "withdraw-translator": 32374,
+        "withdraw-breaker": 32374,
+        "withdraw-breaker2": 32374
+      },
+      "pending_wei": 900000000000000,
+      "settlement_gas": 1079344
+    },
+    {
+      "batch": 3,
+      "gas": {
+        "post": 100941,
+        "bond": 152677,
+        "disclose": 39762,
+        "review": 194597,
+        "coverage": 356101,
+        "close": 138144,
+        "withdraw-translator": 32374,
+        "withdraw-breaker": 32374,
+        "withdraw-breaker2": 32374
+      },
+      "pending_wei": 1200000000000000,
+      "settlement_gas": 1079344
+    },
+    {
+      "batch": 4,
+      "gas": {
+        "post": 100941,
+        "bond": 152677,
+        "disclose": 39762,
+        "review": 194609,
+        "coverage": 355932,
+        "close": 138144,
+        "withdraw-translator": 32374,
+        "withdraw-breaker": 32374,
+        "withdraw-breaker2": 32374
+      },
+      "pending_wei": 1500000000000000,
+      "settlement_gas": 1079187
+    },
+    {
+      "batch": 5,
+      "gas": {
+        "post": 100941,
+        "bond": 152677,
+        "disclose": 39762,
+        "review": 194440,
+        "coverage": 356270,
+        "close": 138144,
+        "withdraw-translator": 32374,
+        "withdraw-breaker": 32374,
+        "withdraw-breaker2": 32374
+      },
+      "pending_wei": 1800000000000000,
+      "settlement_gas": 1079356
+    },
+    {
+      "batch": 6,
+      "gas": {
+        "post": 100941,
+        "bond": 152677,
+        "disclose": 39762,
+        "review": 194609,
+        "coverage": 356089,
+        "close": 138144,
+        "withdraw-translator": 32374,
+        "withdraw-breaker": 32374,
+        "withdraw-breaker2": 32374
+      },
+      "pending_wei": 2100000000000000,
+      "settlement_gas": 1079344
+    }
+  ],
+  "settlement_gas": 7589222
+}

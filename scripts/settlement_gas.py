@@ -25,7 +25,8 @@ def digest(tag, i):
 
 
 class Bench:
-    def __init__(self, rpc, version):
+    def __init__(self, rpc, version, *, stake_key=None, floor_rao=None):
+        self.version = version
         self.rpc = rpc
         accounts = rpc("eth_accounts", [])
         self.owner, self.miner, self.b1, self.b2, self.v1, self.v2, self.relay = accounts[:7]
@@ -42,6 +43,9 @@ class Bench:
         name = f"QuenchEscrowV{version}"
         code = artifact(name+".sol", name, "bytecode")
         args = encode(["uint16","uint256","bytes32","uint8"],[692,BOND,bytes(32),2])
+        if version == 51:
+            require(stake_key and floor_rao, "V5.1 needs an explicit staking destination and floor")
+            args = encode(["uint16","uint256","bytes32","uint8","uint64"], [692,BOND,stake_key,2,floor_rao])
         deployment = self.send(self.owner,None,code+args.hex())
         self.escrow = deployment["contractAddress"]
         self.deploy = int(deployment["gasUsed"],16)
@@ -106,11 +110,12 @@ class Bench:
         if not immediate:
             self.collect(n)
 
-    def signatures(self, action):
+    def signatures(self, action, batch=0):
         signed = []
         for addr in (self.v1,self.v2):
             identity = bytes.fromhex(self.call("voterIdentity(address)",addr)[2:])
-            message = v5.ballot(31337,self.escrow,0,0,action,identity)
+            message = v5.ballot(31337,self.escrow,batch,0,action,identity,
+                                version="5.1" if self.version == 51 else "5")
             sig = self.rpc("eth_signTypedData_v4",[addr,message])
             signed.append((addr,message,bytes.fromhex(sig[2:])))
         return v5.quorum(signed)

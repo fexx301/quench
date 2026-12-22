@@ -2,11 +2,19 @@
 
 | Version | Address | Source | Used by |
 |---|---|---|---|
+| v5.1, queued staking | [`0x1f3f8e38De4b03d163A9281429249b380ddF8f8B`](https://evm-testscan.dev.opentensor.ai/address/0x1f3f8e38De4b03d163A9281429249b380ddF8f8B) | `contracts/src/QuenchEscrowV51.sol` | [DNS comparison](jobs/dns_batch_v51.md) |
 | v5, experimental batch | [`0x88AEE7Ac4eF15f75227dac329F8d02b16499616c`](https://evm-testscan.dev.opentensor.ai/address/0x88AEE7Ac4eF15f75227dac329F8d02b16499616c) | `contracts/src/QuenchEscrowV5.sol` | [DNS batch 0](jobs/dns_batch_v5.md) |
 | v4, quorum 2 (default) | [`0x6b053b56c96517d084aD501354D75C7b25d5Ce01`](https://evm-testscan.dev.opentensor.ai/address/0x6b053b56c96517d084aD501354D75C7b25d5Ce01) | `contracts/src/QuenchEscrowV4.sol` | [job 0](fee-market.md), [jobs 1 and 2](jobs/v4-migration.md) |
 | v3, quorum 2 (legacy) | [`0x3bFfFeC4Ed50104E5c32dD737220fa3CBAf018Bd`](https://evm-testscan.dev.opentensor.ai/address/0x3bFfFeC4Ed50104E5c32dD737220fa3CBAf018Bd) | `contracts/src/QuenchEscrow.sol` | job 0: [`jobs/dn_comp-q2.md`](jobs/dn_comp-q2.md), job 1: [`jobs/dns_parse.md`](jobs/dns_parse.md), job 2: [`jobs/ns_parse.md`](jobs/ns_parse.md), job 3: [Redis CRC16](jobs/redis_crc16.md) |
 | v3, quorum 1 | [`0x62501B4843fA9Add2D9a3D96182CD10304B86522`](https://evm-testscan.dev.opentensor.ai/address/0x62501B4843fA9Add2D9a3D96182CD10304B86522) | `contracts/src/QuenchEscrow.sol` | job 3 on: [`jobs/fnmatch-v3.md`](jobs/fnmatch-v3.md) (v3's job 0) |
 | v2 | [`0x1Fde4C1FD9Aa3b909be00620883280CeCd9277DA`](https://evm-testscan.dev.opentensor.ai/address/0x1Fde4C1FD9Aa3b909be00620883280CeCd9277DA) | `contracts/src/QuenchEscrowV2.sol` | jobs 0–2: [`escrow-run.md`](escrow-run.md), [`jobs/fnmatch.md`](jobs/fnmatch.md), [`jobs/dn_comp.md`](jobs/dn_comp.md) |
+
+**V5.1** deployed at block 8711995 on December 21, 2026 in
+[transaction 0x0ea0aa03…](https://evm-testscan.dev.opentensor.ai/tx/0x0ea0aa03040ec76388d71edc4dbce44de0f5c6f0bf65f487f149f4d03b5ec0c0).
+Deployment cost 3,285,537 gas at 10 gwei, or 0.03285537 test TAO.
+[Deployment metadata](v51-testnet.json) pins the creation hash, runtime, 2,100,000-rao floor
+and 200,000-gas staking allowance. [Staking experiments](v51-staking.md) explain the choice.
+This is a separate contract with EIP-712 version 5.1. V4 is still the general customer default.
 
 **V5** deployed at block 8706972 on December 21, 2026 in
 [transaction 0x4087cc1f…](https://evm-testscan.dev.opentensor.ai/tx/0x4087cc1f447c872aa17c8e05965cac7620ce4b45a874a0620eac1314d0fa5b55).

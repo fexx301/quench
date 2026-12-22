@@ -144,28 +144,30 @@ td[data-label]::before{content:attr(data-label) " ";color:var(--ink-2);font:13px
   <article class="card">
     <div class="tag">Testnet case study · musl v1.2.5</div>
     <h2>A DNS reader you can run.</h2>
-    <p>Three musl DNS translations settled together in one V5 batch. The Rust package includes the C inputs, four testnet certificates and an example.</p>
-    <dl><div><dt>Functions</dt><dd>3</dd></div><div><dt>Cases matched</dt><dd>2,400</dd></div><div><dt>Rust deps</dt><dd>0</dd></div></dl>
+    <p>The same three musl DNS translations settled on V5 and V5.1. The Rust package includes the C inputs, five testnet certificates and an example.</p>
+    <dl><div><dt>Functions</dt><dd>3</dd></div><div><dt>Checks passed</dt><dd>3,600</dd></div><div><dt>Rust deps</dt><dd>0</dd></div></dl>
     <a href="/quench-dns.zip" download>Download the crate (.zip) ↓</a>
     <code class="command">cargo run --locked --offline --example inspect</code>
-    <small>Run inside the extracted directory. The two test sets cover 2,200 distinct cases. Quench operated every role and added the Rust API locally.</small>
-    <div class="links"><a href="/records/dns_batch_v5.json" download>V5 certificate ↓</a><a href="#settlement">See payouts →</a></div>
+    <small>Run inside the extracted directory. The three test sets cover 3,197 distinct cases. Quench operated every role and added the Rust API locally.</small>
+    <div class="links"><a href="/records/dns_batch_v51.json" download>V5.1 certificate ↓</a><a href="#settlement">See payouts →</a></div>
   </article>
 </section>
 <section id="settlement">
   <div class="tag">Testnet settlement · December 21, 2026</div>
-  <h2>Three functions, one escrow batch.</h2>
-  <p>Two validators approved the existing translations against a new set of 1,200 checks. Two breakers each returned three signed responses and caught the deliberately faulty control every time.</p>
+  <h2>Same three functions, 85.3% less settlement gas.</h2>
+  <p>V5 spent most of its gas trying to stake a small fee share. V5.1 closed the same three DNS functions first and staked separately. Both runs used the same Rust, validators and breakers. Quench operated all participants.</p>
   <div class="grid">
-    <article><h3>Where the 0.003 test TAO fee went</h3>
-      <p>The translator withdrew 0.0024 plus its 0.03 bond. Each breaker withdrew 0.0003. The contract recorded no staking debit.</p>
-      <div class="links"><a href="https://evm-testscan.dev.opentensor.ai/tx/0x484e4e0a9df22d5b00b24eb3e15222ff726839f8f29f60a92ac0eb9286099419">Check the close ↗</a><a href="/records/dns_batch_v5.json" download>Download receipts ↓</a></div>
+    <article><h3>V5 · 7,582,619 gas in 9 transactions</h3>
+      <p>Closing the batch used 6,730,778 gas. The contract recorded no staking debit. The translator received 0.0024 test TAO plus its 0.03 bond. Each breaker withdrew 0.0003.</p>
+      <div class="links"><a href="https://evm-testscan.dev.opentensor.ai/tx/0x484e4e0a9df22d5b00b24eb3e15222ff726839f8f29f60a92ac0eb9286099419">Check the close ↗</a><a href="/records/dns_batch_v5.json" download>V5 receipts ↓</a></div>
     </article>
-    <article><h3>What the nine transactions cost</h3>
-      <p>Settlement used 7,582,619 gas. Closing the batch accounted for 88.8%. Gas per function was 55.2% higher than the earlier single V4 DNS job. Only one function was common to both trials. V4 remains the default.</p>
-      <a href="/evidence/dns_batch_v5.md" download>Download the cost breakdown ↓</a>
+    <article><h3>V5.1 · 1,112,791 gas in 10 transactions</h3>
+      <p>The close used 155,232 gas and staking used another 105,605. The translator received 0.0021 test TAO plus its bond. Each breaker withdrew 0.0003. The fee contributed 0.0003 to staking, and the operator added 0.0018.</p>
+      <div class="links"><a href="https://evm-testscan.dev.opentensor.ai/tx/0x0cf3e4638aca1f842c87a88e76d58d830fe9837d177ef33b09caac213b4f4a4b">Check the stake ↗</a><a href="/records/dns_batch_v51.json" download>V5.1 receipts ↓</a></div>
     </article>
   </div>
+  <p style="margin-top:18px">The comparison includes all withdrawals and excludes deployment and wallet funding. Settlement still cost 3.71 times the 0.003 test TAO fee. These two trials measure one workload. V4 remains the default.</p>
+  <div class="links"><a href="/evidence/dns_batch_v51.md" download>Compare every transaction ↓</a><a href="/evidence/dns_batch_v5.md" download>Original V5 report ↓</a></div>
 </section>
 <section id="comparison">
   <div class="tag">01 / Model comparison · December 20, 2026</div>

@@ -25,7 +25,12 @@ contract QuenchEscrowV5Test is Test {
     bytes32 constant EVIDENCE = keccak256("control evidence");
     uint256 deadline;
 
-    function setUp() public {
+    // V5 pays or returns the stake share immediately. Newer versions may queue it.
+    function pendingStake() internal view virtual returns (uint256) {
+        return 0;
+    }
+
+    function setUp() public virtual {
         vm.etch(address(meta), address(new MockMetagraph()).code);
         vm.etch(address(lookup), address(new MockUidLookup()).code);
         vm.etch(address(0x805), address(new DebitStake()).code);
@@ -130,7 +135,7 @@ contract QuenchEscrowV5Test is Test {
         assertEq(e.claimable(miner), 24 ether);
         assertEq(e.claimable(a), 3 ether);
         assertEq(e.claimable(b), 3 ether);
-        assertEq(DebitStake(address(0x805)).total(), 3e9);
+        assertEq(DebitStake(address(0x805)).total() * 1e9 + pendingStake(), 3 ether);
         vm.prank(a);
         e.withdraw();
         assertEq(a.balance, 3 ether);
@@ -187,7 +192,7 @@ contract QuenchEscrowV5Test is Test {
         assertEq(e.claimable(a), 2 ether);
         assertEq(e.claimable(b), 1 ether);
         assertEq(address(0xdead).balance, 1 ether);
-        assertEq(address(e).balance, 33 ether);
+        assertEq(address(e).balance, 33 ether + pendingStake());
     }
 
     function testKillBindsWitnessAndIndex() public {
@@ -235,7 +240,7 @@ contract QuenchEscrowV5Test is Test {
         cover(0, 0, 1 << 31);
         vm.roll(deadline + 79);
         e.close(0, type(uint32).max);
-        assertEq(e.claimable(miner), 40 ether);
+        assertEq(e.claimable(miner) + pendingStake(), 40 ether);
         assertEq(e.claimable(customer), 310 ether);
         assertEq(e.claimable(a), 1 ether);
         assertEq(e.claimable(b), 1 ether);
@@ -267,8 +272,8 @@ contract QuenchEscrowV5Test is Test {
         assertEq(e.claimable(a), (fee / 5 / 2) * n);
         assertEq(e.claimable(b), e.claimable(a));
         uint256 credits = e.claimable(miner) + e.claimable(a) + e.claimable(b) + e.claimable(customer);
-        assertEq(address(e).balance, credits);
-        assertEq(credits + DebitStake(address(0x805)).total() * 1e9, (fee + BOND) * n);
+        assertEq(address(e).balance, credits + pendingStake());
+        assertEq(credits + pendingStake() + DebitStake(address(0x805)).total() * 1e9, (fee + BOND) * n);
     }
 
     function testVoterPermissionChangesAndDomainSeparation() public {

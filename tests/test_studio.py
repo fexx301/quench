@@ -40,6 +40,10 @@ def test_static_routes_include_operators(tmp_path):
         assert 'href="/quench-dns.zip"' in fetch("/studio")[1]
         for path in ("/studio", "/judges"):
             assert 'href="/records/dns_batch_v5.json"' in fetch(path)[1]
+            assert 'href="/records/dns_batch_v51.json"' in fetch(path)[1]
+        mime, body = fetch("/records/dns_batch_v51.json")
+        assert mime == "application/json" and json.loads(body)["kind"] == "v51-dns"
+        assert fetch("/evidence/dns_batch_v51.md")[1] == (root / "docs/jobs/dns_batch_v51.md").read_text()
         mime, body = fetch("/records/dns_batch_v5.json")
         assert mime == "application/json" and json.loads(body)["kind"] == "v5-dns"
         with urllib.request.urlopen(base + "/quench-dns.zip", timeout=10) as response:

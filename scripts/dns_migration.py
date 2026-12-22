@@ -19,7 +19,7 @@ def sha(data):
 
 
 def v5_cases(salt):
-    """Generate the second native regression set from the V5 bond block."""
+    """Generate a native regression set from a V5 or V5.1 bond block."""
     from quench import dns_batch
     lines = []
     for name, (c, rust, examples) in zip(JOBS, dns_batch.material(), strict=True):
@@ -79,19 +79,21 @@ def artifacts():
                              uid=1, rust_sha256=sha(rust.encode()), source=str(source.relative_to(ROOT)),
                              source_sha256=sha(source.read_bytes()), cases=len(tests)))
     from quench import v5_cert
-    batch = json.loads((ROOT / "docs/jobs/dns_batch_v5.json").read_text())
-    v5_cert.offline(batch)
-    yield "tests/v5.tsv", v5_cases(batch["salt"])
+    for version in ("v5", "v51"):
+        batch = json.loads((ROOT / f"docs/jobs/dns_batch_{version}.json").read_text())
+        v5_cert.offline(batch)
+        yield f"tests/{version}.tsv", v5_cases(batch["salt"])
     yield "tests/cases.tsv", "".join(cases).encode()
     yield "provenance.json", (json.dumps(manifest, indent=2) + "\n").encode()
 
 
 def bundle(destination):
     sources = ["Cargo.toml", "Cargo.lock", "LICENSE", "MUSL-COPYRIGHT", "README.md",
-               "provenance.json", "tests/cases.tsv", "tests/v5.tsv", "examples/inspect.rs",
+               "provenance.json", "tests/cases.tsv", "tests/v5.tsv", "tests/v51.tsv", "examples/inspect.rs",
                "src/lib.rs", "src/tests.rs", "src/dn_comp.rs", "src/ns_parse.rs", "src/dns_parse.rs"]
     paths = [CRATE / name for name in sources]
-    paths.extend([ROOT / "docs/jobs/dns_batch_v5.json", ROOT / "docs/v5-testnet.json"])
+    for version in ("v5", "v51"):
+        paths.extend([ROOT / f"docs/jobs/dns_batch_{version}.json", ROOT / f"docs/{version}-testnet.json"])
     for row in json.loads((CRATE / "provenance.json").read_text()):
         paths.extend([ROOT / row["source"], ROOT / row["certificate"]])
     # Include only the package and its public evidence. No build outputs or machine metadata.
@@ -108,7 +110,7 @@ def bundle(destination):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--write", action="store_true", help="replace the generated crate files")
-    parser.add_argument("--bundle", type=Path, help="write the crate and four public certificates as a ZIP")
+    parser.add_argument("--bundle", type=Path, help="write the crate and five public certificates as a ZIP")
     args = parser.parse_args()
     outputs = list(artifacts())
     for name, data in outputs:
