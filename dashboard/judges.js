@@ -73,7 +73,7 @@ async function start() {
     const stamp = new Date(last.time * 1000).toISOString().slice(0,16).replace('T',' ');
     const gap = data.production.rounds_without_acceptance;
     el('health').textContent = `Validator A · block ${last.block} · ${stamp} UTC · ` +
-      (gap ? `${gap} consecutive rounds without a non-staged acceptance` : 'Latest round accepted a non-staged translation');
+      (gap ? `last accepted translation ${gap} rounds ago` : 'latest round accepted a translation');
   }).catch(() => { el('health').textContent = 'Validator status unavailable. Archived evidence remains accessible.'; });
   try {
     const response = await fetch('/api/allocation');

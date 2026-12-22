@@ -95,6 +95,11 @@ pre {white-space:pre;overflow:auto;max-height:430px;background:var(--bg-2);paddi
  .fields input{width:100px}textarea{min-height:118px}button{min-height:44px}select{width:100%}
 }
 @media(max-width:920px){.top{flex-wrap:wrap;gap:12px}.top .brand span{display:none}}
+.pages{display:flex;gap:6px 20px;flex-wrap:wrap}
+.top .pages a{color:var(--ink-2);text-decoration:none;font-weight:500;padding:6px 0}
+.top .pages a:hover{color:var(--ink)}
+.top .pages a[aria-current]{color:var(--ink);box-shadow:0 2px var(--ember)}
+@media(max-width:480px){.pages{gap:4px 11px;font-size:13.5px}}
 </style>
 </head>
 <body>
@@ -105,8 +110,7 @@ pre {white-space:pre;overflow:auto;max-height:430px;background:var(--bg-2);paddi
       <b>quench</b><span>Subnet 692 · Bittensor testnet</span>
     </div>
     <div class="spacer"></div>
-    <a href="/operators">Operators</a>
-    <a href="/studio">Studio</a> <a href="/">Dashboard</a>
+    <div class="pages"><a href="/judges">Evidence</a><a href="/studio">Studio</a><a href="/playground" aria-current="page">Playground</a><a href="/operators">Operators</a><a href="/">Dashboard</a></div>
   </header>
   <main>
     <div class="intro">

@@ -107,6 +107,11 @@ textarea{resize:vertical}
 :focus-visible{outline:3px solid var(--steel);outline-offset:3px}
 @media(max-width:760px){.grid{grid-template-columns:1fr;gap:14px}.wrap{padding:0 16px 32px}.brand span{display:none}.card{padding:18px}.top,nav{gap:12px;font-size:14px}.brand b{font-size:21px}.side button{padding:10px 12px}.side button span{display:inline;margin-left:10px}section{padding:24px 0}dd{font-size:19px}}
 @media(max-width:920px){.top{flex-wrap:wrap;gap:12px}.top .brand span{display:none}}
+.pages{display:flex;gap:6px 20px;flex-wrap:wrap}
+.top .pages a{color:var(--ink-2);text-decoration:none;font-weight:500;padding:6px 0}
+.top .pages a:hover{color:var(--ink)}
+.top .pages a[aria-current]{color:var(--ink);box-shadow:0 2px var(--ember)}
+@media(max-width:480px){.pages{gap:4px 11px;font-size:13.5px}}
 </style>
 </head>
 <body>
@@ -117,21 +122,19 @@ textarea{resize:vertical}
       <b>quench</b><span>Subnet 692 · Bittensor testnet</span>
     </div>
     <div class="spacer"></div>
-    <a href="/judges">Evidence</a>
-    <a href="/operators">Operators</a>
-    <a href="/playground">Playground</a> <a href="/">Dashboard</a>
+    <div class="pages"><a href="/judges">Evidence</a><a href="/studio" aria-current="page">Studio</a><a href="/playground">Playground</a><a href="/operators">Operators</a><a href="/">Dashboard</a></div>
   </header>
 <nav aria-label="Studio"><a href="#review">Migration Studio</a><a href="#economics">Economics</a><a href="#pilot">Pilot request</a></nav>
 <main>
 <section id="review">
-<div class="tag">01 / Recorded testnet jobs</div>
+<div class="tag">01 / Live runs and recorded jobs</div>
 <h1>Review a <em>Rust migration.</em></h1>
-<p>Choose a public musl function. Compare its C and Rust sources, replay the recorded cases in your browser and take the evidence with you.</p>
+<p>Start a live contest between two translations, or open a finished testnet job and check it yourself.</p>
 <article class="card" id="live" style="margin:28px 0" hidden>
-<div class="tag">Live · local rehearsal</div>
+<div class="tag">Live · rehearsal</div>
 <h2>Run the contest yourself</h2>
 <p>Two archived submissions compete under blind labels. Quench sabotaged one of them. This server draws new hidden tests, attacks both and packages the survivor as a Rust crate.</p>
-<form id="rehearse" class="actions"><label style="margin:0">Public C function<select name="target"></select></label><button class="primary">Start a free run</button></form>
+<form id="rehearse" class="actions" style="align-items:flex-end"><label style="margin:0">Public C function<select name="target"></select></label><button class="primary">Start a free run</button></form>
 <small>No wallet or key. Model cost $0. Usually under 15 seconds. The submissions are archived, and nothing is settled on chain.</small>
 <p id="live-status" role="status"></p>
 <ol id="live-log" style="font:14px/1.7 var(--mono);padding-left:0;list-style:none;overflow-wrap:anywhere"></ol>

@@ -120,6 +120,11 @@ td:last-child{grid-column:1/-1;overflow-wrap:anywhere;color:var(--ink-2)}
 td[data-label]::before{content:attr(data-label) " ";color:var(--ink-2);font:13px var(--sans)}
 .mark{display:inline-flex}.track{display:none}
 }
+.pages{display:flex;gap:6px 20px;flex-wrap:wrap}
+.top .pages a{color:var(--ink-2);text-decoration:none;font-weight:500;padding:6px 0}
+.top .pages a:hover{color:var(--ink)}
+.top .pages a[aria-current]{color:var(--ink);box-shadow:0 2px var(--ember)}
+@media(max-width:480px){.pages{gap:4px 11px;font-size:13.5px}}
 </style>
 </head>
 <body>
@@ -130,15 +135,14 @@ td[data-label]::before{content:attr(data-label) " ";color:var(--ink-2);font:13px
       <b>quench</b><span>Subnet 692 · Bittensor testnet</span>
     </div>
     <div class="spacer"></div>
-    <a href="/studio">Studio</a>
-    <a href="/playground">Playground</a> <a href="/">Dashboard</a>
+    <div class="pages"><a href="/judges" aria-current="page">Evidence</a><a href="/studio">Studio</a><a href="/playground">Playground</a><a href="/operators">Operators</a><a href="/">Dashboard</a></div>
   </header><main>
 <section class="hero">
   <div>
     <div class="tag">Track 1 · Build a Subnet · NetUID 692</div>
     <h1>Can you trust a <em>Rust rewrite?</em></h1>
     <p>Quench pays miners to translate C into safe Rust. Other miners earn rewards for finding an input where the programs disagree. Validators replay the evidence before payout.</p>
-    <div class="links"><a class="primary" href="/playground">Replay a mismatch →</a><a href="https://youtu.be/4alrvOXZxxM">Watch the demo ↗</a></div>
+    <div class="links"><a class="primary" href="/studio">Run a live contest →</a><a href="/playground">Replay a mismatch →</a><a href="https://youtu.be/4alrvOXZxxM">Watch the demo ↗</a></div>
     <small id="health" role="status">Checking the latest validator round…</small>
   </div>
   <article class="card">
@@ -151,6 +155,18 @@ td[data-label]::before{content:attr(data-label) " ";color:var(--ink-2);font:13px
     <small>Run inside the extracted directory. The three test sets cover 3,197 distinct cases. Quench operated every role and added the Rust API locally.</small>
     <div class="links"><a href="/records/dns_batch_v51.json" download>V5.1 certificate ↓</a><a href="#settlement">See payouts →</a></div>
   </article>
+</section>
+<section id="unseen">
+  <div class="tag">Unseen functions · December 22, 2026</div>
+  <h2>Two kinds of miner solved more than either alone.</h2>
+  <p>We locked the rules translator and published 48 functions from 19 open-source projects before running anything. A testnet block hash picked them.</p>
+  <dl><div><dt>Rules, no AI</dt><dd>39 of 48</dd></div><div><dt>Haiku 5.5</dt><dd>43 of 48</dd></div><div><dt>Either one</dt><dd>46 of 48</dd></div></dl>
+  <div class="grid">
+    <article><h3>The checks caught what the model missed</h3><p>Haiku gave three wrong answers that had passed its own testing. A hidden test, the audit and fuzzing caught one each. We found no wrong answers from the rules, which declined nine functions.</p></article>
+    <article><h3>Variety cut the cost by two thirds</h3><p>Haiku alone solved 43 for $0.088. Trying the free rules first, then Haiku on what they declined, solves 46 for $0.029.</p></article>
+  </div>
+  <p style="margin-top:18px">One operator running both programs would also reach 46, so this shows the value of variety and not of separate ownership. The gap between 39 and 43 is too small to rank them. Quench ran both.</p>
+  <div class="links"><a href="https://github.com/fexx301/quench/blob/main/docs/unseen-v1/RESULTS.md">Results and limits ↗</a><a href="https://github.com/fexx301/quench/blob/main/docs/unseen-v1/README.md">How they were chosen ↗</a></div>
 </section>
 <section id="settlement">
   <div class="tag">Testnet settlement · December 21, 2026</div>
@@ -197,7 +213,7 @@ td[data-label]::before{content:attr(data-label) " ";color:var(--ink-2);font:13px
   <div class="tag">02 / Track 1 evidence</div>
   <h2>Follow the evidence.</h2>
   <div class="grid">
-    <article><h3>Incentive design · 30%</h3><p>On v4, a breaker received 20% of a test job fee for catching a separate control while the paid Rust survived. Both validator accounts had one owner.</p><a href="https://github.com/fexx301/quench/blob/main/docs/jobs/redis_crc16_v4.md">Inspect the payout ↗</a></article>
+    <article><h3>Incentive design · 30%</h3><p>Breakers earn by proving a translation wrong. Surviving Rust earns more when it is as fast and compact as the C, and a poor answer’s lost share goes to nobody.</p><a href="https://github.com/fexx301/quench/blob/main/docs/quality.md">See how quality is paid ↗</a></article>
     <article><h3>Technical execution · 25%</h3><p>Replay 400 archived cases in your browser. Download the surviving code, compare it with the C and check the original settlement record.</p><a href="/studio">Open Migration Studio →</a></article>
     <article><h3>Commercial potential · 15%</h3><p>The first proposed customers are Rust consultancies reviewing C migrations. The DNS reader is a self-initiated trial. Paying demand remains untested.</p><a href="/studio#pilot">See the pilot workflow →</a></article>
     <article><h3>Suitability for Bittensor · 10%</h3><p>New translators can enter with different implementations. Quench uses subnet weights and testnet escrow to pay for results validators can reproduce.</p><a href="/operators">Try a participant role →</a></article>
