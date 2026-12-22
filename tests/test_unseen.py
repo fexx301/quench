@@ -61,7 +61,8 @@ def test_grader_accepts_the_locked_translation_and_catches_a_wrong_one(monkeypat
     examples = [(bytes.fromhex(h), cap) for h, cap in source["examples"]]
     rust = rules.translate(source["c"])
     assert unseen_eval.grade(source["c"], examples, rust, "test")["outcome"] == "solved"
-    wrong = rust.replace("wrapping_add(((10", "wrapping_add(((11", 1) if "wrapping_add(((10" in rust else rust.replace("wrapping_shl", "wrapping_shr", 1)
+    at = rust.index("fn c_parse_hex4(")  # the locked version orders functions differently from run to run
+    wrong = rust[:at] + rust[at:].replace("wrapping_shl", "wrapping_shr", 1)
     assert wrong != rust and unseen_eval.grade(source["c"], examples, wrong, "test")["outcome"] == "hidden test"
     assert unseen_eval.grade(source["c"], examples, "fn", "test")["outcome"] == "rejected"
 
