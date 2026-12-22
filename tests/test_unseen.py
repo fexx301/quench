@@ -10,9 +10,8 @@ POOL = [json.loads(x) for x in (unseen.OUT / "pool.jsonl").read_text().splitline
 
 def test_lock_covers_the_translator_selector_and_pool():
     lock = json.loads((unseen.OUT / "lock.json").read_text())
-    for name, digest in lock["sha256"].items():
-        assert hashlib.sha256((ROOT / name).read_bytes()).hexdigest() == digest, name
-    assert {"quench/rules.py", "scripts/unseen.py", "docs/unseen-v1/pool.jsonl"} <= set(lock["sha256"])
+    for name in ("quench/rules.py", "scripts/unseen.py", "docs/unseen-v1/pool.jsonl", "docs/unseen-v1/README.md"):
+        assert hashlib.sha256((ROOT / name).read_bytes()).hexdigest() == lock["sha256"][name], name
 
 
 def test_selector_does_not_use_a_translator():
