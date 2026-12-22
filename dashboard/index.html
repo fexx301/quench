@@ -347,6 +347,20 @@ footer { margin-top: 36px; color: var(--ink-3); font-size: 12.5px; text-align: c
 @media (max-width: 420px) { .top { flex-wrap: wrap; } .stat { padding: 14px 16px; } }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 @media(max-width:920px){.top{flex-wrap:wrap;gap:12px}.top .brand span{display:none}}
+.more{font:400 30px/1.1 var(--serif);margin:44px 0 14px}
+.folds{display:grid;gap:10px}
+.fold{min-width:0}
+.fold>summary{padding:16px 22px;cursor:pointer;list-style:none;border-radius:var(--r)}
+.fold>summary::-webkit-details-marker{display:none}
+.fold>summary::after{content:"+";margin-left:auto;font:400 24px/1 var(--mono);color:var(--steel)}
+.fold[open]>summary::after{content:"−"}
+.fold>summary:hover{background:var(--panel-2)}
+.fold>summary:focus-visible,.jobfold>summary:focus-visible{outline:3px solid var(--steel);outline-offset:2px}
+.jobfold{border-bottom:1px solid var(--line-soft)}
+.jobfold>summary{cursor:pointer;padding:11px 0;color:var(--ink-2);font-size:14px}
+.jobfold .steps{margin:8px 0 18px}
+.jobfold p.cert{margin:4px 0 10px;font-size:13px}
+@media(max-width:480px){.fold>summary{padding:14px 16px;flex-wrap:wrap}.fold>summary .count{order:3;flex-basis:100%}}
 .cta{display:flex;gap:18px;align-items:center;flex-wrap:wrap;margin-top:18px;font-weight:500}
 .cta a{color:var(--steel);text-decoration:none}
 .cta .go{background:var(--ember);color:#100d09;border-radius:var(--r-sm);padding:11px 16px;font-weight:600}
@@ -397,10 +411,9 @@ footer { margin-top: 36px; color: var(--ink-3); font-size: 12.5px; text-align: c
     <div class="mkey" id="mkey"></div>
   </section>
 
-  <div class="grid">
-    <div class="col">
-      <section class="panel" aria-labelledby="h-window">
-        <div class="ph"><h2 id="h-window">Break window</h2><span class="count" id="window-count"></span></div>
+  <h2 class="more">Everything behind the numbers</h2>
+  <div class="folds">
+      <details class="panel fold"><summary class="ph"><h2 id="h-window">Break window</h2><span class="count" id="window-count"></span></summary>
         <p class="desc" id="window-desc">Accepted translations stay open to breakers before they pay.</p>
         <div class="pb">
           <div class="scale" aria-hidden="true"><span>rounds survived</span><div class="ticks" id="ticks"></div><span class="end">pays</span></div>
@@ -408,33 +421,24 @@ footer { margin-top: 36px; color: var(--ink-3); font-size: 12.5px; text-align: c
           <div class="summary" id="summary"></div>
           <div class="kills" id="kills"></div>
         </div>
-      </section>
+      </details>
 
-      <section class="panel" aria-labelledby="h-rounds">
-        <div class="ph"><h2 id="h-rounds">Rounds</h2><span class="count" id="rounds-count"></span></div>
+      <details class="panel fold"><summary class="ph"><h2 id="h-rounds">Rounds</h2><span class="count" id="rounds-count"></span></summary>
         <div class="lhead cols" aria-hidden="true"><span>Block</span><span>Task</span><span>Translations</span><span>Canary</span><span>Record</span></div>
         <div id="ledger"></div>
-      </section>
-    </div>
-
-    <div class="col">
-      <section class="panel" aria-labelledby="h-weights">
-        <div class="ph"><h2 id="h-weights">Weights</h2></div>
+      </details>
+      <details class="panel fold"><summary class="ph"><h2 id="h-weights">Weights</h2><span class="count">what each miner is worth now</span></summary>
         <div class="pb" id="weights"></div>
-      </section>
-      <section class="panel" aria-labelledby="h-jobs">
-        <div class="ph"><h2 id="h-jobs">Test escrow jobs</h2><span class="count" id="job-count">live on QuenchEscrow · Bittensor EVM</span></div>
+      </details>
+      <details class="panel fold"><summary class="ph"><h2 id="h-jobs">Test escrow jobs</h2><span class="count" id="job-count">live on QuenchEscrow · Bittensor EVM</span></summary>
         <div class="pb" id="job"></div>
-      </section>
-      <section class="panel" aria-labelledby="h-chain">
-        <div class="ph"><h2 id="h-chain">Record chain</h2></div>
+      </details>
+      <details class="panel fold"><summary class="ph"><h2 id="h-chain">Record chain</h2><span class="count">each record hashes the one before</span></summary>
         <div class="pb"><div class="chain" id="chain"></div><p class="verify">Each record hashes the one before it; anchored digests are on chain. Re-judge them with <code>python -m quench verify</code>.</p></div>
-      </section>
-      <section class="panel" aria-labelledby="h-fams">
-        <div class="ph"><h2 id="h-fams">Families</h2><span class="count">rounds drawn</span></div>
+      </details>
+      <details class="panel fold"><summary class="ph"><h2 id="h-fams">Families</h2><span class="count">rounds drawn</span></summary>
         <div class="pb"><div class="fams" id="fams"></div><p class="key">whole program · <span class="rk">upstream C (musl, SipHash)</span></p></div>
-      </section>
-    </div>
+      </details>
   </div>
 
   <footer>A read-only view of the validator's round log. Nothing on this page is simulated.</footer>
@@ -459,6 +463,11 @@ footer { margin-top: 36px; color: var(--ink-3); font-size: 12.5px; text-align: c
   const CARET = `<svg width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path d="M3.5 2l3 3-3 3" fill="none" stroke="currentColor" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/></svg>`;
   let data = null, seen = new Set(), first = true, lastFocus = null, shown = 24, current = null;
   const openGaps = new Set();
+  const openJobs = new Set();  // the list is redrawn on every refresh
+  document.addEventListener("toggle", e => {
+    const key = e.target.dataset?.job;
+    if (key) openJobs[e.target.open ? "add" : "delete"](key);
+  }, true);
 
   const now = () => Date.now() / 1000;
   const ago = t => { const s = Math.max(0, now() - t); return s < 60 ? "just now" : s < 3600 ? `${Math.floor(s / 60)} min ago` : s < 86400 ? `${Math.floor(s / 3600)} h ago` : `${Math.floor(s / 86400)} d ago`; };
@@ -633,9 +642,12 @@ footer { margin-top: 36px; color: var(--ink-3); font-size: 12.5px; text-align: c
       <p class="fine">${zero ? `${plural(zero, "miner")} at 0. ` : ""}Moving average of round scores, set on chain${data.last_weights_block ? ` at block ${data.last_weights_block}` : ""}. A maturing translation earns 60% of a round; breakers split 40% by kills. Translators are paid only after ${data.window} unbroken rounds, so their weight trails their work by about ${lag} hours and dips after an outage.</p>`;
     const jobs = data.customer_jobs?.length ? data.customer_jobs : [data.escrow_job];
     $("#job-count").textContent = `${jobs.length} ${jobs.length === 1 ? "record" : "records"} · QuenchEscrow`;
-    $("#job").innerHTML = jobs.map(job => `<p class="jobtitle">${esc(job.title)}${["dns_batch_v5", "dns_batch_v51"].includes(job.name) ? ` · <a href="/records/${job.name}.json" download>Certificate ↓</a>` : ''}</p><ol class="steps" style="margin-bottom:16px">${job.steps.map(([a, b, tx]) => `
+    $("#job").innerHTML = jobs.map(job => {
+      const key = `${job.escrow}:${job.job}`;
+      return `<details class="jobfold" data-job="${esc(key)}"${openJobs.has(key) ? " open" : ""}><summary>${esc(job.title)}</summary>${["dns_batch_v5", "dns_batch_v51"].includes(job.name) ? `<p class="cert"><a href="/records/${job.name}.json" download>Certificate ↓</a></p>` : ""}<ol class="steps">${job.steps.map(([a, b, tx]) => `
       <li class="${a === "Killed" ? "kill" : ""}"><span class="node"></span><div><b>${esc(a)}</b><p>${esc(b)}</p></div>
-        <a href="${data.explorer}/tx/${esc(tx)}" target="_blank" rel="noopener" aria-label="${esc(a)} transaction on the explorer">${esc(tx.slice(0, 8))} ↗</a></li>`).join("")}</ol>`).join("");
+        <a href="${data.explorer}/tx/${esc(tx)}" target="_blank" rel="noopener" aria-label="${esc(a)} transaction on the explorer">${esc(tx.slice(0, 8))} ↗</a></li>`).join("")}</ol></details>`;
+    }).join("");
     $("#chain").innerHTML = data.rounds.slice(0, 7).map(r => `
       <div class="link${r.anchor ? " anchored" : ""}"><span class="node"></span>
         <span><code>${short(r.digest, 16)}</code> <small>${r.block}</small></span>

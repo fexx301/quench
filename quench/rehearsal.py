@@ -63,6 +63,23 @@ def crate(rust: str, c_src: str, cases: str, report: dict) -> bytes:
     return buf.getvalue()
 
 
+def disagreement(c_out, rust_out, data: bytes) -> dict:
+    """The breaking input and both answers, short enough to read on a page."""
+    at = 0
+    if not rust_out.trapped:
+        at = next((i for i, (a, b) in enumerate(zip(c_out.output, rust_out.output)) if a != b),
+                  min(len(c_out.output), len(rust_out.output)))
+
+    def answer(o):
+        if o.trapped:
+            return "Stops without an answer"
+        text = f"Returns {o.rc}"
+        if c_out.rc == rust_out.rc:  # only the bytes tell them apart
+            text += f", with {o.output[at:at + 8].hex(' ')} at byte {at}"
+        return text
+    return {"hex": data[:64].hex(), "bytes": len(data), "c": answer(c_out), "rust": answer(rust_out)}
+
+
 def run(target: str, emit) -> None:
     from . import build, fuzz, harvest, job, judge, round as rnd, sandbox
     started = time.monotonic()
@@ -90,25 +107,38 @@ def run(target: str, emit) -> None:
         row = out[name] = {"rust_sha256": sha(rust), "gate": verdict.code, "hidden_tests": "failed" if failure else "passed",
                            "witness": None}
         ok = verdict.code == judge.ACCEPTED
-        emit(f"Submission {name}", f"Safe Rust gate {verdict.code.lower()}, hidden tests {row['hidden_tests'] if ok else 'not run'}")
-        if not ok or failure:
+
+        def step(stage, passed, detail, data=None):
+            """`passed` is None when a stage starts. `data` is an input that broke this submission."""
+            more = {} if data is None else {"witness": disagreement(c_run.run(*data), sandbox.Runner(wasm).run(*data), data[0])}
+            emit(f"Submission {name}", detail, sub=name, stage=stage, passed=passed, **more)  # noqa: B023
+        step("gate", ok, f"Safe Rust gate {verdict.code.lower()}")
+        if not ok:
             continue
         wasm = build.compile_rust(rust)
-        emit(f"Submission {name}", f"Under attack for up to {BREAK_SECONDS} seconds")
+        if failure:
+            mine = sandbox.Runner(wasm)
+            step("tests", False, "Broken by a hidden test",
+                 next(t for t, want in zip(tests, expected) if mine.run(*t).observable() != want.observable()))
+            continue
+        step("tests", True, f"Passed all {len(tests)} hidden tests")
+        step("attack", None, f"Under attack for up to {BREAK_SECONDS} seconds")
         hit = harvest.find(c_wasm, wasm, rust, examples, budget_s=BREAK_SECONDS / 2) or fuzz.find_divergence(
             c_wasm, wasm, budget_s=BREAK_SECONDS / 2, seed=int(salt[:16], 16), corpus=examples,
             tokens=fuzz.constants(wasm, rust))
         if hit and judge.check_witness(c_wasm, wasm, *hit).code == judge.SEMANTIC_DIVERGENCE_CAUGHT:
             row["witness"] = [hit[0].hex(), hit[1]]
-            emit(f"Submission {name}", f"Broken. C and Rust differ on a {len(hit[0])} byte input")
+            step("attack", False, f"Broken. C and Rust differ on a {len(hit[0])} byte input", hit)
             continue
+        step("attack", True, "The attack found nothing")
+        step("audit", None, "Final audit")
         found = rnd.audit([{"id": name, "task_id": target, "rust": rust}],
                           {target: type("T", (), {"c_src": c_src})}, salt, corpus=examples)
         if found:
             row["witness"] = list(found[name][:2])
-            emit(f"Submission {name}", "Broken in the final audit")
+            step("audit", False, "Broken in the final audit", (bytes.fromhex(found[name][0]), found[name][1]))
         else:
-            emit(f"Submission {name}", "Survived the attack and the final audit")
+            step("audit", True, "Survived the attack and the final audit")
 
     survivors = [n for n, row in out.items()
                  if row["gate"] == judge.ACCEPTED and row["hidden_tests"] == "passed" and not row["witness"]]
@@ -129,7 +159,7 @@ def run(target: str, emit) -> None:
         cases = "".join(f"{d.hex() or '-'}\t{cap}\t{o.rc}\t{o.output.hex() or '-'}\n"
                         for (d, cap), o in zip(tests, expected))
         result["zip"] = base64.b64encode(crate(entries[winner][1], c_src, cases, report)).decode()
-    emit("Result", f"Submission {winner} is ready to download" if winner else "No submission survived", result)
+    emit("Result", f"Submission {winner} is ready to download" if winner else "No submission survived", result=result)
 
 
 class Refused(Exception):
@@ -202,9 +232,8 @@ def main():
         raise SystemExit("usage: python -m quench.rehearsal " + "|".join(TARGETS))
     started = time.monotonic()
 
-    def emit(step, detail, result=None):
-        row = {"at": round(time.monotonic() - started, 1), "step": step, "detail": detail}
-        print(json.dumps({**row, "result": result} if result else row), flush=True)
+    def emit(step, detail, **more):
+        print(json.dumps({"at": round(time.monotonic() - started, 1), "step": step, "detail": detail, **more}), flush=True)
 
     run(sys.argv[1], emit)
 

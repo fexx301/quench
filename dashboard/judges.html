@@ -82,6 +82,21 @@ dd{font:500 22px var(--mono);margin:3px 0}
 code{overflow-wrap:anywhere}
 .command{display:block;background:var(--bg-2);padding:14px;margin:14px 0;color:var(--ink);border-radius:var(--r-sm)}
 #health{display:block;margin-top:18px}
+.tour{list-style:none;margin:0;padding:0;counter-reset:step}
+.tour li{counter-increment:step;padding:14px 0 14px 46px;position:relative;border-top:1px solid var(--line)}
+.tour li:first-child{border-top:0}
+.tour li::before{content:counter(step);position:absolute;left:0;top:10px;font:400 34px/1 var(--serif);color:var(--ember)}
+.tour a{font-weight:600;font-size:18px;color:var(--ink);text-decoration-color:var(--ember)}
+.hero .tour p{font-size:15px;margin:4px 0 0}
+.fold{border-top:1px solid var(--line)}
+.fold>summary{display:flex;gap:6px 18px;align-items:baseline;flex-wrap:wrap;padding:18px 34px 18px 0;list-style:none;position:relative;color:var(--ink)}
+.fold>summary::-webkit-details-marker{display:none}
+.fold>summary::after{content:"+";position:absolute;right:4px;top:14px;font:400 26px/1 var(--mono);color:var(--steel)}
+.fold[open]>summary::after{content:"−"}
+.fold>summary h2{font-size:27px;margin:0}
+.fold>summary span{color:var(--ink-2);font-size:14px}
+details.fold{padding:0;margin:0}
+.fold[open]{padding-bottom:26px}
 .filters{display:grid;grid-template-columns:1fr 1fr 1fr 1fr;gap:16px;margin:26px 0 20px}
 label{font-size:14px;font-weight:500;min-width:0}
 select{display:block;margin-top:6px;width:100%;padding:10px;color:var(--ink);border:1px solid var(--line);background:var(--panel);border-radius:var(--r-sm);font-size:14px}
@@ -146,19 +161,17 @@ td[data-label]::before{content:attr(data-label) " ";color:var(--ink-2);font:13px
     <small id="health" role="status">Checking the latest validator round…</small>
   </div>
   <article class="card">
-    <div class="tag">Testnet case study · musl v1.2.5</div>
-    <h2>A DNS reader you can run.</h2>
-    <p>The same three musl DNS translations settled on V5 and V5.1. The Rust package includes the C inputs, five testnet certificates and an example.</p>
-    <dl><div><dt>Functions</dt><dd>3</dd></div><div><dt>Checks passed</dt><dd>3,600</dd></div><div><dt>Rust deps</dt><dd>0</dd></div></dl>
-    <a href="/quench-dns.zip" download>Download the crate (.zip) ↓</a>
-    <code class="command">cargo run --locked --offline --example inspect</code>
-    <small>Run inside the extracted directory. The three test sets cover 3,197 distinct cases. Quench operated every role and added the Rust API locally.</small>
-    <div class="links"><a href="/records/dns_batch_v51.json" download>V5.1 certificate ↓</a><a href="#settlement">See payouts →</a></div>
+    <div class="tag">Two-minute tour</div>
+    <ol class="tour">
+      <li><a href="/studio">Catch a planted bug</a><p>Start a live contest between two translations. Quench sabotaged one. Takes about ten seconds.</p></li>
+      <li><a href="#unseen">See the unseen test</a><p>48 functions nobody chose by hand. Two kinds of miner solved 46.</p></li>
+      <li><a href="#settlement">Follow the money</a><p>Three translations settled on testnet, with every receipt.</p></li>
+    </ol>
   </article>
 </section>
 <section id="unseen">
   <div class="tag">Unseen functions · December 22, 2026</div>
-  <h2>Two kinds of miner solved more than either alone.</h2>
+  <h2>Two kinds of miner beat either one alone.</h2>
   <p>We locked the rules translator and published 48 functions from 19 open-source projects before running anything. A testnet block hash picked them.</p>
   <dl><div><dt>Rules, no AI</dt><dd>39 of 48</dd></div><div><dt>Haiku 5.5</dt><dd>43 of 48</dd></div><div><dt>Either one</dt><dd>46 of 48</dd></div></dl>
   <div class="grid">
@@ -168,9 +181,23 @@ td[data-label]::before{content:attr(data-label) " ";color:var(--ink-2);font:13px
   <p style="margin-top:18px">One operator running both programs would also reach 46, so this shows the value of variety and not of separate ownership. The gap between 39 and 43 is too small to rank them. Quench ran both.</p>
   <div class="links"><a href="https://github.com/fexx301/quench/blob/main/docs/unseen-v1/RESULTS.md">Results and limits ↗</a><a href="https://github.com/fexx301/quench/blob/main/docs/unseen-v1/README.md">How they were chosen ↗</a></div>
 </section>
-<section id="settlement">
+<section>
+  <div class="tag">Track 1 · Judging criteria</div>
+  <h2>Follow the evidence.</h2>
+  <div class="grid">
+    <article><h3>Incentive design · 30%</h3><p>Breakers earn by proving a translation wrong. Surviving Rust earns more when it is as fast and compact as the C, and a poor answer’s lost share goes to nobody.</p><a href="https://github.com/fexx301/quench/blob/main/docs/quality.md">See how quality is paid ↗</a></article>
+    <article><h3>Technical execution · 25%</h3><p>Run a live contest, replay 400 archived cases in your browser, or download a complete HTTP library in safe Rust that passes its original test suite.</p><a href="/studio">Open Migration Studio →</a></article>
+    <article><h3>Commercial potential · 15%</h3><p>The first proposed customers are Rust consultancies reviewing C migrations. The DNS reader is a self-initiated trial. Paying demand remains untested.</p><a href="/studio#pilot">See the pilot workflow →</a></article>
+    <article><h3>Suitability for Bittensor · 10%</h3><p>New translators can enter with different implementations. Quench uses subnet weights and testnet escrow to pay for results validators can reproduce.</p><a href="/operators">Try a participant role →</a></article>
+    <article><h3>Scalability and economics · 10%</h3><p>The calculator shows how workload, participant count and hosting costs affect break-even. The inputs are assumptions. Test TAO payouts do not establish profitability.</p><a href="/studio#economics">Change the assumptions →</a></article>
+    <article><h3>Go-to-market · 10%</h3><p>Start with one public function, measure review time and ask whether the reviewer wants a second migration. The first external pilot is still open.</p><a href="https://github.com/fexx301/quench/blob/main/docs/ACQUISITION.md">Review the acquisition plan ↗</a></article>
+  </div>
+</section>
+<section id="more">
+  <div class="tag">Go deeper</div>
+  <h2>The full record.</h2>
+<details class="fold" id="settlement"><summary><h2>Testnet payouts and gas</h2><span>Same three functions, 85.3% less settlement gas</span></summary>
   <div class="tag">Testnet settlement · December 21, 2026</div>
-  <h2>Same three functions, 85.3% less settlement gas.</h2>
   <p>V5 spent most of its gas trying to stake a small fee share. V5.1 closed the same three DNS functions first and staked separately. Both runs used the same Rust, validators and breakers. Quench operated all participants.</p>
   <div class="grid">
     <article><h3>V5 · 7,582,619 gas in 9 transactions</h3>
@@ -184,10 +211,18 @@ td[data-label]::before{content:attr(data-label) " ";color:var(--ink-2);font:13px
   </div>
   <p style="margin-top:18px">The comparison includes all withdrawals and excludes deployment and wallet funding. Settlement still cost 3.71 times the 0.003 test TAO fee. These two trials measure one workload. V4 remains the default.</p>
   <div class="links"><a href="/evidence/dns_batch_v51.md" download>Compare every transaction ↓</a><a href="/evidence/dns_batch_v5.md" download>Original V5 report ↓</a></div>
-</section>
-<section id="comparison">
-  <div class="tag">01 / Model comparison · December 20, 2026</div>
-  <h2>What does a second translator add?</h2>
+</details>
+<details class="fold" id="crate"><summary><h2>A DNS reader you can run</h2><span>Three settled translations as one Rust crate</span></summary>
+    <div class="tag">Testnet case study · musl v1.2.5</div>
+    <p>The same three musl DNS translations settled on V5 and V5.1. The Rust package includes the C inputs, five testnet certificates and an example.</p>
+    <dl><div><dt>Functions</dt><dd>3</dd></div><div><dt>Checks passed</dt><dd>3,600</dd></div><div><dt>Rust deps</dt><dd>0</dd></div></dl>
+    <a href="/quench-dns.zip" download>Download the crate (.zip) ↓</a>
+    <code class="command">cargo run --locked --offline --example inspect</code>
+    <small>Run inside the extracted directory. The three test sets cover 3,197 distinct cases. Quench operated every role and added the Rust API locally.</small>
+    <div class="links"><a href="/records/dns_batch_v51.json" download>V5.1 certificate ↓</a><a href="#settlement">See payouts →</a></div>
+  </details>
+<details class="fold" id="comparison"><summary><h2>Two cheaper models compared</h2><span>384 strategy results from December 20</span></summary>
+  <div class="tag">Model comparison · December 20, 2026</div>
   <p>Qwen and DeepSeek each solved at least one task the other missed. Compare strategies with the same spending limits. This simulation reuses recorded responses and makes no paid requests.</p>
   <div class="filters">
     <label>Budget allocation<select id="mode"><option value="pooled">Shared pool</option><option value="fixed">Fixed per task</option></select></label>
@@ -208,18 +243,7 @@ td[data-label]::before{content:attr(data-label) " ";color:var(--ink-2);font:13px
     <p>These figures exclude validator compute, network overhead, settlement and operating expenses. The trial used two low-cost models and does not measure the live Haiku miner.</p>
   </details>
   <div class="links"><a href="/evidence/allocation-results.csv" download>All 384 results ↓</a><a href="/evidence/model-trial.csv" download>Original trial ↓</a><a href="/evidence/allocation.md" download>Method and limits ↓</a></div>
-</section>
-<section>
-  <div class="tag">02 / Track 1 evidence</div>
-  <h2>Follow the evidence.</h2>
-  <div class="grid">
-    <article><h3>Incentive design · 30%</h3><p>Breakers earn by proving a translation wrong. Surviving Rust earns more when it is as fast and compact as the C, and a poor answer’s lost share goes to nobody.</p><a href="https://github.com/fexx301/quench/blob/main/docs/quality.md">See how quality is paid ↗</a></article>
-    <article><h3>Technical execution · 25%</h3><p>Replay 400 archived cases in your browser. Download the surviving code, compare it with the C and check the original settlement record.</p><a href="/studio">Open Migration Studio →</a></article>
-    <article><h3>Commercial potential · 15%</h3><p>The first proposed customers are Rust consultancies reviewing C migrations. The DNS reader is a self-initiated trial. Paying demand remains untested.</p><a href="/studio#pilot">See the pilot workflow →</a></article>
-    <article><h3>Suitability for Bittensor · 10%</h3><p>New translators can enter with different implementations. Quench uses subnet weights and testnet escrow to pay for results validators can reproduce.</p><a href="/operators">Try a participant role →</a></article>
-    <article><h3>Scalability and economics · 10%</h3><p>The calculator shows how workload, participant count and hosting costs affect break-even. The inputs are assumptions. Test TAO payouts do not establish profitability.</p><a href="/studio#economics">Change the assumptions →</a></article>
-    <article><h3>Go-to-market · 10%</h3><p>Start with one public function, measure review time and ask whether the reviewer wants a second migration. The first external pilot is still open.</p><a href="https://github.com/fexx301/quench/blob/main/docs/ACQUISITION.md">Review the acquisition plan ↗</a></article>
-  </div>
+</details>
 </section>
 </main>
 <footer>Quench · Bittensor testnet 692 · <a href="https://github.com/fexx301/quench">Source repository ↗</a></footer>

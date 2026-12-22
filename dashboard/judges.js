@@ -67,6 +67,13 @@ async function start() {
     el('notes').textContent = view.note;
     table.hidden = false;
   }
+  // Links from other pages and the tour point at studies that start folded.
+  function unfold() {
+    const target = document.getElementById(location.hash.slice(1));
+    if (target?.tagName === 'DETAILS') { target.open = true; target.scrollIntoView(); }
+  }
+  addEventListener('hashchange', unfold);
+  unfold();
   fetch('/api/summary').then(response => response.json()).then(data => {
     const last = data.rounds[0];
     if (!last || !data.production) throw Error('No data');

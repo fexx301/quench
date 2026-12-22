@@ -107,6 +107,29 @@ textarea{resize:vertical}
 :focus-visible{outline:3px solid var(--steel);outline-offset:3px}
 @media(max-width:760px){.grid{grid-template-columns:1fr;gap:14px}.wrap{padding:0 16px 32px}.brand span{display:none}.card{padding:18px}.top,nav{gap:12px;font-size:14px}.brand b{font-size:21px}.side button{padding:10px 12px}.side button span{display:inline;margin-left:10px}section{padding:24px 0}dd{font-size:19px}}
 @media(max-width:920px){.top{flex-wrap:wrap;gap:12px}.top .brand span{display:none}}
+.sr{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+.duel{display:grid;grid-template-columns:1fr 1fr;gap:16px;margin:20px 0}
+.duel[hidden]{display:none}
+.sub{border:1px solid var(--line);border-radius:12px;padding:20px;background:var(--bg-2);min-width:0;transition:border-color .3s,background .3s}
+.sub h3{font:500 13px var(--mono);color:var(--ink-2);margin:0}
+.sub .verdict{font:400 38px/1.1 var(--serif);margin:6px 0 14px;color:var(--ink-3)}
+.sub ul{list-style:none;margin:0;padding:0}
+.sub li{display:flex;gap:10px;padding:5px 0;color:var(--ink-3)}
+.sub li b{width:1.2em;text-align:center;font-weight:600}
+.sub li[data-mark]{color:var(--ink)}
+.sub li[data-mark=pass] b{color:var(--steel)}.sub li[data-mark=fail] b{color:var(--ember)}
+.sub dl{display:block;border-bottom:0;margin:14px 0 0;padding:12px 0 0}
+.sub dd{font-size:14px;margin:2px 0 10px}
+.sub .told{margin:14px 0 0;font-weight:500;color:var(--ink)}
+.sub[data-state=attack]{border-color:var(--ember-2);animation:heat 1s ease-in-out infinite alternate}
+.sub[data-state=broken]{border-color:var(--ember);background:linear-gradient(var(--ember-glow),transparent 70%);animation:crack .35s}
+.sub[data-state=broken] .verdict{color:var(--ember)}
+.sub[data-state=survived]{border-color:var(--steel);background:linear-gradient(var(--steel-glow),transparent 70%)}
+.sub[data-state=survived] .verdict{color:var(--steel)}
+@keyframes heat{to{box-shadow:0 0 26px var(--ember-glow)}}
+@keyframes crack{20%{transform:translateX(-6px)}45%{transform:translateX(5px)}70%{transform:translateX(-3px)}}
+@media(max-width:640px){.duel{grid-template-columns:1fr}.sub{padding:16px}.sub .verdict{font-size:32px}}
+@media(prefers-reduced-motion:reduce){.sub{animation:none!important;transition:none}}
 .pages{display:flex;gap:6px 20px;flex-wrap:wrap}
 .top .pages a{color:var(--ink-2);text-decoration:none;font-weight:500;padding:6px 0}
 .top .pages a:hover{color:var(--ink)}
@@ -137,10 +160,11 @@ textarea{resize:vertical}
 <form id="rehearse" class="actions" style="align-items:flex-end"><label style="margin:0">Public C function<select name="target"></select></label><button class="primary">Start a free run</button></form>
 <small>No wallet or key. Model cost $0. Usually under 15 seconds. The submissions are archived, and nothing is settled on chain.</small>
 <p id="live-status" role="status"></p>
-<ol id="live-log" style="font:14px/1.7 var(--mono);padding-left:0;list-style:none;overflow-wrap:anywhere"></ol>
+<div class="duel" id="duel" hidden></div>
 <div id="live-result" hidden><dl id="live-stats"></dl>
 <div class="actions"><button id="live-zip">Rust crate .zip</button><button id="live-report">Run report .json</button><a id="live-record">Archived testnet job ↓</a></div>
 <small>Unzip the crate and run <code>cargo test</code> to replay every case from this run.</small></div>
+<details id="live-details" hidden><summary>Timed log</summary><ol id="live-log" style="font:14px/1.7 var(--mono);padding-left:0;list-style:none;overflow-wrap:anywhere"></ol></details>
 </article>
 <div class="grid">
 <aside class="side"><small>PUBLIC EXAMPLES / MUSL</small>

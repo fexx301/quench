@@ -104,20 +104,72 @@ async function rehearsal(path='', target) {
   if (!response.ok) throw Error(body.error);
   return body;
 }
-function showRehearsal(run) {
-  el('live-log').replaceChildren(...run.events.map(e => {
-    const row = document.createElement('li');
-    row.textContent = e.at.toFixed(1)+' s · '+e.step+' · '+e.detail;
-    return row;
-  }));
-  if (run.state !== 'done') return;
-  const {report,zip} = run.result, name = 'quench-'+report.target;
+const STAGES = {gate:'Compiles with unsafe forbidden',tests:'New hidden tests',attack:'Breaker attack',audit:'Final audit'};
+function node(tag, text, props={}) {
+  const item = Object.assign(document.createElement(tag), props);
+  item.append(...[text].flat());
+  return item;
+}
+function readable(hex, length) {
+  const bytes = hex.match(/../g) || [];
+  if (!bytes.length) return 'No bytes at all';
+  const codes = bytes.map(b => parseInt(b,16));
+  const text = codes.every(c => c === 0 || (c > 31 && c < 127))
+    ? codes.map(c => c ? String.fromCharCode(c) : '␀').join('') : bytes.join(' ');
+  return text+(length > bytes.length ? ' … '+length+' bytes in all' : '');
+}
+// Everything on a card comes from the run's own events. Nothing here decides who won.
+function contestant(name, events, report) {
+  const marks = {}, broken = events.find(e => e.passed === false), last = events.at(-1);
+  for (const e of events) marks[e.stage] = e.passed === null ? 'wait' : e.passed ? 'pass' : 'fail';
+  const state = broken ? 'broken' : marks.audit === 'pass' ? 'survived' : marks.attack === 'wait' ? 'attack' : last ? 'checking' : 'waiting';
+  const verdict = {broken:'Broken',survived:'Survived',attack:'Under attack',checking:'Checking',waiting:'Waiting'}[state];
+  const card = node('section', [node('h3','Submission '+name), node('div',verdict,{className:'verdict'})], {className:'sub'});
+  card.dataset.state = state;
+  card.append(node('ul', Object.entries(STAGES).map(([stage,label]) => {
+    const item = node('li', [node('b',{pass:'✓',fail:'✕',wait:'…'}[marks[stage]] || '·',{ariaHidden:'true'}), label]);
+    if (marks[stage]) item.dataset.mark = marks[stage];
+    if (marks[stage] === 'pass' || marks[stage] === 'fail') item.append(node('span',marks[stage] === 'pass' ? ' passed' : ' failed',{className:'sr'}));
+    return item;
+  })));
+  if (broken?.witness) {
+    const w = broken.witness;
+    card.append(node('dl', [['Input that broke it',readable(w.hex,w.bytes)],['The C',w.c],['This Rust',w.rust]]
+      .map(([label,value]) => node('div',[node('dt',label),node('dd',value)]))));
+  }
+  if (report) card.append(node('p', report.submissions[name].sabotaged_by_quench
+    ? 'Quench planted a bug in this one.' : 'This was the honest translation.', {className:'told'}));
+  return card;
+}
+let drawn = '';
+function showRehearsal(run, count) {
+  const events = run.events.slice(0,count), finished = run.state === 'done' && count >= run.events.length;
+  const report = finished && run.result.report;
+  // Redraw only on a change, so an animation is not restarted by every poll.
+  if (drawn !== run.id+count+finished) {
+    drawn = run.id+count+finished;
+    ['A','B'].forEach((name,i) => {
+      const card = contestant(name, events.filter(e => e.sub === name), report), old = el('duel').children[i];
+      if (!old) el('duel').append(card);
+      else if (old.dataset.state !== card.dataset.state) old.replaceWith(card);
+      else old.replaceChildren(...card.childNodes);
+    });
+    el('duel').hidden = false;
+  }
+  el('live-log').replaceChildren(...events.map(e => node('li', e.at.toFixed(1)+' s · '+e.step+' · '+e.detail)));
+  el('live-details').hidden = false;
+  if (!finished) {
+    const latest = events.at(-1);
+    if (latest) el('live-status').textContent = latest.step+' · '+latest.detail;
+    return;
+  }
+  const {zip} = run.result, name = 'quench-'+report.target;
   const bad = Object.keys(report.submissions).find(k => report.submissions[k].sabotaged_by_quench);
   el('live-status').textContent = report.missed_sabotage.length
-    ? 'This run missed the sabotage in submission '+bad+'. A longer attack is needed.'
-    : 'Finished. Submission '+bad+' was the sabotaged one, and it was caught.';
+    ? 'This run missed the bug planted in submission '+bad+'. A longer attack is needed.'
+    : 'Finished in '+Number(report.seconds)+' seconds. The planted bug in submission '+bad+' was caught.';
   el('live-stats').innerHTML = stats([['Run',run.id.slice(0,8)],['New hidden cases',Number(report.cases)],
-    ['Time',Number(report.seconds)+' s'],['Model cost','$0'],['Settlement','None']]);
+    ['Model cost','$0'],['Settlement','None']]);
   el('live-zip').hidden = !zip;
   el('live-zip').onclick = () => download(name+'.zip',Uint8Array.from(atob(zip),c => c.charCodeAt(0)),'application/zip');
   el('live-report').onclick = () => download(name+'-rehearsal.json',JSON.stringify(report,null,2),'application/json');
@@ -129,19 +181,25 @@ function showRehearsal(run) {
 el('rehearse').onsubmit = async e => {
   e.preventDefault();
   const button = e.target.querySelector('button');
+  // Several steps can finish between two polls. Show them one by one. The log keeps the real times.
+  const pace = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 450;
+  const wait = ms => new Promise(done => setTimeout(done,ms));
   button.disabled = true;
-  el('live-result').hidden = true;
-  el('live-log').replaceChildren();
+  el('live-result').hidden = el('live-details').hidden = el('duel').hidden = true;
+  el('duel').replaceChildren();
   el('live-status').textContent = 'Starting…';
   try {
     const {id} = await rehearsal('', e.target.target.value);
-    el('live-status').textContent = 'Run '+id.slice(0,8)+' in progress';
-    for (let run;;) {
-      run = await rehearsal('/'+id);
-      showRehearsal(run);
-      if (run.state === 'failed') throw Error('This run stopped before a result. Start a new one.');
-      if (run.state === 'done') break;
-      await new Promise(done => setTimeout(done,500));
+    el('live-status').textContent = 'Starting run '+id.slice(0,8)+'…';
+    for (let run, shown = 0;;) {
+      if (!run || (run.state === 'running' && shown >= run.events.length)) run = await rehearsal('/'+id);
+      shown = pace ? Math.min(shown+1,run.events.length) : run.events.length;
+      showRehearsal(run,shown);
+      if (shown >= run.events.length) {
+        if (run.state === 'failed') throw Error('This run stopped before a result. Start a new one.');
+        if (run.state === 'done') break;
+      }
+      await wait(pace || 500);
     }
   } catch (error) {
     el('live-status').textContent = error.message || 'The server did not answer. Try again.';

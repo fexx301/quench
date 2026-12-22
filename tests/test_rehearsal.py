@@ -60,6 +60,12 @@ def test_browser_run_catches_the_sabotage_and_packages_the_survivor(server, monk
     assert run["state"] == "done" and len(run["events"]) >= 6
     assert not [k for k in seen if "KEY" in k or "TOKEN" in k or "SECRET" in k]
     report = run["result"]["report"]
+    stages = {n: [(e["stage"], e["passed"]) for e in run["events"] if e.get("sub") == n] for n in "AB"}
+    assert stages[report["winner"]] == [("gate", True), ("tests", True), ("attack", None), ("attack", True), ("audit", None), ("audit", True)]
+    loser = stages["B" if report["winner"] == "A" else "A"]
+    assert [p for _, p in loser].count(False) == 1 and loser[-1][1] is False
+    shown = [e["witness"] for e in run["events"] if "witness" in e]
+    assert len(shown) == 1 and shown[0]["c"] != shown[0]["rust"] and set(shown[0]) == {"hex", "bytes", "c", "rust"}
     good, bad = (next(v for v in report["submissions"].values() if v["sabotaged_by_quench"] is flag) for flag in (False, True))
     assert not report["missed_sabotage"] and (bad["witness"] or bad["hidden_tests"] == "failed")
     assert good["witness"] is None and report["submissions"][report["winner"]] == good
@@ -67,6 +73,19 @@ def test_browser_run_catches_the_sabotage_and_packages_the_survivor(server, monk
         record = json.loads((ROOT / "docs/jobs/dns_parse.json").read_text())
         assert z.read("quench-migration/src/lib.rs").decode() == record["translations"]["1"]
         assert len(z.read("quench-migration/tests/cases.tsv").splitlines()) == report["cases"] == 400
+
+
+def test_disagreement_is_described_for_every_kind_of_difference():
+    from quench.sandbox import Outcome
+    def out(rc, data=b"", trapped=False):
+        return Outcome(trapped, False, None if trapped else rc, data, 1)
+    say = lambda c, r, d=b"ab": rehearsal.disagreement(c, r, d)  # noqa: E731
+    assert (say(out(1), out(2))["c"], say(out(1), out(2))["rust"]) == ("Returns 1", "Returns 2")
+    assert say(out(1), out(0, trapped=True))["rust"] == "Stops without an answer"
+    same_code = say(out(3, b"abc"), out(3, b"abd"))
+    assert same_code["c"] == "Returns 3, with 63 at byte 2" and same_code["rust"] == "Returns 3, with 64 at byte 2"
+    long = say(out(1), out(2), b"x" * 100)
+    assert long["bytes"] == 100 and len(long["hex"]) == 128
 
 
 def test_refusals(server, monkeypatch, tmp_path):
