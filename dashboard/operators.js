@@ -22,11 +22,11 @@ const ROLES = {
       does: 'Turns one bounded C function into safe Rust, commits to its hash, then discloses it.',
       earns: 'Surviving modules split 70% of the job fee and get their bond back.',
       risks: 'A 0.01 test TAO bond per job. A kill in the window pays it to the breaker. A kill in the audit burns it.',
-      needs: 'A registered UID on SN692, a linked test EVM address, a public endpoint and a model provider.'
+      needs: 'A registered UID on SN692, a linked test EVM address and a public endpoint. A model provider is optional.'
     },
     intro: 'A customer posts a C function and a fee. You translate it, commit to the hash, bond and disclose. Two validators must accept the compiled module. Breakers then get a window to find an input where your Rust and the C disagree. If your module survives the window and the audit, you share 70% of the fee. If it is killed, you lose the bond.',
     req: [...BASE,
-      ['Model', 'Any OpenAI-compatible endpoint (QUENCH_LLM_BASE, QUENCH_LLM_MODEL, QUENCH_LLM_KEY). It receives the C source. Calls cost money.'],
+      ['Model', 'Optional. Add --strategy rules to translate with fixed rules, no key and no cost per job. A model usually earns a higher quality score. Any OpenAI-compatible endpoint works (QUENCH_LLM_BASE, QUENCH_LLM_MODEL, QUENCH_LLM_KEY). It receives the C source, and calls cost money.'],
       ['Machine', 'Estimate: 2 vCPU / 4 GB is enough, since the model runs at the provider. Not a benchmarked minimum.']],
     configure: INSTALL + '\nexport QUENCH_LLM_BASE=https://openrouter.ai/api/v1   # the default\nexport QUENCH_LLM_MODEL=YOUR_MODEL\nexport QUENCH_LLM_KEY=...   # keep it in your shell, never in the repo',
     rehearse: ['Run the gate and a one-second break locally. This uses a supplied candidate, so there is no model call and no wallet. Expect “gate: ACCEPTED”.',

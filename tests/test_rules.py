@@ -62,6 +62,44 @@ def test_unsupported_c_is_refused(body):
         rules.translate(f"int32_t target(const uint8_t *in, uint32_t n, uint8_t *out, uint32_t cap) {{ {body} }}")
 
 
+GOOD_C = "int32_t target(const uint8_t *in, uint32_t n, uint8_t *out, uint32_t cap) { return n + cap; }"
+
+
+@pytest.mark.parametrize("failure", ["budget", "empty", "network", "gave up"])
+def test_rules_answer_when_the_model_cannot(monkeypatch, failure):
+    from neurons import miner
+    from quench import spend
+    errors = {"budget": spend.BudgetExceeded("limit"), "empty": RuntimeError("empty reply"), "network": OSError("down")}
+
+    def model(*a, **k):
+        if failure in errors:
+            raise errors[failure]
+    monkeypatch.setattr(miner.translate, "translate", model)
+    routes = miner.translator_routes("hotkey", miner.either_translate)
+    assert routes["/commit"](None, {"task_id": "a", "c_src": GOOD_C})["commit"]
+    rust = routes["/reveal"](None, {"task_id": "a"})["rust"]
+    assert rust == rules.translate(GOOD_C) and judge.admit_translation(rust)[0].code == judge.ACCEPTED
+
+
+def test_model_answer_is_kept_and_both_failing_is_no_answer(monkeypatch):
+    from neurons import miner
+    monkeypatch.setattr(miner.translate, "translate", lambda *a, **k: "// from the model")
+    assert miner.either_translate("a", GOOD_C) == "// from the model"
+    monkeypatch.setattr(miner.translate, "translate", lambda *a, **k: None)
+    assert miner.either_translate("a", "int32_t target(void) { __asm__(\"nop\"); return 0; }") is None
+
+
+def test_breakers_still_find_bugs_planted_in_rules_output():
+    from quench import backdoors, harvest
+    import random
+    from quench.tasks import hidden_inputs
+    for family in ("calc", "inflate", "tlv"):
+        task = make_task(family, 41, staged=True)
+        _, guard, _ = backdoors.shapes(random.Random(family))[0]
+        bad = backdoors.plant(rules.translate(task.c_src), guard)
+        assert harvest.find(build.compile_c(task.c_src), build.compile_rust(bad), bad, hidden_inputs(task, 64, salt="b"), budget_s=20)
+
+
 def test_miner_declines_instead_of_failing():
     from neurons.miner import rules_translate, translator_routes
     routes = translator_routes("hotkey", rules_translate)

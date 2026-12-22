@@ -64,6 +64,25 @@ def rules_translate(task_id: str, c_src: str) -> str | None:
         return None
 
 
+def either_translate(task_id: str, c_src: str) -> str | None:
+    """The model while it can answer, and the free rules when it cannot. The model's Rust scores higher
+    (docs/quality.md), but a spent budget or a provider failure should not cost a whole round."""
+    try:
+        rust = llm_translate(task_id, c_src)
+    except build.CompileError:
+        raise  # the C itself is at fault, so the rules cannot help
+    except Exception as e:  # budget reached, empty reply, network or provider error
+        print(f"[translate {task_id}] model unavailable: {type(e).__name__} {str(e)[:200]}", flush=True)
+        rust = None
+    if rust is None:
+        rust = rules_translate(task_id, c_src)
+        print(f"[translate {task_id}] {'answered by the rules' if rust else 'no answer'}", flush=True)
+    return rust
+
+
+STRATEGIES = {"either": either_translate, "llm": llm_translate, "rules": rules_translate}
+
+
 def translator_routes(hotkey: str, make_rust=llm_translate):
     store: OrderedDict[str, str] = OrderedDict()
     lock = threading.Lock()
@@ -181,7 +200,8 @@ def main():
     ap.add_argument("--network", default="test")
     ap.add_argument("--netuid", type=int, default=692)
     ap.add_argument("--port", type=int, required=True)
-    ap.add_argument("--strategy", choices=["llm", "rules"], default="llm", help="translator only: a model, or fixed rules")
+    ap.add_argument("--strategy", choices=sorted(STRATEGIES), default="either",
+                    help="translator only: a model, fixed rules, or the model with the rules as a fallback")
     ap.add_argument("--workers", type=int, default=None, help="parallel breaker worker processes (default: min(8, cores))")
     ap.add_argument("--ip", default=None, help="address published on chain (default: LAN address)")
     ap.add_argument("--no-serve", action="store_true", help="never publish the endpoint on chain")
@@ -192,7 +212,7 @@ def main():
     role = chain.ROLE_TRANSLATOR if a.role == "translator" else chain.ROLE_BREAKER
     if not a.no_serve:  # publishes only when the chain's copy is stale (first run, or the address changed)
         chain.keep_published(a.network, w, a.netuid, a.port, role, ip=a.ip, log=lambda m: print(m, flush=True))
-    routes = translator_routes(w.hotkey.ss58_address, rules_translate if a.strategy == "rules" else llm_translate) if a.role == "translator" else breaker_routes(a.workers, w.hotkey.ss58_address)
+    routes = translator_routes(w.hotkey.ss58_address, STRATEGIES[a.strategy]) if a.role == "translator" else breaker_routes(a.workers, w.hotkey.ss58_address)
     srv = protocol.serve(a.port, w.hotkey, routes, ValidatorGate(sub, a.netuid))
     print(f"{a.role} {w.hotkey.ss58_address} listening on :{a.port}", flush=True)
     srv.serve_forever()

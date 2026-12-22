@@ -29,6 +29,10 @@ Set `QUENCH_LLM_REPLAY=1` to require cached responses. See the [inference guide]
 quench translate examples/add.c --fn add -o /tmp/add.rs
 ```
 
+A translator miner uses the model first and falls back to fixed rules when the budget is spent or the
+provider fails. `--strategy rules` never calls a model and needs no key. `--strategy llm` turns the
+fallback off. Rules cover a subset of C and their output usually earns a lower [quality score](quality.md).
+
 The Rust result implements Quench's byte-buffer interface. The C file must be
 self-contained. Use a simple named definition with one of these signatures.
 

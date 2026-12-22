@@ -24,7 +24,7 @@ from string import Template
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
-from miner import ValidatorGate, llm_translate, translator_routes  # noqa: E402
+from miner import ValidatorGate, either_translate, translator_routes  # noqa: E402
 from quench import backdoors, chain, protocol  # noqa: E402
 from quench.tasks import FAMILIES  # noqa: E402
 
@@ -63,7 +63,7 @@ def lookup_translate(task_id: str, c_src: str) -> str | None:
 
 
 def backdoor_translate(task_id: str, c_src: str) -> str | None:
-    rust = llm_translate(task_id, c_src)
+    rust = either_translate(task_id, c_src)
     if rust is None:
         return None
     shape, guard, _ = random.Random(task_id).choice(backdoors.shapes(random.Random(f"bd:{task_id}")))
