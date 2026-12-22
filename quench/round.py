@@ -21,7 +21,7 @@ import re
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
-from . import backdoors, build, fuzz, harvest, judge, sandbox
+from . import backdoors, build, fuzz, harvest, judge, quality, sandbox
 from .tasks import FAMILIES, Task, hidden_inputs
 
 HIDDEN_TESTS = 120
@@ -44,6 +44,7 @@ class TranslationResult:
     wasm_sha256: str = ""
     mean_fuel: int = 0
     wasm_bytes: int = 0
+    quality: dict = field(default_factory=dict)  # speed, size and quality for survivors, see quality.py
 
 
 @dataclass
@@ -79,7 +80,7 @@ def evaluate_translations(task: Task, subs: dict[int, str], hidden_salt: str) ->
             continue
         r_run = sandbox.Runner(wasm)
         failed = None
-        total_fuel = valid_n = 0
+        total_fuel = c_fuel = valid_n = 0
         for (d, cap), c_out in zip(cases, c_outcomes):
             if c_out.trapped:
                 continue
@@ -89,6 +90,7 @@ def evaluate_translations(task: Task, subs: dict[int, str], hidden_salt: str) ->
                 failed = verdict
                 break
             total_fuel += r_out.fuel
+            c_fuel += c_out.fuel
             valid_n += 1
         out[uid] = TranslationResult(
             judge.SEMANTIC_DIVERGENCE_CAUGHT if failed else judge.ACCEPTED,
@@ -98,6 +100,7 @@ def evaluate_translations(task: Task, subs: dict[int, str], hidden_salt: str) ->
             wasm_sha256=hashlib.sha256(wasm).hexdigest(),
             mean_fuel=(total_fuel // valid_n) if valid_n else 0,
             wasm_bytes=len(wasm),
+            quality={} if failed else quality.score(c_fuel, total_fuel, task.c_src, src),
         )
     return out
 
@@ -324,9 +327,10 @@ def settle(pending: list[dict], kills: dict[str, tuple[int, str]], breakers: lis
     count in the maturity split, so a co-maturing translator doesn't collect their share.
 
     The translator share is split per distinct compiled translation: entries with the same
-    `wasm_sha256` (copies) share one slot instead of each taking one. When two or more distinct
-    translations mature together, 80% of the share is split equally and 20% in proportion to inverse
-    mean fuel on the hidden tests (faster code earns more). `invalid` counts a breaker's malformed or
+    `wasm_sha256` (copies) share one slot instead of each taking one. Each slot is an equal split times
+    the entry's `quality` (0.4 to 1, quality.py). What poor code loses goes to nobody, so a rival's
+    quality never changes your pay and no slot exceeds an equal split. Entries from before quality was
+    recorded count as 1. `invalid` counts a breaker's malformed or
     out-of-domain witnesses; each costs INVALID_WITNESS_PENALTY of its kill tally (floored at 0).
     Returns (scores, still_pending, matured)."""
     killed = {e["id"] for e in pending if e["id"] in kills}
@@ -350,22 +354,10 @@ def settle(pending: list[dict], kills: dict[str, tuple[int, str]], breakers: lis
         for e in ripe:
             key = e.get("wasm_sha256") or e["id"]
             clusters.setdefault(key, []).append(e)
-        # Optional efficiency weight (80% base + 20% inverse fuel) when multiple distinct clusters mature
-        has_fuel = len(clusters) > 1 and all(c[0].get("mean_fuel", 0) > 0 for c in clusters.values())
-        if has_fuel:
-            inv_fuels = {k: 1.0 / max(1, cs[0]["mean_fuel"]) for k, cs in clusters.items()}
-            inv_sum = sum(inv_fuels.values())
-            cluster_share = {
-                k: TRANSLATOR_SHARE * (0.8 / len(clusters) + 0.2 * inv_fuels[k] / inv_sum)
-                for k in clusters
-            }
-        else:
-            cluster_share = {k: TRANSLATOR_SHARE / len(clusters) for k in clusters}
-        for k, cs in clusters.items():
-            per_entry = cluster_share[k] / len(cs)
+        for cs in clusters.values():
             for e in cs:
                 if e["id"] not in audited:
-                    scores[e["uid"]] += per_entry
+                    scores[e["uid"]] += TRANSLATOR_SHARE / len(clusters) / len(cs) * e.get("quality", 1.0)
     total = sum(tally.values())
     for b, k in tally.items():
         if total:

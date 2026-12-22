@@ -161,7 +161,7 @@ def run_round(sub, w, netuid, timeout_s, break_budget_s, log, pending: list[dict
         if t.survived_hidden and owners[u] == u:
             pending.append({"hotkey": current[u], "id": f"{task_id}:{u}", "uid": u, "age": 0, "task_id": task_id,
                             "family": task.family, "seed": task.seed, "staged": True, "rust": subs[u],
-                            "wasm_sha256": t.wasm_sha256, "mean_fuel": t.mean_fuel})
+                            "wasm_sha256": t.wasm_sha256, "mean_fuel": t.mean_fuel, "quality": t.quality["quality"]})
     by_task: dict[str, list[dict]] = {}
     for p in pending:
         by_task.setdefault(p["task_id"], []).append(p)
@@ -223,7 +223,7 @@ def run_round(sub, w, netuid, timeout_s, break_budget_s, log, pending: list[dict
               "breakers_answered": answered, "window_counted": live, "families": sorted(FAMILIES),
               "hidden_salt_block": salt_block, "hidden_salt": salt,
               "representatives": owners, "translations": {u: {"verdict": t.verdict, "survived_hidden": t.survived_hidden, "rust": subs.get(u),
-                                   "detail": t.detail, "mean_fuel": t.mean_fuel, "wasm_bytes": t.wasm_bytes}
+                                   "detail": t.detail, "mean_fuel": t.mean_fuel, "wasm_bytes": t.wasm_bytes, **t.quality}
                                for u, t in results.items()},
               "canary": canary_src, "witnesses": witnesses, "kills": kills, "audit_kills": audited, "invalid_witnesses": invalid,
               "matured": [m["id"] for m in matured], "pending": [p["id"] for p in pending], "scores": scores}

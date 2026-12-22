@@ -1,8 +1,8 @@
 # Quench mechanism
 
 Quench is a two-sided market. **Translators** turn C into safe Rust. **Breakers** find inputs where
-that Rust and the C disagree. The validator never judges code quality or asks a model for an
-opinion. Every decision is a byte-for-byte comparison of two WebAssembly runs, so any validator
+that Rust and the C disagree. The validator never asks a model for an
+opinion. Correctness is a byte-for-byte comparison of two WebAssembly runs, and quality is two counts, so any validator
 re-running the same round gets the same scores.
 
 ## One round
@@ -37,13 +37,12 @@ breaker share (0.4) splits by kills. A real kill counts 1.0 and a canary kill 0.
 
 * **One slot per distinct translation.** Maturing entries whose compiled WASM is identical (copies
   under several uids) share one slot instead of each taking a full one.
-* **Faster code earns more.** When two or more distinct translations mature together, 80% of the
-  share is split equally and 20% in proportion to inverse mean fuel (wasmtime's instruction count)
-  on the round's hidden tests. The tests are seeded by a block after commits closed, so fuel can't be
-  tuned in advance, and code that drops a check to save fuel is what breakers are paid to break. With
-  n distinct translations maturing together, the fastest gets at most 0.8 + 0.2n times an equal split:
-  1.2× for n = 2, which makes a kill worth 0.56 of its pay instead of 0.67. The hiding simulation below
-  has that row (n = 2; more translations maturing in the same round is rarer and raises the cap).
+* **Better code earns more.** Each slot pays an equal split times a quality score from 0.4 to 1. The
+  score counts two things against the C: compute on the round's hidden tests (0.3, full marks at the C's
+  own fuel or less) and source tokens (0.3, full marks up to 1.5 times the C's). See [quality.md](quality.md).
+  What poor code loses goes to nobody. A rival's quality never changes your pay, a lone poor translation
+  no longer takes the whole share, and no slot exceeds an equal split. This replaced a bonus of up to 1.2
+  times an equal split for the faster of two, which had made hiding a bug slightly more attractive.
 * **Junk witnesses cost.** Each junk witness takes 0.1 off that breaker's kill tally, floored at 0:
   committed but never revealed, bad hex, over 4096 bytes, a cap outside 0–4096, an input on which the
   C is undefined, or a target the round doesn't have.
@@ -90,8 +89,8 @@ means hiding pays.
 | **Quench emission, W = 20 + audit (live now), bug the audit misses (a = 0)** | **−0.00** | **−0.31** | **−0.55** |
 | **Same, bug the audit catches a third of the time (a = 0.33)** | **−0.22** | **−0.43** | **−0.59** |
 | Same, bug the audit catches 9 times in 10 (a = 0.9) | −0.60 | −0.63 | −0.66 |
-| Faster of two maturing together (fuel weighting: K = 0.56), a = 0 | +0.11 | −0.20 | −0.44 |
-| Same, a = 0.33 | −0.11 | −0.32 | −0.48 |
+| Replaced speed bonus, faster of two (K = 0.56), a = 0 | +0.11 | −0.20 | −0.44 |
+| Quality pay at its 0.4 floor (K = 1.67), a = 0 | −1.00 | −1.31 | −1.55 |
 | Quench escrow, W = 20, bond 1 | +0.34 | −0.28 | −0.76 |
 
 The first live window (W = 3) let hiding pay until outsiders found a bug in about 10% of rounds, so
@@ -104,7 +103,7 @@ hiding earns (1 − q)^W (1 − a) against 0.67 for reporting, so once a > 0.33 
 even with no outside breakers at all. On the held-out backdoors the audit breaks 368/368 at its live
 budgets and flags 0/23 correct references (`docs/audit-heldout.md`). That is not a = 1 for everything:
 the auditor is public code, so a coalition can test its bug against it first and hide only bugs it
-misses. For those bugs the audit adds nothing (a = 0), and the W = 20 row still applies. The fuel weighting raises a fast translator's maturity pay relative to the kill, which moves that threshold from about q = 0.02 to about q = 0.03 (+0.11 at q = 0.02); at a = 0.33 hiding still loses at every q (−0.01 at q = 0.01). The fuzz half
+misses. For those bugs the audit adds nothing (a = 0), and the W = 20 row still applies. Quality pay can only lower maturity pay relative to the kill, so that threshold stays at about q = 0.02 for the best code and falls for worse code. The speed bonus it replaced had raised it to about q = 0.03. The fuzz half
 is seeded from the round's hidden salt, so it can't be rehearsed exactly; the symbolic half can.
 
 ## Escrow jobs
@@ -142,8 +141,7 @@ Neither change rewrites historical testnet results.
 * **Few outside breakers, bugs beyond the public tools.** The pre-payout audit removes the profit from
   hiding any bug the public symbolic tier or fuzzer finds. A coalition that owns a translator and a
   breaker can still hide a bug the auditor misses (tested locally first), and that pays if outside
-  breakers find it in fewer than about 2% of rounds (q ≤ 0.02; about 3% for the faster of two
-  translations maturing together, because of the fuel weighting). Escrow jobs run the same pre-payout
+  breakers find it in fewer than about 2% of rounds (q ≤ 0.02). Escrow jobs run the same pre-payout
   audit, in v3 inside its own audit window. Those are exactly the bugs breakers are paid to
   out-search the auditor for.
 * **Detection ceiling.** A kill needs a breaker that out-searches the translator's own pre-submit

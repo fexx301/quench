@@ -34,7 +34,7 @@ def rounds(n: int) -> list[str]:
         for u, t in res.items():
             if t.survived_hidden:
                 pending.append({"id": f"{r}:{u}", "uid": u, "age": 0, "task_id": str(r), "family": task.family,
-                                "seed": task.seed, "rust": subs[u]})
+                                "seed": task.seed, "rust": subs[u], "quality": t.quality["quality"]})
         sources = {p["id"]: p["rust"] for p in pending if p["task_id"] == str(r)}
         canary_src, _ = rnd.canary(task, salt, base_src=subs[1])
         sources[rnd.CANARY_ID] = canary_src
