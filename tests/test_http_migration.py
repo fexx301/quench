@@ -24,6 +24,16 @@ def test_sandbox_matches_and_catches_a_wrong_translation():
     assert any(judge.check_witness(c, wasm, d, cap).code == judge.SEMANTIC_DIVERGENCE_CAUGHT for d, cap in h.examples())
 
 
+def test_chunked_job_behaves_like_the_full_job():
+    from quench import build, job, sandbox
+    full, part = (sandbox.Runner(build.compile_c(c)) for c in (h.job_c(), h.chunked_c()))
+    cases = job.load_examples((h.CHUNKED / "examples.txt").read_text())
+    tests = [(b"\3" + d[1:], cap) for d, cap in job.hidden_tests(h.chunked_c(), cases, "same") if d]
+    assert len(tests) >= 390
+    for data, cap in tests:
+        assert full.run(data, cap).observable() == part.run(data, cap).observable()
+
+
 def test_zip_matches_the_crate():
     with ZipFile(h.ROOT / "dashboard/quench-http.zip") as z:
         names = set(z.namelist())

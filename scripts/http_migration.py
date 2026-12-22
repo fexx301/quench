@@ -28,6 +28,7 @@ from quench import build, fuzz, job, judge, sandbox  # noqa: E402
 CRATE = ROOT / "migrations/quench-http"
 UP = CRATE / "upstream"
 JOB = ROOT / "examples/jobs/picohttpparser"
+CHUNKED = ROOT / "examples/jobs/picohttpparser-chunked"
 COMMIT = "dd573d8fa9264c646a400e96ce9f07dea6f156e4"
 SALT = "picohttpparser-" + COMMIT  # a public label, not a block hash: these cases are not blind
 HASHES = {
@@ -55,6 +56,26 @@ def job_c():
         assert n == 1, old
     src = src.replace("#include <sys/types.h>\n", "typedef __PTRDIFF_TYPE__ ssize_t;\n")
     return src + (JOB / "harness.c").read_text()
+
+
+def chunked_c():
+    """The chunked decoder alone, small enough for a live miner. Same input and output format as the full job."""
+    def cut(text, start, end):
+        at = text.index(start)
+        return text[at:text.index(end, at)]
+    full, harness, header = job_c(), (JOB / "harness.c").read_text(), (UP / "picohttpparser.h").read_text()
+    branch = cut(harness, "        struct phr_chunked_decoder d", "    } else {")
+    return "".join((
+        f"/* Chunked decoder of picohttpparser {COMMIT[:8]}, MIT, see migrations/quench-http/PICOHTTPPARSER-COPYRIGHT */\n",
+        "#include <stddef.h>\n#include <string.h>\ntypedef __PTRDIFF_TYPE__ ssize_t;\n",
+        "#define assert(x) ((x) ? (void)0 : __builtin_trap())\n",
+        cut(header, "/* should be zero-filled", "/* the function rewrites"),
+        cut(full, "enum {\n    CHUNKED_IN_CHUNK_SIZE", "#undef CHECK_EOF"),
+        cut(harness, "static uint8_t *q_out", "static void q_span"),
+        cut(harness, "int32_t target", "    static struct phr_header"),
+        cut(harness, "    if (n < 4)", "    if ((in[0] & 3) == 3)"),
+        re.sub(r"^    ", "", branch, flags=re.M),
+        "    return q_pos > cap ? -2 : (int32_t)q_pos;\n}\n"))
 
 
 def candidate():
@@ -95,6 +116,8 @@ def generated():
     c, ex = job_c(), examples()
     yield JOB / "job.c", c.encode()
     yield JOB / "examples.txt", "".join(f"{d.hex()} {cap}\n" for d, cap in ex).encode()
+    yield CHUNKED / "job.c", chunked_c().encode()
+    yield CHUNKED / "examples.txt", "".join(f"{d.hex()} {cap}\n" for d, cap in ex if d[0] & 3 == 3).encode()
     yield CRATE / "provenance.json", (json.dumps(dict(
         upstream="https://github.com/h2o/picohttpparser", commit=COMMIT, files=HASHES,
         translator="Claude Opus 5.6 in an interactive Claude Code session. Not a subnet submission.",

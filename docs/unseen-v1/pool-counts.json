@@ -1,0 +1,285 @@
+{
+ "Cyan4973/xxHash": {
+  "calls outside the file": 8,
+  "eligible": 1,
+  "files": 7,
+  "functions": 89,
+  "interface": 68,
+  "too few distinct outputs": 1,
+  "too small or too large": 11
+ },
+ "DaveGamble/cJSON": {
+  "calls outside the file": 1,
+  "eligible": 7,
+  "files": 2,
+  "functions": 151,
+  "interface": 141,
+  "too few distinct outputs": 1,
+  "too small or too large": 1
+ },
+ "JuliaStrings/utf8proc": {
+  "calls outside the file": 1,
+  "does not compile alone in the sandbox": 10,
+  "eligible": 4,
+  "files": 1,
+  "functions": 38,
+  "interface": 15,
+  "too few distinct outputs": 1,
+  "too small or too large": 7
+ },
+ "Mbed-TLS/mbedtls": {
+  "calls outside the file": 7,
+  "does not compile alone in the sandbox": 14,
+  "eligible": 2,
+  "file not preprocessed": 1,
+  "files": 47,
+  "functions": 889,
+  "interface": 803,
+  "too few distinct outputs": 5,
+  "too small or too large": 58
+ },
+ "akheron/jansson": {
+  "calls outside the file": 10,
+  "does not compile alone in the sandbox": 1,
+  "eligible": 5,
+  "files": 13,
+  "functions": 254,
+  "interface": 226,
+  "mostly undefined, trapping or too slow": 2,
+  "too few distinct outputs": 1,
+  "too small or too large": 9
+ },
+ "atomicobject/heatshrink": {
+  "calls outside the file": 1,
+  "files": 3,
+  "functions": 54,
+  "interface": 53
+ },
+ "attractivechaos/klib": {
+  "calls outside the file": 15,
+  "eligible": 1,
+  "files": 17,
+  "functions": 233,
+  "interface": 205,
+  "mostly undefined, trapping or too slow": 2,
+  "too few distinct outputs": 1,
+  "too small or too large": 9
+ },
+ "benhoyt/inih": {
+  "files": 1,
+  "functions": 10,
+  "interface": 10
+ },
+ "c-ares/c-ares": {
+  "calls outside the file": 50,
+  "does not compile alone in the sandbox": 2,
+  "eligible": 15,
+  "files": 88,
+  "functions": 859,
+  "interface": 744,
+  "too few distinct outputs": 17,
+  "too small or too large": 31
+ },
+ "codeplea/tinyexpr": {
+  "calls outside the file": 1,
+  "files": 3,
+  "functions": 77,
+  "interface": 74,
+  "too small or too large": 2
+ },
+ "commonmark/cmark": {
+  "calls outside the file": 1,
+  "eligible": 3,
+  "files": 22,
+  "functions": 316,
+  "interface": 272,
+  "too few distinct outputs": 22,
+  "too small or too large": 18
+ },
+ "curl/curl": {
+  "calls outside the file": 130,
+  "depends on memory outside its arguments": 3,
+  "does not compile alone in the sandbox": 14,
+  "eligible": 10,
+  "files": 243,
+  "functions": 2826,
+  "interface": 2517,
+  "mostly undefined, trapping or too slow": 5,
+  "too few distinct outputs": 17,
+  "too small or too large": 126,
+  "used in development": 4
+ },
+ "jedisct1/libsodium": {
+  "calls outside the file": 263,
+  "does not compile alone in the sandbox": 6,
+  "eligible": 11,
+  "files": 151,
+  "functions": 1147,
+  "interface": 767,
+  "mostly undefined, trapping or too slow": 5,
+  "too few distinct outputs": 1,
+  "too small or too large": 92,
+  "used in development": 2
+ },
+ "kkos/oniguruma": {
+  "calls outside the file": 52,
+  "does not compile alone in the sandbox": 3,
+  "eligible": 6,
+  "files": 77,
+  "functions": 875,
+  "interface": 685,
+  "mostly undefined, trapping or too slow": 5,
+  "too few distinct outputs": 19,
+  "too small or too large": 105
+ },
+ "libevent/libevent": {
+  "calls outside the file": 108,
+  "does not compile alone in the sandbox": 4,
+  "eligible": 4,
+  "file not preprocessed": 7,
+  "files": 57,
+  "functions": 1521,
+  "interface": 1334,
+  "too few distinct outputs": 7,
+  "too small or too large": 64
+ },
+ "libexpat/libexpat": {
+  "calls outside the file": 42,
+  "does not compile alone in the sandbox": 2,
+  "eligible": 6,
+  "file not preprocessed": 2,
+  "files": 21,
+  "functions": 359,
+  "interface": 290,
+  "too few distinct outputs": 4,
+  "too small or too large": 15
+ },
+ "libinjection/libinjection": {
+  "calls outside the file": 3,
+  "eligible": 5,
+  "files": 7,
+  "functions": 109,
+  "interface": 83,
+  "too few distinct outputs": 6,
+  "too small or too large": 12
+ },
+ "libtom/libtomcrypt": {
+  "calls outside the file": 170,
+  "depends on memory outside its arguments": 1,
+  "does not compile alone in the sandbox": 10,
+  "eligible": 22,
+  "file not preprocessed": 5,
+  "files": 538,
+  "functions": 1297,
+  "interface": 1021,
+  "mostly undefined, trapping or too slow": 7,
+  "too few distinct outputs": 2,
+  "too small or too large": 64
+ },
+ "libuv/libuv": {
+  "calls outside the file": 189,
+  "does not compile alone in the sandbox": 13,
+  "eligible": 4,
+  "file not preprocessed": 1,
+  "files": 93,
+  "functions": 1909,
+  "interface": 1579,
+  "too small or too large": 121,
+  "used in development": 3
+ },
+ "lloyd/yajl": {
+  "calls outside the file": 10,
+  "does not compile alone in the sandbox": 1,
+  "eligible": 1,
+  "files": 12,
+  "functions": 94,
+  "interface": 69,
+  "too few distinct outputs": 1,
+  "too small or too large": 12
+ },
+ "lua/lua": {
+  "calls outside the file": 9,
+  "eligible": 6,
+  "files": 39,
+  "functions": 1177,
+  "interface": 1137,
+  "too few distinct outputs": 1,
+  "too small or too large": 24
+ },
+ "lwip-tcpip/lwip": {
+  "calls outside the file": 58,
+  "depends on memory outside its arguments": 2,
+  "does not compile alone in the sandbox": 1,
+  "eligible": 5,
+  "files": 124,
+  "functions": 602,
+  "interface": 518,
+  "mostly undefined, trapping or too slow": 2,
+  "too few distinct outputs": 7,
+  "too small or too large": 9
+ },
+ "madler/zlib": {
+  "calls outside the file": 8,
+  "eligible": 16,
+  "files": 15,
+  "functions": 162,
+  "interface": 133,
+  "too small or too large": 5
+ },
+ "nanopb/nanopb": {
+  "files": 16,
+  "functions": 102,
+  "interface": 94,
+  "too few distinct outputs": 1,
+  "too small or too large": 7
+ },
+ "nginx/nginx": {
+  "calls outside the file": 65,
+  "depends on memory outside its arguments": 8,
+  "does not compile alone in the sandbox": 9,
+  "eligible": 18,
+  "files": 248,
+  "functions": 3071,
+  "interface": 2855,
+  "mostly undefined, trapping or too slow": 6,
+  "too few distinct outputs": 3,
+  "too small or too large": 106,
+  "used in development": 1
+ },
+ "nodejs/http-parser": {
+  "files": 1,
+  "functions": 18,
+  "interface": 16,
+  "too few distinct outputs": 2
+ },
+ "nothings/stb": {
+  "calls outside the file": 1,
+  "depends on memory outside its arguments": 1,
+  "eligible": 1,
+  "files": 1,
+  "functions": 118,
+  "interface": 107,
+  "mostly undefined, trapping or too slow": 1,
+  "too small or too large": 7
+ },
+ "richgel999/miniz": {
+  "calls outside the file": 16,
+  "does not compile alone in the sandbox": 2,
+  "eligible": 3,
+  "files": 4,
+  "functions": 179,
+  "interface": 143,
+  "mostly undefined, trapping or too slow": 3,
+  "too few distinct outputs": 2,
+  "too small or too large": 10
+ },
+ "yaml/libyaml": {
+  "calls outside the file": 3,
+  "eligible": 1,
+  "files": 8,
+  "functions": 196,
+  "interface": 189,
+  "too few distinct outputs": 1,
+  "too small or too large": 2
+ }
+}

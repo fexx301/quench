@@ -26,7 +26,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from quench import build, chain, fuzz, harvest, judge, protocol, translate  # noqa: E402
+from quench import build, chain, fuzz, harvest, judge, protocol, rules, translate  # noqa: E402
 from quench.tasks import FAMILIES, hidden_inputs, make_task  # noqa: E402
 
 MAX_PENDING_COMMITS = 64
@@ -53,6 +53,15 @@ class ValidatorGate:
 
 def llm_translate(task_id: str, c_src: str) -> str | None:
     return translate.translate(c_src, log=lambda m: print(f"[translate {task_id}] {m}", flush=True))
+
+
+def rules_translate(task_id: str, c_src: str) -> str | None:
+    """No model and no cost per job, but only for C inside the supported subset."""
+    try:
+        return rules.translate(c_src)
+    except (rules.Unsupported, build.CompileError, RecursionError) as e:
+        print(f"[translate {task_id}] rules declined: {type(e).__name__} {str(e)[:200]}", flush=True)
+        return None
 
 
 def translator_routes(hotkey: str, make_rust=llm_translate):
@@ -172,6 +181,7 @@ def main():
     ap.add_argument("--network", default="test")
     ap.add_argument("--netuid", type=int, default=692)
     ap.add_argument("--port", type=int, required=True)
+    ap.add_argument("--strategy", choices=["llm", "rules"], default="llm", help="translator only: a model, or fixed rules")
     ap.add_argument("--workers", type=int, default=None, help="parallel breaker worker processes (default: min(8, cores))")
     ap.add_argument("--ip", default=None, help="address published on chain (default: LAN address)")
     ap.add_argument("--no-serve", action="store_true", help="never publish the endpoint on chain")
@@ -182,7 +192,7 @@ def main():
     role = chain.ROLE_TRANSLATOR if a.role == "translator" else chain.ROLE_BREAKER
     if not a.no_serve:  # publishes only when the chain's copy is stale (first run, or the address changed)
         chain.keep_published(a.network, w, a.netuid, a.port, role, ip=a.ip, log=lambda m: print(m, flush=True))
-    routes = translator_routes(w.hotkey.ss58_address) if a.role == "translator" else breaker_routes(a.workers, w.hotkey.ss58_address)
+    routes = translator_routes(w.hotkey.ss58_address, rules_translate if a.strategy == "rules" else llm_translate) if a.role == "translator" else breaker_routes(a.workers, w.hotkey.ss58_address)
     srv = protocol.serve(a.port, w.hotkey, routes, ValidatorGate(sub, a.netuid))
     print(f"{a.role} {w.hotkey.ss58_address} listening on :{a.port}", flush=True)
     srv.serve_forever()
