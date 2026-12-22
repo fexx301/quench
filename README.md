@@ -61,6 +61,13 @@ The package includes a runnable example, C inputs, three original testnet certif
 cargo run --offline --locked --manifest-path migrations/quench-dns/Cargo.toml --example inspect
 ```
 
+### A complete library in Rust
+
+[Download the crate](dashboard/quench-http.zip) or [read the evidence and limits](migrations/quench-http/README.md).
+All five public functions of picohttpparser, the HTTP parser from the H2O server, now run as safe Rust.
+Upstream's own unmodified test suite passes on it, and 200,000 native calls matched the C.
+Claude wrote this one in an interactive session. It was checked with Quench's local tools and was not a subnet job.
+
 ### V5.1 reduced settlement gas by 85.3% in a repeat testnet run
 
 [Compare both batches](docs/jobs/dns_batch_v51.md) · [Review the staking measurements](docs/v51-staking.md)

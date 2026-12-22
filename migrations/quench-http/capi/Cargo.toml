@@ -1,0 +1,14 @@
+[package]
+name = "quench-http-capi"
+version = "0.1.0"
+edition = "2021"
+description = "picohttpparser's C ABI on top of quench-http"
+license = "MIT"
+publish = false
+
+[lib]
+name = "phr"
+crate-type = ["staticlib", "cdylib"]
+
+[dependencies]
+quench-http = { path = ".." }

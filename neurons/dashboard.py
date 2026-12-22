@@ -24,6 +24,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from quench.backdoors import R as BACKDOOR_RETURN  # noqa: E402
+from quench.rehearsal import TARGETS, Refused, Rehearsals  # noqa: E402
 from quench.round import BREAK_WINDOW, CANARY_ID  # noqa: E402
 from quench.tasks import FAMILIES  # noqa: E402
 
@@ -362,7 +363,7 @@ class _HardenedDashboardServer(ThreadingHTTPServer):
     allow_reuse_address = True
 
 
-def handler(log: Log, page: Path):
+def handler(log: Log, page: Path, rehearsals=None):
     class H(BaseHTTPRequestHandler):
         def setup(self):
             super().setup()
@@ -383,6 +384,25 @@ def handler(log: Log, page: Path):
             self.end_headers()
             self.wfile.write(body)
 
+        def _json(self, code, value):
+            self._send(code, json.dumps(value).encode(), "application/json")
+
+        def do_POST(self):  # noqa: N802
+            if self.path != "/api/rehearsal" or rehearsals is None:
+                return self._send(404, b"not found", "text/plain")
+            # A JSON content type makes browsers block cross-site callers, since no CORS header is ever sent.
+            size = self.headers.get("Content-Length") or ""
+            if self.headers.get("Content-Type") != "application/json" or not re.fullmatch(r"\d{1,3}", size):
+                return self._json(400, {"error": "Send a small JSON body."})
+            try:
+                body = json.loads(self.rfile.read(int(size)))
+                jid = rehearsals.start(body.get("target") if isinstance(body, dict) else None)
+            except ValueError:
+                return self._json(400, {"error": "Send a small JSON body."})
+            except Refused as e:
+                return self._json(e.args[0], {"error": e.args[1]})
+            self._json(202, {"id": jid})
+
         def do_GET(self):  # noqa: N802
             path = self.path.split("?", 1)[0]
             if path in ("/", "/index.html"):
@@ -400,8 +420,8 @@ def handler(log: Log, page: Path):
                 if certificate.is_file():
                     return self._send(200, certificate.read_bytes(), "application/json")
                 return self._send(404, b"not found", "text/plain")
-            if path == "/quench-dns.zip":
-                return self._send(200, (page.parent / "quench-dns.zip").read_bytes(), "application/zip")
+            if path in ("/quench-dns.zip", "/quench-http.zip"):
+                return self._send(200, (page.parent / path[1:]).read_bytes(), "application/zip")
             if path in ("/judges", "/judges.js", "/studio", "/studio.js", "/economics.js", "/operators", "/operators.js"):
                 filename = path[1:] if path.endswith(".js") else path[1:] + ".html"
                 mime = "text/javascript" if path.endswith(".js") else "text/html"
@@ -416,6 +436,12 @@ def handler(log: Log, page: Path):
             m = re.fullmatch(r"/fonts/([A-Za-z0-9-]{1,40}\.woff2)", path)
             if m and (page.parent / "fonts" / m.group(1)).is_file():
                 return self._send(200, (page.parent / "fonts" / m.group(1)).read_bytes(), "font/woff2")
+            if path == "/api/rehearsal":
+                return self._json(200, {"targets": list(TARGETS) if rehearsals else []})
+            m = re.fullmatch(r"/api/rehearsal/([0-9a-f]{16})", path)
+            if m and rehearsals:
+                run = rehearsals.get(m[1])
+                return self._json(200 if run else 404, run or {"error": "This run is no longer stored. Start a new one."})
             if path == "/api/summary":
                 return self._send(200, json.dumps(log.summary()).encode(), "application/json")
             m = re.fullmatch(r"/api/replay/(latest|[0-9]{1,12})", path)
@@ -445,11 +471,13 @@ def main():
     ap.add_argument("--interval", type=int, default=600, help="the validator's --interval, for the next-round countdown")
     ap.add_argument("--network", default="test", help="chain to read the neuron roster from ('none' = built-in list)")
     ap.add_argument("--netuid", type=int, default=692)
+    ap.add_argument("--rehearsals", action="store_true",
+                    help="let visitors start free, rate-limited local rehearsals (uses this host's CPU)")
     a = ap.parse_args()
     srv = _HardenedDashboardServer(
         (a.host, a.port),
         handler(Log(Path(a.rounds), a.interval, Roster(None if a.network == "none" else a.network, a.netuid)),
-                ROOT / "dashboard" / "index.html"),
+                ROOT / "dashboard" / "index.html", Rehearsals() if a.rehearsals else None),
     )
     print(f"dashboard on http://{a.host}:{a.port}", flush=True)
     srv.serve_forever()

@@ -1,0 +1,15 @@
+[package]
+name = "quench-http"
+version = "0.1.0"
+edition = "2021"
+description = "Safe Rust migration of the complete picohttpparser library"
+license = "MIT"
+publish = false
+
+[workspace]
+members = ["capi"]
+
+[profile.release]
+panic = "abort"
+lto = true
+codegen-units = 1

@@ -1,0 +1,16 @@
+{
+  "upstream": "https://github.com/h2o/picohttpparser",
+  "commit": "dd573d8fa9264c646a400e96ce9f07dea6f156e4",
+  "files": {
+    "picohttpparser.c": "8aacb701e60a3a5c600f51845d9554463773eafed88f9c4f47472ed5dac6a942",
+    "picohttpparser.h": "1fc9074dd12418b2b91e55ef3a8279bccf8d3577b790dea6f2f908ab2a157f1c",
+    "test.c": "8d1022f83a389f64fe6036774b5709b5dfef964bc93a6e7fa275110b87bdb42f",
+    "bench.c": "cf44504db5908792d4f7c6355a7a05ba80cf2411efb85995fc6e2933ec9feca7",
+    "picotest/picotest.c": "72120332672545ec7ea481652fb423d3e3c958cff82239eeb3afb052ec37ed66",
+    "picotest/picotest.h": "e5bbe9d14f4b7083328f61d3c27387fd24bd810961d2042800ebac95056625b6"
+  },
+  "translator": "Claude Opus 5.6 in an interactive Claude Code session. Not a subnet submission.",
+  "parser_sha256": "c05b18a86376c561131a9daed94f821039669a05f0a34522dbba4a86f78e1fa2",
+  "job_sha256": "832ee388005b860b27c8008254ece47f5b2df09f9c333888f0930771edbfd783",
+  "candidate_sha256": "6c9e7dcc7959ec66db4d24c585faed60c113c399981a3fa041b4ad6cfc5bb4ca"
+}

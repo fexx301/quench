@@ -21,6 +21,11 @@ jobs:
           python scripts/dns_migration.py
           cargo test --locked --offline --release --manifest-path migrations/quench-dns/Cargo.toml
           cargo run --locked --offline --manifest-path migrations/quench-dns/Cargo.toml --example inspect
+      - name: Check the picohttpparser migration against upstream C
+        run: |
+          python scripts/http_migration.py
+          cargo test --locked --offline --manifest-path migrations/quench-http/Cargo.toml
+          cargo run --locked --offline --manifest-path migrations/quench-http/Cargo.toml --example loopback
       - name: Solidity tests
         run: cd contracts && forge test
       - name: Python tests (includes the attack lab and the two-validator determinism check)

@@ -127,6 +127,18 @@ textarea{resize:vertical}
 <div class="tag">01 / Recorded testnet jobs</div>
 <h1>Review a <em>Rust migration.</em></h1>
 <p>Choose a public musl function. Compare its C and Rust sources, replay the recorded cases in your browser and take the evidence with you.</p>
+<article class="card" id="live" style="margin:28px 0" hidden>
+<div class="tag">Live · local rehearsal</div>
+<h2>Run the contest yourself</h2>
+<p>Two archived submissions compete under blind labels. Quench sabotaged one of them. This server draws new hidden tests, attacks both and packages the survivor as a Rust crate.</p>
+<form id="rehearse" class="actions"><label style="margin:0">Public C function<select name="target"></select></label><button class="primary">Start a free run</button></form>
+<small>No wallet or key. Model cost $0. Usually under 15 seconds. The submissions are archived, and nothing is settled on chain.</small>
+<p id="live-status" role="status"></p>
+<ol id="live-log" style="font:14px/1.7 var(--mono);padding-left:0;list-style:none;overflow-wrap:anywhere"></ol>
+<div id="live-result" hidden><dl id="live-stats"></dl>
+<div class="actions"><button id="live-zip">Rust crate .zip</button><button id="live-report">Run report .json</button><a id="live-record">Archived testnet job ↓</a></div>
+<small>Unzip the crate and run <code>cargo test</code> to replay every case from this run.</small></div>
+</article>
 <div class="grid">
 <aside class="side"><small>PUBLIC EXAMPLES / MUSL</small>
 <button data-job="fnmatch-v3">fnmatch<span>Match a filename pattern</span></button>
@@ -147,6 +159,12 @@ textarea{resize:vertical}
 <div class="actions"><button id="report">Report .md</button><button id="cert">Certificate .json</button><button id="rs">Rust .rs</button></div>
 <small>The original certificate includes both submissions. The Rust download contains only the surviving candidate.</small>
 </div></article></div>
+<article class="card" style="margin:20px 0">
+<h3>Use a complete migrated library</h3>
+<p>picohttpparser, the HTTP parser from the H2O server, as a safe Rust crate. All five public functions are included, and the original upstream test suite passes on the Rust unmodified.</p>
+<div class="actions"><a href="/quench-http.zip" download>Download HTTP crate (.zip) ↓</a><a href="https://github.com/h2o/picohttpparser">Original C ↗</a></div>
+<small>Written with Claude in an interactive session and checked with Quench’s local tools. It has not been a subnet job.</small>
+</article>
 <article class="card" style="margin:20px 0">
 <h3>Run three DNS migrations together</h3>
 <p>Inspect a DNS packet with a dependency-free Rust crate. The archive includes three original job certificates, two batch settlements, the C inputs and 3,600 replay cases.</p>

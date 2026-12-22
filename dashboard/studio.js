@@ -97,6 +97,62 @@ async function review(button) {
 for (const button of document.querySelectorAll('[data-job]')) button.onclick = () => review(button);
 review(document.querySelector('[data-job]'));
 
+async function rehearsal(path='', target) {
+  const options = target && {method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({target})};
+  const response = await fetch('/api/rehearsal'+path, options);
+  const body = await response.json();
+  if (!response.ok) throw Error(body.error);
+  return body;
+}
+function showRehearsal(run) {
+  el('live-log').replaceChildren(...run.events.map(e => {
+    const row = document.createElement('li');
+    row.textContent = e.at.toFixed(1)+' s · '+e.step+' · '+e.detail;
+    return row;
+  }));
+  if (run.state !== 'done') return;
+  const {report,zip} = run.result, name = 'quench-'+report.target;
+  const bad = Object.keys(report.submissions).find(k => report.submissions[k].sabotaged_by_quench);
+  el('live-status').textContent = report.missed_sabotage.length
+    ? 'This run missed the sabotage in submission '+bad+'. A longer attack is needed.'
+    : 'Finished. Submission '+bad+' was the sabotaged one, and it was caught.';
+  el('live-stats').innerHTML = stats([['Run',run.id.slice(0,8)],['New hidden cases',Number(report.cases)],
+    ['Time',Number(report.seconds)+' s'],['Model cost','$0'],['Settlement','None']]);
+  el('live-zip').hidden = !zip;
+  el('live-zip').onclick = () => download(name+'.zip',Uint8Array.from(atob(zip),c => c.charCodeAt(0)),'application/zip');
+  el('live-report').onclick = () => download(name+'-rehearsal.json',JSON.stringify(report,null,2),'application/json');
+  el('live-record').hidden = report.target === 'redis_crc16'; // its record is not served here
+  el('live-record').href = '/records/'+report.archived_settlement.record;
+  el('live-record').download = report.archived_settlement.record;
+  el('live-result').hidden = false;
+}
+el('rehearse').onsubmit = async e => {
+  e.preventDefault();
+  const button = e.target.querySelector('button');
+  button.disabled = true;
+  el('live-result').hidden = true;
+  el('live-log').replaceChildren();
+  el('live-status').textContent = 'Starting…';
+  try {
+    const {id} = await rehearsal('', e.target.target.value);
+    el('live-status').textContent = 'Run '+id.slice(0,8)+' in progress';
+    for (let run;;) {
+      run = await rehearsal('/'+id);
+      showRehearsal(run);
+      if (run.state === 'failed') throw Error('This run stopped before a result. Start a new one.');
+      if (run.state === 'done') break;
+      await new Promise(done => setTimeout(done,500));
+    }
+  } catch (error) {
+    el('live-status').textContent = error.message || 'The server did not answer. Try again.';
+  }
+  button.disabled = false;
+};
+rehearsal().then(({targets}) => {
+  el('rehearse').target.replaceChildren(...targets.map(name => new Option(name)));
+  el('live').hidden = !targets.length;
+}).catch(() => {});
+
 const money = new Intl.NumberFormat('en-US',{style:'currency',currency:'USD'});
 function calculate() {
   const form = el('model');

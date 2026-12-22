@@ -46,9 +46,11 @@ def test_static_routes_include_operators(tmp_path):
         assert fetch("/evidence/dns_batch_v51.md")[1] == (root / "docs/jobs/dns_batch_v51.md").read_text()
         mime, body = fetch("/records/dns_batch_v5.json")
         assert mime == "application/json" and json.loads(body)["kind"] == "v5-dns"
-        with urllib.request.urlopen(base + "/quench-dns.zip", timeout=10) as response:
-            assert response.headers["Content-Type"] == "application/zip"
-            assert response.read() == (root / "dashboard/quench-dns.zip").read_bytes()
+        for name in ("quench-dns.zip", "quench-http.zip"):
+            assert f'href="/{name}"' in fetch("/studio")[1]
+            with urllib.request.urlopen(base + "/" + name, timeout=10) as response:
+                assert response.headers["Content-Type"] == "application/zip"
+                assert response.read() == (root / "dashboard" / name).read_bytes()
         kind, body = fetch("/operators.js")
         assert kind.startswith("text/javascript") and "/api/summary" in body
         summary = json.loads(fetch("/api/summary")[1])
