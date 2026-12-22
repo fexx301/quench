@@ -51,3 +51,38 @@ def test_selection_matches_the_locked_block():
     if path.exists():
         got = json.loads(path.read_text())
         assert got == unseen.draw(got["seed"])
+
+
+def test_grader_accepts_the_locked_translation_and_catches_a_wrong_one(monkeypatch):
+    from quench import rules
+    from scripts import unseen_eval
+    monkeypatch.setattr(unseen_eval, "FUZZ_SECONDS", 1)
+    source = next(r for r in POOL if r["function"] == "parse_hex4")
+    examples = [(bytes.fromhex(h), cap) for h, cap in source["examples"]]
+    rust = rules.translate(source["c"])
+    assert unseen_eval.grade(source["c"], examples, rust, "test")["outcome"] == "solved"
+    wrong = rust.replace("wrapping_add(((10", "wrapping_add(((11", 1) if "wrapping_add(((10" in rust else rust.replace("wrapping_shl", "wrapping_shr", 1)
+    assert wrong != rust and unseen_eval.grade(source["c"], examples, wrong, "test")["outcome"] == "hidden test"
+    assert unseen_eval.grade(source["c"], examples, "fn", "test")["outcome"] == "rejected"
+
+
+def test_published_results_cover_the_selection_and_match_the_report():
+    chosen = json.loads((unseen.OUT / "selection.json").read_text())["functions"]
+    solved = {}
+    for arm in ("rules", "haiku"):
+        rows = [json.loads(x) for x in (unseen.OUT / f"results-{arm}.jsonl").read_text().splitlines()]
+        assert [r["c_sha256"] for r in rows] == [f["c_sha256"] for f in chosen]
+        solved[arm] = {r["c_sha256"] for r in rows if r["outcome"] == "solved"}
+    assert [len(solved["rules"]), len(solved["haiku"]), len(solved["rules"] | solved["haiku"])] == [39, 43, 46]
+
+
+def test_haiku_failures_reproduce():
+    from quench import build, judge
+    source = {r["c_sha256"]: r["c"] for r in POOL}
+    rows = [json.loads(x) for x in (unseen.OUT / "results-haiku.jsonl").read_text().splitlines()]
+    wrong = [r for r in rows if "witness" in r]
+    assert len(wrong) == 3
+    for r in wrong:
+        data, cap = bytes.fromhex(r["witness"][0]), r["witness"][1]
+        assert judge.check_witness(build.compile_c(source[r["c_sha256"]]), build.compile_rust(r["rust"]), data, cap).code \
+            == judge.SEMANTIC_DIVERGENCE_CAUGHT
