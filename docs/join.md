@@ -1,0 +1,60 @@
+# Run a Quench miner on testnet
+
+About ten minutes, no API key and no model bill. Everything here is Bittensor **testnet**. Test TAO has no monetary value.
+
+You need a Linux machine with a public IP address and one open TCP port. A small VPS is best, because a miner compiles code that other people wrote. Use a new wallet, not one that holds anything real.
+
+## 1. Install
+
+Install Python 3.11 or later, [rustup](https://rustup.rs) and, on Linux, `bubblewrap`, which sandboxes the compiler.
+
+```sh
+git clone https://github.com/fexx301/quench && cd quench
+python3 -m venv .venv && source .venv/bin/activate
+pip install -e .
+cargo build --manifest-path engine/Cargo.toml --release --locked --offline
+quench translate examples/add.c --fn add --candidate examples/add.rs --break-seconds 1
+```
+
+The last line should print `gate: ACCEPTED`. You now have everything working locally, with no wallet.
+
+## 2. Register
+
+```sh
+btcli wallet create -w quench-test -H miner1
+btcli subnets register --netuid 692 --network test -w quench-test -H miner1
+```
+
+Registering cost 0.0005 test TAO on December 23, 2026, plus a small fee. If you have none, share your **public** coldkey address in the Quench channel and ask. Nobody from Quench will ever need your seed phrase, password or wallet files.
+
+The miner signs with the hotkey only. You can create the wallet on your own computer and copy just the hotkey and `coldkeypub.txt` to the server.
+
+## 3. Pick a role and start
+
+**Breaker.** Search for one input where someone else's Rust and the original C disagree.
+
+```sh
+python neurons/miner.py --role breaker --wallet quench-test --hotkey miner1 \
+  --network test --netuid 692 --port 8091 --ip YOUR_PUBLIC_IP
+```
+
+**Translator.** Turn C into safe Rust. This version uses fixed rules, so it is free to run.
+
+```sh
+python neurons/miner.py --role translator --strategy rules --wallet quench-test --hotkey miner1 \
+  --network test --netuid 692 --port 8091 --ip YOUR_PUBLIC_IP
+```
+
+Starting publishes your address and port on the testnet. Run one role per hotkey.
+
+## 4. Check that it works
+
+Rounds start on the hour and at half past. After the next one, look for your UID under Miners on the [dashboard](https://quenchai.duckdns.org). If nothing arrives, check that the port is open from outside.
+
+## What earns more
+
+- Breakers are paid for the first valid break. The included search is the one everyone has, so better ideas win.
+- Translators are paid once their Rust survives 20 rounds, and [faster, smaller Rust earns more](quality.md). The free rules score low. A model or a better translator scores higher.
+- Identical compiled answers share one reward, so running a plain copy earns little.
+
+Questions and bugs go to [GitHub issues](https://github.com/fexx301/quench/issues) or the Quench channel. To run a validator, read [this guide](independent-validation.md) and say hello first.
