@@ -544,6 +544,8 @@ Full escrow run: [`docs/escrow-run.md`](docs/escrow-run.md).
 
 ## Prior work and independent origin
 
+**No Quench code existed before the hackathon opened on November 27, 2026.** The first commit is dated December 8. Some of the C it translates is third-party open source, such as functions from musl, Redis and SipHash, and is credited where it is used.
+
 Quench was designed independently. After choosing the idea, we ran a prior-art search and found [Probus](https://github.com/aryarakshit/Probus), an entry in the Bittensor Global Subnet Hackathon (Sep 2026) built on a similar core: translator and breaker miners checking C against safe Rust. We share no code with it. Since the core idea overlaps, here is how the two differ:
 
 | | Probus (per its README; repo unchanged since Sep 12, 2026, rechecked Dec 8) | Quench |

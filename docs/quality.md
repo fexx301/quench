@@ -51,4 +51,4 @@ Haiku scored higher on all 36 functions both solved. The free translator still e
 - Fuel counts WebAssembly instructions with C carrying its undefined-behaviour checks. It is not native speed.
 - The C's macros and harness count towards its tokens.
 - Customer escrow jobs split fees equally in the contract. Quality pay covers subnet emissions only.
-- Both validators must switch in the same round, or their weights will disagree. **It is not live yet.**
+- Validators must switch in the same round, or their weights will disagree. Both testnet validators switched on December 22, 2026, and scored their first translations on December 23. Quench runs both.
