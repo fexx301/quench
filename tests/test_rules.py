@@ -81,6 +81,26 @@ def test_rules_answer_when_the_model_cannot(monkeypatch, failure):
     assert rust == rules.translate(GOOD_C) and judge.admit_translation(rust)[0].code == judge.ACCEPTED
 
 
+def test_a_miner_never_submits_rust_it_knows_is_wrong(monkeypatch):
+    from neurons import miner
+    from quench import translate
+    wrong = "```rust\n#![no_std]\npub fn target(input: &[u8], _: &mut [u8]) -> i32 { input.len() as i32 }\n```"
+    monkeypatch.setattr(translate, "_chat", lambda messages: wrong)
+    assert "input.len()" in translate.translate(GOOD_C, attempts=1, fuzz_s=1, log=lambda m: None)  # the CLI still shows its last try
+    assert miner.llm_translate("a", GOOD_C) is None
+    assert miner.either_translate("a", GOOD_C) == rules.translate(GOOD_C)
+
+
+def test_careful_checks_three_seeds(monkeypatch):
+    from quench import translate
+    seeds = []
+    monkeypatch.setattr(translate, "_chat", lambda messages: "```rust\n" + rules.translate(GOOD_C) + "\n```")
+    monkeypatch.setattr(translate.fuzz, "find_divergence", lambda *a, seed, **k: seeds.append(seed))
+    for careful in (False, True):
+        assert translate.translate(GOOD_C, log=lambda m: None, careful=careful)
+    assert len(seeds) == 1 + 3 and len(set(seeds[1:])) == 3
+
+
 def test_model_answer_is_kept_and_both_failing_is_no_answer(monkeypatch):
     from neurons import miner
     monkeypatch.setattr(miner.translate, "translate", lambda *a, **k: "// from the model")

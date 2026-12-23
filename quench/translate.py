@@ -128,8 +128,10 @@ def _extract(text: str) -> str:
     return (m.group(1) if m else text).strip()
 
 
-def translate(c_src: str, attempts: int = 4, fuzz_s: float = 8.0, log=print) -> str | None:
-    """Return Rust that compiles and survived symbolic + dictionary self-fuzzing, or the last compiling attempt."""
+def translate(c_src: str, attempts: int = 4, fuzz_s: float = 8.0, log=print,
+              careful: bool = False) -> str | None:
+    """Return Rust that compiles and survived symbolic + dictionary self-fuzzing, or the last compiling attempt.
+    `careful`, for live miners, fuzzes from three seeds instead of one and returns None rather than Rust it knows is wrong."""
     c_wasm = build.compile_c(c_src)
     c_tokens = fuzz.constants(c_wasm, c_src)
     messages = [{"role": "system", "content": system_prompt()},
@@ -147,10 +149,11 @@ def translate(c_src: str, attempts: int = 4, fuzz_s: float = 8.0, log=print) -> 
         tokens = sorted(set(c_tokens) | set(fuzz.constants(wasm, rust)))
         hit = (
             harvest.find(c_wasm, wasm, rust, [(b"", 64), (b"\x00" * 16, 256)], budget_s=min(2.0, fuzz_s / 3))
-            or fuzz.find_divergence(c_wasm, wasm, budget_s=fuzz_s, seed=i, tokens=tokens)
+            or next(filter(None, (fuzz.find_divergence(c_wasm, wasm, budget_s=fuzz_s, seed=i + 100 * k, tokens=tokens)
+                                  for k in range(3 if careful else 1))), None)
         )
         if hit is None:
-            log(f"attempt {i + 1}: compiles, no divergence found in {fuzz_s}s")
+            log(f"attempt {i + 1}: compiles, no divergence found in {fuzz_s * (3 if careful else 1)}s")
             return rust
         data, cap = hit
         got = judge.check_witness(c_wasm, wasm, data, cap)
@@ -158,4 +161,4 @@ def translate(c_src: str, attempts: int = 4, fuzz_s: float = 8.0, log=print) -> 
         messages.append({"role": "user", "content":
                          f"Your version differs from C on input={data.hex()} (hex), cap={cap}: {got.detail}. "
                          "Find the semantic difference and fix it."})
-    return last_ok
+    return None if careful else last_ok

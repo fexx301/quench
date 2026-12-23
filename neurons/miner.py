@@ -52,7 +52,7 @@ class ValidatorGate:
 
 
 def llm_translate(task_id: str, c_src: str) -> str | None:
-    return translate.translate(c_src, log=lambda m: print(f"[translate {task_id}] {m}", flush=True))
+    return translate.translate(c_src, log=lambda m: print(f"[translate {task_id}] {m}", flush=True), careful=True)
 
 
 def rules_translate(task_id: str, c_src: str) -> str | None:
@@ -71,7 +71,7 @@ def either_translate(task_id: str, c_src: str) -> str | None:
         rust = llm_translate(task_id, c_src)
     except build.CompileError:
         raise  # the C itself is at fault, so the rules cannot help
-    except Exception as e:  # budget reached, empty reply, network or provider error
+    except Exception as e:  # budget reached, empty reply, network or provider error. None means it never got it right
         print(f"[translate {task_id}] model unavailable: {type(e).__name__} {str(e)[:200]}", flush=True)
         rust = None
     if rust is None:
