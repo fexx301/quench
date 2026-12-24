@@ -59,6 +59,11 @@ jobs:
         with:
           certificate: docs/jobs/dns_multi_v4.json
           anchor: ${{ inputs.anchor == true }}
+      - name: Verify picohttpparser chunked decoder settlement
+        uses: ./
+        with:
+          certificate: docs/jobs/picohttpparser_chunked_v4_run3.json
+          anchor: ${{ inputs.anchor == true }}
       - name: Verify three-function V5 DNS batch and signed coverage
         uses: ./
         with:

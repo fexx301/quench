@@ -125,11 +125,11 @@ yet to be tested with buyers.
 ## What is not proven yet
 
 * No buyer has paid. Pricing is a proposal.
-* Eleven individual jobs and two [DNS batches](jobs/dns_batch_v51.md) settled across [six testnet deployments](escrow-deployments.md).
+* Twelve individual jobs and two [DNS batches](jobs/dns_batch_v51.md) settled across [six testnet deployments](escrow-deployments.md).
   V2 ran the scripted example, fnmatch and dn_comp. Quorum-1 v3 ran fnmatch again.
   Quorum-2 v3 settled [dn_comp](jobs/dn_comp-q2.md), [dns_parse](jobs/dns_parse.md),
   [ns_parse](jobs/ns_parse.md) and [Redis CRC16](jobs/redis_crc16.md).
-  V4 paid a [Redis CRC16 coverage fee](jobs/redis_crc16_v4.md) without a kill on the paid submission. [Jobs 1 and 2](jobs/v4-migration.md) split the coverage fee between two breakers.
+  V4 paid a [Redis CRC16 coverage fee](jobs/redis_crc16_v4.md) without a kill on the paid submission. [Jobs 1 and 2](jobs/v4-migration.md) and [job 5](jobs/picohttpparser_chunked_v4_run3.md) split the coverage fee between two breakers.
   Both accounts that voted on each admission and kill belong to the subnet owner.
   The deployed validators do not poll escrow jobs automatically.
 * Real C codebases call libc and share state across files; Quench's entry point currently takes one

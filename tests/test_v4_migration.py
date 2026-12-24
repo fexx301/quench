@@ -230,7 +230,7 @@ def test_general_certificate_and_dashboard():
     assert rows["redis_crc16"]["job"] == 3
 
 
-@pytest.mark.parametrize("name", ["redis_multi_v4", "dns_multi_v4"])
+@pytest.mark.parametrize("name", ["redis_multi_v4", "dns_multi_v4", "picohttpparser_chunked_v4_run3"])
 def test_funded_general_v4_trials(name):
     from quench import v4_replay
     record = json.loads((ROOT/f"docs/jobs/{name}.json").read_text())

@@ -24,7 +24,7 @@
 
 <br /><br />
 
-| 368 / 368 | 16 / 16 | 13 | 23 |
+| 368 / 368 | 16 / 16 | 14 | 23 |
 | :---: | :---: | :---: | :---: |
 | **held-out backdoors caught by the pre-payout audit, with 0 / 23 correct references flagged** | **attacks on the judge refused** | **settlements on testnet, including two batches** | **task families re-parameterised every round, 3 taken verbatim from musl and SipHash** |
 
@@ -67,6 +67,9 @@ cargo run --offline --locked --manifest-path migrations/quench-dns/Cargo.toml --
 All five public functions of picohttpparser, the HTTP parser from the H2O server, now run as safe Rust.
 Upstream's own unmodified test suite passes on it, and 200,000 native calls matched the C.
 Claude wrote this one in an interactive session. It was checked with Quench's local tools and was not a subnet job.
+
+The live subnet has translated one function from the same library. [Its chunked decoder](docs/jobs/picohttpparser_chunked_v4_run3.md) settled on testnet
+on December 23, 2026, after two breakers and the audit found no mismatch. Quench ran every role.
 
 ### V5.1 reduced settlement gas by 85.3% in a repeat testnet run
 
@@ -185,7 +188,7 @@ coordinator verifies each signed envelope before relaying it. This is rehearsed 
 | Proven on testnet | Not proven yet |
 |---|---|
 | Subnet 692 running since epoch 8616298 with Yuma payouts | An outside operator in any role |
-| 11 individual jobs and two [DNS batches](docs/jobs/dns_batch_v51.md) settled | A customer-selected function or paid demand |
+| 12 individual jobs and two [DNS batches](docs/jobs/dns_batch_v51.md) settled | A customer-selected function or paid demand |
 | Two validator accounts voting with quorum 2 | Independent ownership of those validators (both are Quench's) |
 | Kills with witnesses on chain, 10% subnet staking | An advantage over a centralised fuzzing baseline ([competition.md](docs/competition.md)) |
 | | Mainnet registration, or any production scale |
@@ -274,7 +277,7 @@ Every family passes `python scripts/check_family.py <name>`: the reference match
 - **Break window.** A surviving translation stays open to breakers for W rounds (W = 20 live, chosen with `scripts/withholding.py`) and pays its translator only if it comes out unbroken. Only rounds in which a breaker finds the canary advance the window. Twenty counted rounds take about 20 hours per validator at the current cadence, longer if canaries are missed. A kill inside the window pays the breaker instead, so hiding a bug you found forfeits it.
 - **Pre-payout audit.** In the round a survivor would pay, the validator searches it itself with the symbolic tier and a seeded fuzz, on count budgets so every replay agrees. A kill pays nobody and is recorded for `quench verify` to replay. Hiding then pays only for a bug the public auditor misses: 368/368 held-out backdoors broken, 0/23 correct references flagged ([`docs/audit-heldout.md`](docs/audit-heldout.md)).
 - **Canaries.** Each round the validator plants a fresh wrong translation under an opaque id. Half are planted backdoors, so breakers are paid to build tools that find them.
-- **Escrow jobs** settle in test TAO through `QuenchEscrow`. Eleven individual test escrow jobs have closed alongside the two DNS batches, including [one scripted run](docs/escrow-run.md) and ten with live miners. In the seven v2 and v3 live trials the honest Rust survived, the lookup miner returned nothing and a breaker killed the staged backdoor in the first pass. Four used [v3 with quorum 2](docs/escrow-deployments.md). Both validators have the same owner. Each survivor recovered its bond and received 0.027 τ of the 0.03 τ fee. The breaker received the killed bond and 0.003 τ was staked into the subnet in each of those four jobs.
+- **Escrow jobs** settle in test TAO through `QuenchEscrow`. Twelve individual test escrow jobs have settled alongside the two DNS batches, including [one scripted run](docs/escrow-run.md) and eleven with live miners. In the seven v2 and v3 live trials the honest Rust survived, the lookup miner returned nothing and a breaker killed the staged backdoor in the first pass. Four used [v3 with quorum 2](docs/escrow-deployments.md). Both validators have the same owner. Each survivor recovered its bond and received 0.027 τ of the 0.03 τ fee. The breaker received the killed bond and 0.003 τ was staked into the subnet in each of those four jobs.
 - **Measured:** a strong model's honest mistakes are rare (Claude Haiku 5.5: 1/40 first answers wrong, 0/40 after repair on the original families; 2/28 and 0/28 on the 7 new whole programs, [`docs/difficulty-whole-programs.md`](docs/difficulty-whole-programs.md); 0/16 and 0/16 on the next 4, [`docs/difficulty-whole-programs-2.md`](docs/difficulty-whole-programs-2.md); 0/12 and 0/12 on the 3 upstream musl and SipHash functions, [`docs/difficulty-real-world.md`](docs/difficulty-real-world.md)), so breakers mainly defend against planted backdoors. On the backdoor shape the dictionary breaker was built for, plain fuzzing finds 0/18 and dictionary fuzzing 18/18 in 10 s. On held-out shapes, plain and dictionary fuzzing miss guards that pin distant bytes or an exact length; a source-level symbolic tier (Z3, following loops) solves those, usually in under a second. Over three held-out sets on 20 families, each wrapped in its generated stage, it catches 320/320 planted backdoors, against 231/320 for plain fuzzing and 254/320 with the dictionary. A trigger behind a real cryptographic hash would still escape every tier, which is the open end of the arms race breakers are paid to win ([`docs/breaker-tiers.md`](docs/breaker-tiers.md)).
 
 Details, attacks and residual risks: [`docs/MECHANISM.md`](docs/MECHANISM.md). Evidence: [`docs/difficulty.md`](docs/difficulty.md), [`docs/backdoor-race.md`](docs/backdoor-race.md), [`docs/backdoor-heldout.md`](docs/backdoor-heldout.md), [`docs/escrow-run.md`](docs/escrow-run.md).
@@ -405,10 +408,11 @@ The archive contains Quench-operated v3 trials. New testnet jobs use v4.
 
 ## Upstream coverage
 
-Eight upstream targets have run on testnet. The rotating families include musl's `dn_expand` and
+Nine upstream targets have run on testnet. The rotating families include musl's `dn_expand` and
 `inet_pton` and the SipHash reference. Escrow jobs covered four more musl targets,
 [fnmatch](docs/jobs/fnmatch.md), [dn_comp](docs/jobs/dn_comp-q2.md),
-[dns_parse](docs/jobs/dns_parse.md) and [ns_parse](docs/jobs/ns_parse.md), plus [Redis CRC16](docs/jobs/redis_crc16.md).
+[dns_parse](docs/jobs/dns_parse.md) and [ns_parse](docs/jobs/ns_parse.md), plus [Redis CRC16](docs/jobs/redis_crc16.md)
+and picohttpparser's [chunked decoder](docs/jobs/picohttpparser_chunked_v4_run3.md).
 The repeated jobs test different escrow deployments. Each target uses a byte-buffer harness.
 
 ## Replay a public round
@@ -531,7 +535,7 @@ Full escrow run: [`docs/escrow-run.md`](docs/escrow-run.md).
 | [QuenchEscrow v3](docs/escrow-deployments.md) | Deployed on chain 945. Four quorum-2 jobs settled with live miners and two validator accounts under one owner. |
 | Request-bound responses, UID participation checks, pre-assignment WASM deduplication and separate C fuel verdicts | Deployed to six miners and both validators on testnet 692 in [ae2bcd8](https://github.com/fexx301/quench/commit/ae2bcd8f9a032930439907ad7d0e3868b4f001a7). All six miners returned request-bound replies. |
 | [Named function CLI, bounded C library support and operator guides](docs/operators.md) | Installed and checked on the testnet host. The compiler accepts the documented standard headers. |
-| [V4 escrow](docs/fee-market.md) | Local Foundry and Anvil tests passed. The [read-only testnet check](docs/fee-market.md#testnet-eligibility) passed for translator UID 1, breaker UID 2 and voters 0 and 3. V4 deployed alongside v3 at block 8657981 and settled [job 0](docs/jobs/redis_crc16_v4.md) and [jobs 1 and 2](docs/jobs/v4-migration.md). |
+| [V4 escrow](docs/fee-market.md) | Local Foundry and Anvil tests passed. The [read-only testnet check](docs/fee-market.md#testnet-eligibility) passed for translator UID 1, breaker UID 2 and voters 0 and 3. V4 deployed alongside v3 at block 8657981 and settled [job 0](docs/jobs/redis_crc16_v4.md), [jobs 1 and 2](docs/jobs/v4-migration.md) and [job 5](docs/jobs/picohttpparser_chunked_v4_run3.md). Jobs 3 and 4 expired and were refunded. |
 | [Independent validator workflow](docs/independent-validation.md) | Separate signers verified two live jobs under one owner. An outside operator and customer-supplied job remain outstanding. |
 | `QuenchEscrow` v2 at `0x1Fde4C1FD9Aa3b909be00620883280CeCd9277DA` (`contracts/src/QuenchEscrowV2.sol`) | real; Job 0 ([`docs/escrow-run.md`](docs/escrow-run.md)) used a scripted driver; Jobs 1 (`fnmatch`) and 2 (`dn_comp`) ran live miner traffic end to end |
 | Validator A anchors every sixth round on the Bittensor EVM. `quench replay` checks a public round and `quench verify` reads local anchors back | real |
