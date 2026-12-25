@@ -98,7 +98,7 @@ def parse_claims(uid: int, resp, back: dict[str, str]) -> list[tuple[int, str, i
     raw = resp.get("proofs") if isinstance(resp, dict) else None
     out = []
     for c in (raw if isinstance(raw, list) else [])[:64]:
-        if (isinstance(c, dict) and str(c.get("target")) in back and type(c.get("bytes")) is int and 0 < c["bytes"] <= 4096
+        if (isinstance(c, dict) and str(c.get("target")) in back and type(c.get("bytes")) is int and 0 < c["bytes"] <= rnd.RUNGS[-1]
                 and isinstance(c.get("sha256"), str) and re.fullmatch(r"[0-9a-f]{64}", c["sha256"])):
             out.append((uid, back[str(c["target"])], c["bytes"], c["sha256"]))
     return out
@@ -134,7 +134,9 @@ def update_ema(state: dict, scores: dict[int, float], nodes: list[dict]) -> None
 
 
 def run_round(sub, w, netuid, timeout_s, break_budget_s, log, pending: list[dict], secret: str, next_secret: str,
-              break_round_s: float = 240):
+              break_round_s: float = 240, doubted: list[str] | None = None):
+    """`doubted` are hotkeys whose latest proof claim was false. Their next one is judged after everybody else's."""
+    doubted = [] if doubted is None else doubted
     nodes = chain.neurons(sub, netuid)
     # Pending scores belong to the submitting hotkey, even across UID churn.
     current = {n["uid"]: n["hotkey"] for n in nodes}
@@ -250,8 +252,11 @@ def run_round(sub, w, netuid, timeout_s, break_budget_s, log, pending: list[dict
     proofs, bad_proofs = rnd.judge_proofs(
         {t: build.compile_c(tasks[owner[t]].c_src) for t in named},
         {t: rnd.judge.admit_translation(sources[t])[1] for t in named}, proven, open_claims,
-        lambda uid, digest: prove.unpack(protocol.call(url(at[uid]), "/proof", {"sha256": digest}, kp, at[uid]["hotkey"], timeout=60,
-                                                       max_body=2 * prove.MAX_PROOF_BYTES)["proof"]), salt)
+        lambda uid, digest: prove.unpack(protocol.call(url(at[uid]), "/proof", {"sha256": digest}, kp, at[uid]["hotkey"], timeout=30,
+                                                       max_body=2 * prove.MAX_PROOF_BYTES)["proof"]), salt,
+        last={u for u, n in at.items() if n["hotkey"] in doubted})
+    trusted = {at[p["uid"]]["hotkey"] for p in proofs.values()}
+    doubted[:] = [hk for hk in dict.fromkeys(doubted + [at[b]["hotkey"] for b in bad_proofs]) if hk not in trusted][-256:]
     for b, c in bad_proofs.items():
         log(f"  breaker uid {b}: a proof it claimed does not hold")
         invalid[b] = invalid.get(b, 0) + c
@@ -345,7 +350,7 @@ def main():
             entry.setdefault("hotkey", state.get("hotkeys", {}).get(str(entry["uid"])))
         try:
             block, record, nodes = run_round(sub, w, a.netuid, a.timeout, a.break_budget, log, pending,
-                                             secret, next_secret, a.break_round)
+                                             secret, next_secret, a.break_round, state.setdefault("doubted", []))
         except Exception as e:  # network blip: skip the round; the secret was never revealed, so it is reused
             log(f"round failed: {type(e).__name__} {e}; retrying in 60 s")
             time.sleep(60)

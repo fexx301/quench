@@ -328,18 +328,19 @@ def new_rungs(before: int, now: int) -> int:
 
 def judge_proofs(c_wasm: dict[str, bytes], targets: dict[str, bytes], proven: dict[str, int],
                  claims: list[tuple[int, str, int, str]], fetch, salt: str,
-                 seconds: float = 300) -> tuple[dict[str, dict], dict[int, int]]:
+                 seconds: float = 300, last=frozenset()) -> tuple[dict[str, dict], dict[int, int]]:
     """Check breakers' claims that no input of up to N bytes tells a target from its C.
 
     `claims` = [(breaker_uid, target_id, bytes, sha256)]. For each target the longest claim is fetched and checked
     first, and the first that holds takes every rung not yet proven. Ties go by a salt lottery, like witnesses.
     A false or undelivered claim costs its breaker and ends their proofs for the round, so it can waste one check.
     After `seconds` the rest wait for the next round, at no cost to anyone, so a crowd of them cannot stall a validator.
+    Nor can a crowd keep honest proofs waiting round after round: the breakers in `last`, whose latest claim was false, go last.
     Returns ({target: {"uid", "bytes", "sha256", "proof"}}, {uid: invalid count})."""
     accepted: dict[str, dict] = {}
     invalid: dict[int, int] = {}
     end = time.monotonic() + seconds
-    for uid, target, n, digest in sorted(claims, key=lambda c: (-c[2], hashlib.sha256(f"{salt}|proof|{c[0]}".encode()).digest())):
+    for uid, target, n, digest in sorted(claims, key=lambda c: (c[0] in last, -c[2], hashlib.sha256(f"{salt}|proof|{c[0]}".encode()).digest())):
         if uid in invalid or target in accepted or not targets.get(target) or not new_rungs(proven.get(target, 0), n):
             continue
         if time.monotonic() > end:

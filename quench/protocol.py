@@ -6,15 +6,18 @@ sender's hotkey (sr25519). Receivers check the signature, the hotkey's registrat
 """
 from __future__ import annotations
 
+import contextlib
 import hashlib
+import http.client
 import json
 import secrets
+import socket
 import threading
 import time
 import traceback
-import urllib.request
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Callable
+from urllib.parse import urlsplit
 
 MAX_SKEW_S = 120
 MAX_BODY = 2_000_000
@@ -52,18 +55,47 @@ def response_context(path: str, caller: str, body: bytes) -> str:
     return f"response/v2/{caller}/{hashlib.sha256(body).hexdigest()}{path}"
 
 
+def _post(url: str, body: bytes, headers: dict, seconds: float, limit: int):
+    """(headers, body) of the answer, all of it within `seconds`. A socket's own timeout starts again with every byte, so a miner that
+    lets its answer drip could hold a validator for ever."""
+    to = urlsplit(url)
+    conn = (http.client.HTTPSConnection if to.scheme == "https" else http.client.HTTPConnection)(to.netloc, timeout=seconds)
+    began, late = time.monotonic(), threading.Event()
+    conn.connect()
+    sock = conn.sock
+
+    def hang_up():
+        late.set()
+        with contextlib.suppress(OSError):
+            sock.shutdown(socket.SHUT_RDWR)
+    timer = threading.Timer(max(0.0, seconds - (time.monotonic() - began)), hang_up)
+    timer.daemon = True
+    timer.start()
+    try:
+        conn.request("POST", to.path, body, headers)
+        answer = conn.getresponse()
+        data = answer.read(limit + 1)
+    except (OSError, http.client.HTTPException) as e:
+        raise TimeoutError(f"no whole answer in {seconds:g} s") if late.is_set() else ValueError(f"no answer: {type(e).__name__} {e}") from None
+    finally:
+        timer.cancel()
+        conn.close()
+    if late.is_set():
+        raise TimeoutError(f"no whole answer in {seconds:g} s")
+    if answer.status != 200:
+        raise ValueError(f"HTTP {answer.status}")
+    if len(data) > limit:
+        raise ValueError("response too large")
+    return answer.headers, data
+
+
 def call(url: str, path: str, payload: dict, keypair, expect_hotkey: str | None, timeout: float = 60,
          *, transcript: dict | None = None, max_body: int = MAX_BODY) -> dict:
     """POST a signed request; verify the signed response came from `expect_hotkey`."""
     body = json.dumps({"nonce": secrets.token_hex(32), "payload": payload}).encode()
     signed = sign_headers(keypair, body, path)
-    req = urllib.request.Request(url + path, data=body, method="POST",
-                                 headers={"Content-Type": "application/json", **signed})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        data = r.read(max_body + 1)
-        if len(data) > max_body:
-            raise ValueError("response too large")
-        signer = verify(r.headers, data, response_context(path, keypair.ss58_address, body), type(keypair))
+    answered, data = _post(url + path, body, {"Content-Type": "application/json", **signed}, timeout, max_body)
+    signer = verify(answered, data, response_context(path, keypair.ss58_address, body), type(keypair))
     if expect_hotkey and signer != expect_hotkey:
         raise ValueError(f"response signed by {signer}, expected {expect_hotkey}")
     parsed = json.loads(data)
@@ -71,7 +103,7 @@ def call(url: str, path: str, payload: dict, keypair, expect_hotkey: str | None,
         raise ValueError("response JSON must be an object")
     if transcript is not None:
         transcript.update(path=path, request=body.decode(), request_headers=signed, response=data.decode(),
-                          response_headers={k: r.headers[k] for k in signed})
+                          response_headers={k: answered[k] for k in signed})
     return parsed
 
 

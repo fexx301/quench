@@ -165,6 +165,8 @@ def test_claims_are_checked_longest_first_and_false_ones_cost(leb, proof):
     asked.clear()
     assert rnd.judge_proofs(proven={"t": 4}, claims=[(7, "t", 4, digest)], **targets) == ({}, {}) and not asked  # already paid
     assert rnd.judge_proofs(proven={}, claims=[(9, "t", 64, "f" * 64)], seconds=-1, **targets) == ({}, {}) and not asked  # out of time
+    ok, bad = rnd.judge_proofs(proven={}, claims=[(9, "t", 64, "f" * 64), (7, "t", 4, digest)], last={9}, **targets)
+    assert ok["t"]["uid"] == 7 and asked == [7] and not bad  # whoever sent a false one before is asked after everybody else
     winners = {rnd.judge_proofs(proven={}, claims=[(7, "t", 4, digest), (8, "t", 4, digest)], **{**targets, "salt": str(i)})[0]["t"]["uid"]
                for i in range(20)}
     assert winners == {7, 8}  # equal proofs: a lottery, not the lower uid

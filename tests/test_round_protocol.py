@@ -55,6 +55,32 @@ def test_signed_protocol_roundtrip_and_rejections():
         srv.shutdown()
 
 
+def test_an_answer_that_drips_ends_on_time():
+    """Each byte would start a socket's own timeout again, so one slow miner could hold a validator for ever."""
+    import socket
+    import time
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen()
+
+    def drip(headers_too):
+        conn, _ = listener.accept()
+        conn.recv(65536)
+        try:
+            for byte in (b"" if headers_too else b"HTTP/1.1 200 OK\r\nContent-Length: 1000\r\n\r\n",) + (b"H" if headers_too else b"{",) * 200:
+                conn.sendall(byte)
+                time.sleep(.05)
+        except OSError:
+            pass
+    for headers_too in (False, True):
+        threading.Thread(target=drip, args=(headers_too,), daemon=True).start()
+        began = time.monotonic()
+        with pytest.raises(TimeoutError):
+            protocol.call(f"http://127.0.0.1:{listener.getsockname()[1]}", "/proof", {}, _kp("//QuenchValidator"), None, timeout=.6)
+        assert time.monotonic() - began < 2
+    listener.close()
+
+
 def test_handler_error_is_logged_not_sent(capsys):
     validator, miner = _kp("//QuenchValidator"), _kp("//QuenchMiner")
     def boom(caller, req):
