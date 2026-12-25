@@ -26,8 +26,8 @@ from . import build
 CRATE = Path(__file__).resolve().parent.parent / "prover"
 MAX_PROOF_BYTES = 16_000_000
 _RAM = os.sysconf("SC_PAGE_SIZE") * os.sysconf("SC_PHYS_PAGES")
-MEMORY_BYTES = min(3 << 30, _RAM * 2 // 5)  # for one prover. It fails rather than take the machine down
-GATES = min(1 << 22, _RAM // 2500)          # the largest circuit worth starting here, at about 300 bytes a gate
+MEMORY_BYTES = min(3 << 30, _RAM * 3 // 10)  # for one prover. It fails rather than take the machine down
+GATES = min(1 << 22, _RAM // 4000)           # the largest circuit worth starting here, at about 310 bytes a gate
 
 
 @lru_cache(maxsize=1)
