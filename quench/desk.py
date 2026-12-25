@@ -6,7 +6,8 @@ any time. Whoever is paid by a step sends its transaction:
 
   customer     posts the batch and puts the C and examples on the board
   translator   bonds, discloses its Rust, sends the validators' review, closes the batch, withdraws
-  validators   test, search and sign. They hold no money and need no gas
+  validators   test, search and sign. They earn nothing from a job, and only send what nobody else would: a bug that their own audit
+               found, or a review that a translator keeps back
   breakers     answer the validators' signed requests, send a kill or the coverage that pays them, withdraw
 
 The board needs no trust and no accounts: it stores a job only if it matches the hash the customer posted, Rust only if it
@@ -23,6 +24,7 @@ import time
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
+from functools import lru_cache
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -30,14 +32,15 @@ from eth_abi import decode
 from eth_account.messages import encode_typed_data
 from eth_utils import keccak, to_checksum_address
 
-from . import build, coverage, job, judge, protocol, round as rnd, v4_votes, v5
+from . import build, coverage, job, judge, protocol, round as rnd, sandbox, v4_votes, v5
 
 DISCLOSURE = REVIEW = 32  # blocks, fixed in the contract
 WITHDRAW_GAS = 35_000
 MAX_DOC = 4_000_000
 MAX_EXAMPLES = 256
 NONSENSE = (KeyError, TypeError, ValueError, AttributeError, IndexError)  # what somebody else's malformed data can raise
-CONTROL = "#![no_std]\npub fn target(_: &[u8], _: &mut [u8]) -> i32 { -999 }\n"  # wrong on purpose: catching it shows a breaker searched
+PASSES = 4  # searches in a break window, each with new controls
+CONTROL = "#![no_std]\npub fn target(_: &[u8], _: &mut [u8]) -> i32 { -999 }\n"  # only for Rust that nobody can make wrong in a small way
 NOBODY = "0x" + "0" * 40
 BATCH = "address,uint48,uint8,uint8,uint128,uint32,uint32,uint32,uint32,bytes32"
 BOND = "address,uint32,uint32,bool,bytes32"
@@ -285,6 +288,25 @@ def action_of(escrow: Escrow, batch: int, stage: str, args: dict) -> bytes:
     return v5.coverage_action(args["mask"], bytes.fromhex(args["evidence"]), args["payees"], keys)
 
 
+@lru_cache(maxsize=256)
+def control(c_src: str, examples: tuple, rust: str, seed: str) -> str:
+    """The paid Rust with one slip in it, new for every search. A breaker is paid if it notices, so it has to look. Everyone derives the
+    same one from `seed`, a block that nobody could foresee. If possible, forty simple tests do not show the slip."""
+    rng = random.Random(f"control|{seed}")
+    run = sandbox.Runner(build.compile_c(c_src))
+    easy, probe = ([(t, run.run(*t)) for t in job.hidden_tests(c_src, list(examples), f"{seed}|{what}", n)] for what, n in (("easy", 40), ("probe", 600)))
+    differs = lambda wasm, tests: rnd._diverges_any([o for _, o in tests], wasm, [t for t, _ in tests])  # noqa: E731
+    plain = None
+    for _ in range(40):
+        slip = rnd._mutate(rust, rng)
+        wasm = judge.admit_translation(slip)[1] if slip else None
+        if wasm and differs(wasm, probe):
+            if not differs(wasm, easy):
+                return slip
+            plain = plain or slip
+    return plain or CONTROL
+
+
 # ---------------------------------------------------------------------------------------------- the roles
 
 class Agent:
@@ -349,6 +371,13 @@ class Agent:
         return None
 
 
+REVIEW_CALL = f"review(uint256,uint8,uint32,bytes32[],{v5.VOTE_ABI})"
+
+
+def review_args(batch, bond, args: dict, votes: list) -> tuple:
+    return batch.id, bond.idx, args["mask"], [bytes.fromhex(m) for m in args["modules"]], votes
+
+
 class Translator(Agent):
     """`translate(c_src, examples)` returns Rust it has checked, or None. Bonds only when every function in the batch has some."""
 
@@ -387,9 +416,7 @@ class Translator(Agent):
         if own.disclosed and self.board.get(f"{batch.id}/{own.idx}/rust") is None:
             self.board.put(f"{batch.id}/{own.idx}/rust", {"sources": mine["sources"]})
         if batch.review <= now < batch.reviewed_by and own.disclosed and not own.reviewed and (found := self.decision(batch.id, own.idx, "review")):
-            args, votes = found
-            self.escrow.send(f"review(uint256,uint8,uint32,bytes32[],{v5.VOTE_ABI})", batch.id, own.idx, args["mask"],
-                             [bytes.fromhex(m) for m in args["modules"]], votes)
+            self.escrow.send(REVIEW_CALL, *review_args(batch, own, *found))
             return "sent its review"
         if now >= batch.close:
             self.escrow.send("close(uint256,uint32)", batch.id, batch.mask & ~batch.closed)
@@ -445,8 +472,11 @@ class Validator(Agent):
             why = "the signed answers do not support it"
             try:
                 kills, payees = self.read_replies(batch, bond, items, sources, vote["proof"])
-                self.judged[key] = (kills.get(a["item"]) == (a["breaker"], a["witness"], a["cap"]) if vote["stage"] == "kill" else
-                                    self.coverage_vote(batch, bond, kills, payees, vote["proof"])[1] == a)
+                if vote["stage"] == "kill":
+                    self.judged[key] = kills.get(a["item"]) == (a["breaker"], a["witness"], a["cap"])
+                else:  # for all that the search left standing, or for less if something broke since
+                    full = self.coverage_vote(batch, bond, kills, payees, vote["proof"])[1]
+                    self.judged[key] = 0 < a["mask"] == a["mask"] & full["mask"] and a == {**full, "mask": a["mask"]}
             except (Refused, *NONSENSE) as e:
                 self.judged[key], why = False, f"{type(e).__name__} {str(e)[:120]}"
             if not self.judged[key]:
@@ -468,7 +498,18 @@ class Validator(Agent):
             for decide in (self.review, self.search, self.confirm_kills, self.cover):
                 for stage, args, proof in decide(batch, bond, items, rust["sources"], votes, now):
                     done.append(self.vote(batch.id, idx, stage, args, proof, votes))
+            done.append(self.relay(batch, bond, now))
         return ", ".join(d for d in done if d) or None
+
+    def relay(self, batch, bond, now) -> str | None:
+        """A translator could keep a review back that rejects its work, and get the whole bond back. Late in the stage, send it."""
+        if bond.reviewed or not batch.review + REVIEW * (2 + self.turn) // 4 <= now < batch.reviewed_by:
+            return None
+        found = self.decision(batch.id, bond.idx, "review", lambda a: "00" * 32 in a["modules"])
+        if not found:
+            return None
+        self.escrow.send(REVIEW_CALL, *review_args(batch, bond, *found))
+        return "sent a review that the translator kept back"
 
     def vote(self, batch: int, idx: int, stage: str, args: dict, proof, votes) -> str | None:
         action = action_of(self.escrow, batch, stage, args).hex()
@@ -499,20 +540,24 @@ class Validator(Agent):
         return f"v5.1:{self.escrow.chain_id}:{self.escrow.address}:{batch}:{idx}:{item}"
 
     def assignment(self, batch, bond, live: list[int], items, sources, block_hash: str, budget_s: int) -> tuple[dict, dict]:
-        """One request about every live function, each next to a control, under ids that say nothing. Also {id: (function, which)}."""
+        """One request about every live function, each next to a control, under ids that say nothing. Also {id: (function, which, Rust)}."""
         jobs, back = [], {}
         for i in live:
-            require(build.compile_rust(CONTROL) != build.compile_rust(sources[i]), "the translation is the control")
-            public, names = rnd.blind({"paid": sources[i], "control": CONTROL}, f"{block_hash}|{i}")
-            back |= {pid: (i, which) for pid, which in names.items()}
+            wrong = control(items[i]["c"], tuple(examples_of(items[i])), sources[i], f"{block_hash}|{i}")
+            require(build.compile_rust(wrong) != build.compile_rust(sources[i]), "the translation is the control")
+            public, names = rnd.blind({"paid": sources[i], "control": wrong}, f"{block_hash}|{i}")
+            back |= {pid: (i, which, public[pid]) for pid, which in names.items()}
             jobs.append(dict(task_id=self.task(batch.id, bond.idx, i), c_src=items[i]["c"], examples=items[i]["examples"], targets=public))
         return dict(jobs=jobs, block_hash=block_hash, budget_s=budget_s), back
 
     def search(self, batch, bond, items, sources, votes, now):
-        """Ask every breaker. Validators take turns: a later one only acts if the earlier has not after a third of the window."""
-        if not batch.reviewed_by <= now < batch.end - 2 or not bond.live or now < batch.reviewed_by + (batch.end - batch.reviewed_by) * self.turn // 3:
+        """Ask every breaker, a few times in the window. Validators take turns: a later one steps in when the earlier is a third of a
+        pass late."""
+        if not batch.reviewed_by <= now < batch.end - 2 or not bond.live:
             return
-        if any(v["proof"] and self.holds(batch, bond, items, sources, v) for v in votes):
+        due = int((now - batch.reviewed_by) * PASSES / (batch.end - batch.reviewed_by) - self.turn / 3 + 1)
+        done = {v["proof"]["block"] for v in votes if v["proof"] and self.holds(batch, bond, items, sources, v)}
+        if len(done) >= due:
             return
         live, breakers = bits(bond.live), self.breakers()
         request, _ = self.assignment(batch, bond, live, items, sources, self.escrow.block_hash(now), self.budget_s)
@@ -554,8 +599,8 @@ class Validator(Agent):
             try:
                 require(len(answer["witnesses"]) <= 2 * len(live), "more answers than questions")
                 for w in answer["witnesses"]:
-                    i, which = back.get(w["target"], (None, None))
-                    if which and job._replay_kill(items[i]["c"], sources[i] if which == "paid" else CONTROL, w):
+                    i, which, rust = back.get(w["target"], (None, None, None))
+                    if which and job._replay_kill(items[i]["c"], rust, w):
                         if which == "paid":
                             broke.append((i, (len(w["hex"]), payee, w["hex"], w["cap"])))
                         else:
@@ -604,15 +649,13 @@ class Validator(Agent):
         for i, (witness, cap) in broken.items():
             if bond.live >> i & 1:
                 yield "kill", dict(item=i, breaker=NOBODY, witness=witness, cap=cap), None
-        # Coverage is for work that survived. What the audit broke is refunded, and nobody is paid for having checked it.
-        if broken:
+        # Coverage is for work that survived. What the audit broke is refunded first, and nobody is paid for having checked it.
+        if any(bond.live >> i & 1 for i in broken):
             return
-        for v in sorted((v for v in votes if v["stage"] == "coverage"), key=lambda v: v["action"]):  # everyone tries them in one order
-            mask = v["args"]["mask"]
-            if batch.covered & mask or mask & bond.live != mask:
-                continue
-            if self.holds(batch, bond, items, sources, v):
-                yield "coverage", v["args"], v["proof"]
+        for v in sorted((v for v in votes if v["stage"] == "coverage"), key=lambda v: (v["args"]["evidence"], v["action"])):  # everyone in one order
+            mask = v["args"]["mask"] & bond.live & ~batch.covered
+            if mask and self.holds(batch, bond, items, sources, v):
+                yield "coverage", {**v["args"], "mask": mask}, v["proof"]
                 return
 
     def collect(self):

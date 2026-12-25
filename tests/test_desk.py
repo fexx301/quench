@@ -107,6 +107,7 @@ def test_a_job_settles_with_nobody_in_charge(world):
     assert owed(world.translator) == owed(world.b1) == owed(world.b2) == 0           # each withdrew by itself
     assert {k: int(world.rpc("eth_getBalance", [getattr(world, k).address, "latest"]), 16) for k in before} == before  # validators spent nothing
     assert world.board.get(f"{batch}/0/rust")["sources"] == [crc_rust, dns_rust]
+    assert len({v["proof"]["block"] for v in world.board.get(f"{batch}/0/votes") if v["proof"]}) >= 2  # searched more than once
 
 
 def test_a_wrong_translation_loses_its_bond_to_a_breaker(world):
@@ -136,6 +137,39 @@ def test_the_second_validator_steps_in_and_covers_for_a_silent_breaker(world):
     assert world.view().batch(batch).covered == 1 and votes[0]["args"]["payees"] == [world.b1.address], did
 
 
+def test_a_control_is_new_for_every_search_and_wrong():
+    """One fixed control could be recognised without any search."""
+    (crc, rust), c = source("redis_crc16"), source("redis_crc16")[0]["c"]
+    examples = tuple(desk.examples_of(crc))
+    a, same, b = (desk.control(c, examples, rust, seed) for seed in ("0x1|0", "0x1|0", "0x2|0"))
+    assert a == same != b and rust not in (a, b) and desk.CONTROL not in (a, b)
+    for wrong in (a, b):  # a small slip in the paid code, that some input shows
+        assert sum(x != y for x, y in zip(rust.splitlines(), wrong.splitlines())) == 1
+        assert job.run_tests(c, wrong, job.hidden_tests(c, list(examples), "x", 2000))[1]
+
+
+def test_a_translator_cannot_keep_back_the_review_that_rejects_it(world):
+    """The contract returns the bond of a translation that nobody reviewed, and only the translator had a reason to send a review."""
+    crc, rust = source("redis_crc16")
+    wrong = "#![no_std]\npub fn target(_i: &[u8], out: &mut [u8]) -> i32 { if out.len() > 1 { out[0] = 7; } 2 }\n"
+    agents = crew(world, lambda c, e: wrong)
+    keep = agents[0].decision
+    agents[0].decision = lambda batch, idx, stage, *a: None if stage == "review" else keep(batch, idx, stage, *a)
+    batch = desk.post(world.view(world.customer), world.board, [crc], FEE, ttl=20, window=30, audit=20)
+    did = live(agents, lambda: world.view().bond(batch, 0).reviewed == 1)
+    assert any("kept back" in d for w, d in did if w == "Validator"), did
+    assert world.view().bond(batch, 0).live == 0 and world.view().read("claimable(address)", world.customer.address) == 10**16  # the bond
+
+
+def test_breakers_are_paid_for_the_rest_when_the_audit_breaks_one(world, monkeypatch):
+    (crc, crc_rust), (dns, dns_rust) = source("redis_crc16"), source("dns_parse")
+    monkeypatch.setattr(desk.rnd, "audit", lambda entries, tasks, salt, corpus=(): {"x": ("00", 64)} if tasks["t"].c_src == crc["c"] else {})
+    batch = desk.post(world.view(world.customer), world.board, [crc, dns], FEE, ttl=20, window=60, audit=80)
+    rust = {crc["c"]: crc_rust, dns["c"]: dns_rust}
+    did = live(crew(world, lambda c, e: rust[c]), lambda: world.view().batch(batch).closed == 3)
+    assert world.view().bond(batch, 0).live == 2 and world.view().batch(batch).covered == 2, did
+
+
 def test_nonsense_from_a_breaker_or_a_validator_stops_nobody(world):
     """Breaker 2 signs an answer that makes no sense. Validator 1 publishes votes with made-up evidence before anyone has searched, one
     of them a copy of what an honest vote would say. The job settles all the same, and the honest breaker is paid."""
@@ -154,7 +188,7 @@ def test_nonsense_from_a_breaker_or_a_validator_stops_nobody(world):
     finally:
         liar.shutdown()
     paid = [v["args"]["payees"] for v in world.board.get(f"{batch}/0/votes") if v["stage"] == "coverage" and v["proof"] != {"made": "up"}]
-    assert world.view().batch(batch).covered == 1 and paid == [[world.b1.address]] * 2, did
+    assert world.view().batch(batch).covered == 1 and len(paid) >= 2 and all(p == [world.b1.address] for p in paid), did
 
 
 def test_the_board_keeps_only_what_the_chain_or_a_validator_vouches_for(world):
