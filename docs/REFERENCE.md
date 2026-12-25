@@ -549,7 +549,7 @@ Full escrow run: [`docs/escrow-run.md`](escrow-run.md).
 | Validator A anchors every sixth round on the Bittensor EVM. `quench replay` checks a public round and `quench verify` reads local anchors back | real |
 | Live dashboard (`neurons/dashboard.py`) over the round log | real |
 | Compiling untrusted code: source screen for host file/env access, empty environment, time limit, only error lines published | real |
-| OS sandbox around the compiler (Linux `bubblewrap`: read-only filesystem, no network, key directories masked; plus `RLIMIT_CPU`/`RLIMIT_FSIZE`/`RLIMIT_AS`) | real on the live server since Dec 13, 2026 (Hetzner, Ubuntu 26.04: `deploy/setup.sh` checks that bubblewrap works for the service user under AppArmor, and no fallback warning has appeared). Linux only: on macOS, compiles run with the rlimits and an empty environment, and a warning is printed |
+| OS sandbox around the compiler (Linux `bubblewrap`: read-only filesystem, no network, no other processes; home folder, keys and checkout hidden; plus `RLIMIT_CPU`/`RLIMIT_FSIZE`/`RLIMIT_AS`) | real on the live server since Dec 13, 2026 (Hetzner, Ubuntu 26.04: `deploy/setup.sh` checks that bubblewrap works for the service user under AppArmor, and no fallback warning has appeared). Linux only: on macOS, compiles run with the rlimits and an empty environment, and a warning is printed |
 | Native coverage-guided WASM differential fuzzer with comparison logging (`engine/`, no external crates), used by breakers in wall-clock mode | real: 27–40× the Python fuzzer on one thread, 1.5–1.7 million executions/s on 14 cores ([`scripts/bench_fuzz.py`](../scripts/bench_fuzz.py), crc32, json_min and inflate, Dec 13 2026); the audit keeps the deterministic Python fuzzer |
 
 </details>

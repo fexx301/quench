@@ -20,7 +20,8 @@ import threading
 from functools import lru_cache
 from pathlib import Path
 
-CACHE = Path(__file__).resolve().parent.parent / ".cache" / "wasm"
+CHECKOUT = Path(__file__).resolve().parent.parent
+CACHE = CHECKOUT / ".cache" / "wasm"
 MAX_CACHE_FILES = 2048
 MAX_SOURCE_BYTES = 256 * 1024        # 256 KiB ceiling against mega-source DoS
 MAX_WASM_BYTES = 1024 * 1024         # 1 MiB compiled binary ceiling
@@ -28,21 +29,29 @@ COMPILE_TIMEOUT_S = 30               # normal compiles take 0.08-0.4 s; caps com
 WASM_STACK_BYTES = 131_072           # 128 KiB (2 pages) instead of rustc's 1 MiB default stack
 
 # Submissions are compiled on the judge's machine, so anything that reads host files or the environment at
-# compile time is refused before the compiler runs. Comments are scanned too (prevents lexer-mismatch hiding),
-# while requiring macro/path/import context (`!`, `::`, `as`, `use`) so benign identifiers like `let env = 1;`
-# or comments like `// include trailing byte` are not falsely rejected.
+# compile time is refused before the compiler runs. Words that a translation never needs are refused wherever they stand.
+# `include` and `env` can be harmless, as in `let env = 1;`, so for those reaches_out() reads the source as rustc does.
+# The sandbox around the compiler (_wrap_sandbox) is the second line: there should be nothing to read.
 _BANNED_MACROS = r"(?:include|include_str|include_bytes|env|option_env|asm|global_asm)"
 FORBIDDEN_RUST = re.compile(
+    r"\b(?:include_str|include_bytes|option_env|global_asm|naked_asm|asm)\b|\A\ufeff?#!(?!\s*\[)|"  # the last is a line that rustc skips
     r"(?:\b(?:r#)?" + _BANNED_MACROS + r"\s*(?:!|::|\bas\b))"
     r"|(?:::\s*(?:r#)?" + _BANNED_MACROS + r"\b)"
     r"|(?:\buse\s+[^;]*\b(?:r#)?" + _BANNED_MACROS + r"\b)"
     r"|#\s*!?\s*\[\s*path\b"
-    r"|\bmod\s+(?:r#)?\w+\s*;"
+    r"|\bmod\s+(?:r#)?[^\W\d]\w*\s*;"
     r"|\bextern\s+crate\b"
 )
 FORBIDDEN_C = re.compile(
-    r"\b(include|include_next|embed|import|pragma|_Pragma|__has_include|__has_include_next|__has_embed)\b|%:|\?\?="
+    r"\b(include|include_next|embed|import|pragma|_Pragma|__has_include|__has_include_next|__has_embed|asm|__asm|__asm__)\b|%:|\?\?[=/]"
 )
+_RUST_LEXEME = re.compile(r"""
+    (?P<skip> \s+ | //[^\n]* )
+  | (?P<raw> (?:br|cr|r) (?P<hashes>\#*) " )
+  | (?P<text> [bc]?" (?: [^"\\] | \\[\s\S] )* " )
+  | (?P<char> b?' (?: \\ (?: x[0-9a-fA-F]{2} | u\{[^}]*\} | [^\n] ) | [^\\'\n] ) ' )
+  | (?P<word> (?:r\#)? [^\W\d]\w* )
+  | (?P<other> [\s\S] )""", re.X)
 # Precise rustc diagnostic classifier so syntax errors mentioning a variable named `my_unsafe`
 # are reported as COMPILE_FAILED rather than misclassified as UNSAFE_RUST_REJECTED.
 UNSAFE_DIAG = re.compile(
@@ -113,16 +122,62 @@ class CompileError(Exception):
         self.forbidden = forbidden
 
 
+def _rust_tokens(src: str) -> list[str]:
+    """Words and single signs, without comments, which nest in Rust, and without the contents of literals."""
+    out, i = [], 0
+    while i < len(src):
+        if src.startswith("/*", i):
+            depth, i = 1, i + 2
+            while depth and i < len(src):
+                step = 1 if src.startswith("/*", i) else -1 if src.startswith("*/", i) else 0
+                depth, i = depth + step, i + (2 if step else 1)
+            continue
+        m = _RUST_LEXEME.match(src, i)
+        i = m.end()
+        if m["raw"]:
+            end = src.find('"' + m["hashes"], i)
+            i = len(src) if end < 0 else end + 1 + len(m["hashes"])
+        elif m["word"] or m["other"]:
+            out.append((m["word"] or m["other"]).removeprefix("r#"))
+    return out
+
+
+def reaches_out(src: str) -> str | None:
+    """What in this Rust could make the compiler read another file or its environment, if anything. A macro can put words together
+    from pieces, so next to one the words themselves are refused."""
+    t = _rust_tokens(src)
+    macros, used = "macro_rules" in t or "macro" in t, False
+    for k, word in enumerate(t):
+        after = t[k + 1] if k + 1 < len(t) else ""
+        used = word == "use" or used and word != ";"
+        if word in ("include", "env") and (macros or used or after in ("!", "as") or t[k + 1:k + 3] == [":", ":"] or t[max(k - 2, 0):k] == [":", ":"]):
+            return word
+        if word == "mod" and (macros or next((x for x in t[k:] if x in "{;"), ";") == ";"):
+            return "mod"
+        if word == "extern" and after == "crate":
+            return "extern crate"
+        if word == "#" and after in ("[", "!"):
+            depth = 0
+            for x in t[k + 1:]:
+                depth += {"[": 1, "]": -1}.get(x, 0)
+                if x == "path":
+                    return "path"
+                if not depth and x == "]":
+                    break
+    return None
+
+
 def screen(src: str, lang: str) -> None:
     """Raise CompileError(forbidden=True) if `src` is oversized or could read host files/env at compile time."""
     if not isinstance(src, str):
         raise CompileError(False, "error: submission source must be text")
     if len(src.encode("utf-8", errors="ignore")) > MAX_SOURCE_BYTES:
         raise CompileError(False, f"error: source exceeds {MAX_SOURCE_BYTES} byte limit")
-    flat = re.sub(r"\\\r?\n", "", src)  # C line splices could break a directive across lines
+    flat = re.sub(r"\\[ \t\f\v]*(?:\r\n|\n|\r)", "", src) if lang == "c" else src  # a C directive can be split across lines
     m = (FORBIDDEN_RUST if lang == "rust" else FORBIDDEN_C).search(flat)
-    if m:
-        raise CompileError(False, f"forbidden in submissions: `{m.group(0)}` (reads host files or environment)", True)
+    found = m[0] if m else reaches_out(src) if lang == "rust" else None
+    if found:
+        raise CompileError(False, f"forbidden in submissions: `{found}` (reads host files or environment)", True)
 
 
 def _rlimits():
@@ -160,14 +215,25 @@ def _wrap_sandbox(cmd: list[str], d: Path, zig_cache: Path) -> list[str]:
     if not bw:
         return cmd
     zig_cache.mkdir(parents=True, exist_ok=True)
-    args = [bw, "--ro-bind", "/", "/", "--dev", "/dev", "--proc", "/proc",
-            "--bind", str(d), str(d), "--bind", str(zig_cache), str(zig_cache),
-            "--unshare-net", "--die-with-parent"]
-    # Mask sensitive directories so even a zero-day compiler escape cannot read keys or secrets.
-    for secret_dir in (Path.home() / ".bittensor", Path("/etc/quench")):
-        if secret_dir.exists():
-            args += ["--tmpfs", str(secret_dir)]
+    args = [bw, "--ro-bind", "/", "/", "--dev", "/dev", "--unshare-pid", "--proc", "/proc"]
+    # A compiler sees no home folder, no checkout with its round secrets and no other process. Only the compilers are put back.
+    for hidden in (Path.home(), CHECKOUT, Path("/etc/quench")):
+        if hidden.exists():
+            args += ["--tmpfs", str(hidden)]
+    for shown in _toolchains():
+        args += ["--ro-bind", str(shown), str(shown)]
+    args += ["--bind", str(d), str(d), "--bind", str(zig_cache), str(zig_cache), "--unshare-net", "--die-with-parent"]
     return [*args, "--", *cmd]
+
+
+@lru_cache(maxsize=None)
+def _toolchains() -> tuple[Path, ...]:
+    """The folders of the two compilers, by the name we call them and by their real one."""
+    rust, zig = Path(_rustc()), Path(_zig_cc()[0])
+    folders = [f for tool, up in ((rust, 1), (zig, 0)) for f in (tool.parents[up], tool.resolve().parents[up])]
+    if zig.name != "zig":  # started through Python
+        folders += [Path(sys.prefix), Path(sys.base_prefix)]
+    return tuple(dict.fromkeys(folders))
 
 
 def _run(cmd: list[str], d: Path, **kw) -> subprocess.CompletedProcess:

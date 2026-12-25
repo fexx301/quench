@@ -305,18 +305,34 @@ def test_screen_refuses_compile_time_host_access_in_every_spelling():
     rust_attacks = ['include!("/etc/passwd");', 'const K: &str = include_str!("/x");', "use core::include_bytes as b;",
                     'compile_error!(env!("HOME"));', 'const V: Option<&str> = option_env!("KEY");',
                     'use ::core::env as e;', '#[path = "/etc/passwd"] mod m;', "mod secrets;", "extern crate std;",
-                    'r#include!("/x");', '/* include!("/x") */ fn f() {}']  # comments are scanned too
+                    'r#include!("/x");', '/* include!("/x") */ fn f() {}',  # comments are scanned too
+                    # rustc skips a comment between a macro's name and its `!`, and comments nest. An outside review got through with these
+                    'const K: &str = include_str/*x*/!("/x");', 'const K: &str = include_str/*a/*b*/c*/!("/x");', 'const K: &str = include_str// x\n!("/x");',
+                    'include/*a/*b*/c*/!("/x");', 'include // x\n !("/x");', 'const V: &str = env/**/!("HOME");',
+                    # a macro can be handed the name, or the pieces of `mod x;`
+                    'macro_rules! m { ($x:ident) => { $x!("/x") }; }\nconst S: &str = m!(include_str);', 'macro_rules! m { ($x:ident) => { $x!("/x"); }; }\nm!(include);',
+                    'macro_rules! m { ($a:tt {} $b:tt $c:tt) => { $a $b $c }; }\nm!(mod {} x ;);',
+                    '#[/**/path = "/etc/passwd"] mod/**/m;', '#[cfg_attr(all(), path = "/etc/passwd")] mod /*x*/ m;', "mod/**/secrets/**/;", "use core::{mem, include as i};",
+                    'core::arch::global_asm!(".incbin \\"/x\\"");',
+                    # what looks like the start of a comment or a string to a careless reader must not hide what follows
+                    "const Q: char = '\"'; include/**/!(\"/x\");", 'const R: &str = r#"" /* "#; include/**/!("/x");', "fn f<'a>(x: &'a str) {} include/**/!(\"/x\");"]
     for src in rust_attacks:
         with pytest.raises(build.CompileError) as e:
             build.screen("#![no_std]\n" + src, "rust")
         assert e.value.forbidden, src
+    with pytest.raises(build.CompileError):  # rustc ignores a first line like this one, so it must not open a comment for us
+        build.screen('#!/*\ninclude/**/!("/x");\n', "rust")
     c_attacks = ['#include "/etc/passwd"', '#/**/include "/x"', '%:include "/x"', '#inc\\\nlude "/x"',
-                 'static const char k[] = {\n#embed "/x"\n};', '_Pragma("x")', '#if __has_include("/x")\n#endif']
+                 'static const char k[] = {\n#embed "/x"\n};', '_Pragma("x")', '#if __has_include("/x")\n#endif',
+                 'static const char k[] = {\n#em\\ \nbed "/x"\n};', '__asm__(".incbin \\"/x\\"");', 'asm(".incbin \\"/x\\"");', 'void f(void) { __asm volatile(".incbin \\"/x\\""); }']
     for src in c_attacks:
         with pytest.raises(build.CompileError) as e:
             build.screen(src, "c")
         assert e.value.forbidden, src
     build.screen("#![no_std]\nmod inner { pub fn f() {} }\npub fn target(i: &[u8], o: &mut [u8]) -> i32 { 0 }", "rust")
+    for fine in ("struct Env { env: u32 } fn f(env: &Env) -> u32 { let env = env.env; env + 1 }", "// include the trailing byte, mod 7;\nfn f(path: usize) -> usize { let path = path; path }",
+                 'macro_rules! put { ($o:expr, $b:expr) => { $o[0] = $b } }', "fn f<'env>(x: &'env [u8]) -> char { 'e' }", "#[derive(Clone)] struct P { path: u8 }"):
+        build.screen("#![no_std]\n" + fine, "rust")
     build.screen("#define N 4\nint32_t target(const uint8_t *in, uint32_t n, uint8_t *out, uint32_t cap) { return 0; }", "c")
 
 

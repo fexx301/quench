@@ -204,7 +204,10 @@ Neither change rewrites historical testnet results.
 * **Compiling untrusted code.** Miners' Rust (and customers' C) is compiled on the judge's machine. A
   submission that reads a host file at compile time (`include!`) would print it into the compile error,
   which goes into the published record; `compile_error!(env!(..))` would print an environment variable.
-  So the source is screened before the compiler runs (any spelling, aliases and comments included:
-  `FORBIDDEN_CONSTRUCT`), compilers run with an empty environment and a time limit, and only the error
-  lines are published. The Linux server also runs compilers in a bubblewrap sandbox with
-  a read-only filesystem and no network. On macOS the compiler uses resource limits only.
+  So the source is screened before the compiler runs (`FORBIDDEN_CONSTRUCT`), compilers run with an empty
+  environment and a time limit, and only the error lines are published. On Linux they also run in a
+  bubblewrap sandbox: read-only, without network or other processes, and with no sight of the home
+  folder, the checkout or the round secrets. On macOS there is no sandbox, so run a validator on Linux.
+  *Until December 25, 2026 the screen could be passed*, with a comment between a macro's name and its
+  `!`, with a macro that is handed the name, or with assembler in C. An outside review found the first
+  two. We know of no submission that used them: all miners were ours.
