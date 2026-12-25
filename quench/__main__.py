@@ -132,6 +132,35 @@ def cmd_check_proof(a) -> int:
     return 0 if rows else 1
 
 
+def cmd_check_report(a) -> int:
+    """A report that somebody bought (quench/service.py): who signed it, what it is about, and whether its evidence holds here."""
+    from . import service
+    report = json.loads(a.report.read_text())
+    report = report.get("body", report)  # as `btcli service call --json` prints it
+    ok = []
+
+    def say(good, what):
+        ok.append(bool(good))
+        print(f"  {'ok  ' if good else 'FAIL'} {what}")
+    say(service.signed_by(report), f"signed by {report.get('service')}")
+    c, rust = a.c.read_text(), a.rust.read_text()
+    say([hashlib.sha256(x.encode()).hexdigest() for x in (c, rust)] == [report.get("c_sha256"), report.get("rust_sha256")], "it is about these two files")
+    a.fn = report.get("function", "target")
+    try:
+        c_wasm, rust_wasm = _pair(a)
+        if report.get("verdict") == "broken":
+            w = report["witness"]
+            say(judge.check_witness(c_wasm, rust_wasm, bytes.fromhex(w["hex"]), w["cap"]).code == judge.SEMANTIC_DIVERGENCE_CAUGHT, "its input breaks the Rust here too")
+        elif report.get("proof"):
+            [row] = prove.check_all(c_wasm, rust_wasm, prove.unpack(report["proof"]))
+            say(row["bytes"] == report["proven_bytes"], f"its proof holds here, for every input of up to {row['bytes']} bytes")
+        else:
+            print("       it claims no proof: no difference was found in the time")
+    except (KeyError, TypeError, ValueError, OSError, build.CompileError) as e:
+        say(False, f"its evidence: {e}")
+    return 0 if all(ok) else 1
+
+
 def _kill_cap(rec: dict, target: str, entry) -> int:
     """Extract `cap` for a kill entry (supports both 3-element `[breaker, hex, cap]` and legacy 2-element `[breaker, hex]`)."""
     if len(entry) >= 3:
@@ -344,6 +373,10 @@ def main():
     pr.add_argument("--examples", type=Path, help="lines of HEX CAP; they only speed up the search")
     pr.add_argument("-o", "--output", type=Path)
     ck.add_argument("proof", type=Path)
+    rp = sp.add_parser("check-report", help="check a report that was bought from the paid service")
+    rp.add_argument("report", type=Path)
+    rp.add_argument("c", type=Path)
+    rp.add_argument("rust", type=Path)
     plan = sp.add_parser("v4-plan", help="plan a v4 job without a wallet or transactions")
     plan.add_argument("c", type=Path)
     plan.add_argument("examples", type=Path)
@@ -412,7 +445,7 @@ def main():
         except (ValueError, KeyError, OSError, TypeError):
             ap.error("check the mailbox, operator material, testnet RPC and isolated role configuration")
     sys.exit({"replay": cmd_replay, "translate": cmd_translate, "verify": cmd_verify, "certify": cmd_certify, "check-cert": cmd_check_cert, "prove": cmd_prove,
-              "check-proof": cmd_check_proof, "extract": extract.cli}[a.cmd](a))
+              "check-proof": cmd_check_proof, "check-report": cmd_check_report, "extract": extract.cli}[a.cmd](a))
 
 
 if __name__ == "__main__":

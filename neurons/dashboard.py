@@ -19,8 +19,10 @@ import re
 import sys
 import threading
 import time
+from decimal import Decimal
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
+from urllib.parse import parse_qs, urlsplit
 
 ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
@@ -406,13 +408,24 @@ def visitor(address: str, forwarded: str | None) -> str:
     return str(ip) if ip.version == 4 else str(ipaddress.ip_network(f"{ip}/64", strict=False))
 
 
-def handler(log: Log, page: Path, rehearsals=None, board: OpenBoard | None = None):
+def paid_service(spec: str, url: str, network: str, netuid: int):
+    """The paid check (quench/service.py) at one of our hotkeys, WALLET/HOTKEY."""
+    from quench import chain, service
+    keypair, kept = chain.wallet(*spec.split("/")).hotkey, threading.local()
+
+    def spent(hotkey: str) -> int:
+        kept.sub = getattr(kept, "sub", None) or chain.connect(network)
+        return int(Decimal(kept.sub.read("gamma_spent", netuid=netuid, hotkey_ss58=hotkey, service_hotkey_ss58=keypair.ss58_address)) * service.UNIT)
+    return service.Service(keypair, url.rstrip("/"), service.Accounts(ROOT / "rounds" / "service.sqlite", spent), netuid)
+
+
+def handler(log: Log, page: Path, rehearsals=None, board: OpenBoard | None = None, service=None):
     class H(BaseHTTPRequestHandler):
         def setup(self):
             super().setup()
             self.request.settimeout(15)
 
-        def _send(self, code, body: bytes, ctype):
+        def _send(self, code, body: bytes, ctype, open_to_apps=False):
             use_gz = "gzip" in (self.headers.get("Accept-Encoding") or "") and len(body) > 1024 and ctype not in ("font/woff2", "application/zip")
             if use_gz:
                 body = gzip.compress(body, compresslevel=5)
@@ -424,13 +437,21 @@ def handler(log: Log, page: Path, rehearsals=None, board: OpenBoard | None = Non
             self.send_header("Content-Length", str(len(body)))
             self.send_header("Cache-Control", "public, max-age=604800" if ctype == "font/woff2" else "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
+            if open_to_apps:
+                self.send_header("Access-Control-Allow-Origin", "*")
             self.end_headers()
             self.wfile.write(body)
 
-        def _json(self, code, value):
-            self._send(code, json.dumps(value).encode(), "application/json")
+        def _json(self, code, value, open_to_apps=False):
+            self._send(code, json.dumps(value).encode(), "application/json", open_to_apps)
 
         def do_POST(self):  # noqa: N802
+            if service and self.path == "/service/check":
+                from quench.service import MAX_REQUEST
+                size = self.headers.get("Content-Length") or ""
+                if not re.fullmatch(r"\d{1,7}", size) or int(size) > MAX_REQUEST:
+                    return self._json(413, {"error": "too_large", "detail": f"up to {MAX_REQUEST} bytes"})
+                return self._json(*service.check(self.headers, self.rfile.read(int(size))), open_to_apps=True)
             if self.path != "/api/rehearsal" or rehearsals is None:
                 return self._send(404, b"not found", "text/plain")
             # A JSON content type makes browsers block cross-site callers, since no CORS header is ever sent.
@@ -456,6 +477,13 @@ def handler(log: Log, page: Path, rehearsals=None, board: OpenBoard | None = Non
 
         def do_GET(self):  # noqa: N802
             path = self.path.split("?", 1)[0]
+            if service and path in service.public:
+                return self._json(200, service.public[path], open_to_apps=True)
+            if service and path == "/service/balance":
+                hotkey = self.headers.get("X-Bittensor-Hotkey") or parse_qs(urlsplit(self.path).query).get("hotkey", [""])[0]
+                if not re.fullmatch(r"[1-9A-HJ-NP-Za-km-z]{47,48}", hotkey):
+                    return self._json(400, {"error": "name a hotkey with ?hotkey="}, open_to_apps=True)
+                return self._json(*service.balance(hotkey), open_to_apps=True)
             if board and path.startswith("/board/"):
                 try:
                     return self._json(200, board.board.get(path.removeprefix("/board/")))
@@ -540,6 +568,8 @@ def main():
     ap.add_argument("--network", default="test", help="chain to read the neuron roster from ('none' = built-in list)")
     ap.add_argument("--netuid", type=int, default=692)
     ap.add_argument("--board", type=Path, help="folder for the public board of the escrow jobs (off without it)")
+    ap.add_argument("--service", metavar="WALLET/HOTKEY", help="sell checks for gamma that was spent at this hotkey (quench/service.py)")
+    ap.add_argument("--url", default="https://quenchai.duckdns.org", help="where the public reaches this server, for --service")
     ap.add_argument("--rehearsals", action="store_true",
                     help="let visitors start free, rate-limited local rehearsals (uses this host's CPU)")
     a = ap.parse_args()
@@ -551,7 +581,8 @@ def main():
     srv = _HardenedDashboardServer(
         (a.host, a.port),
         handler(Log(Path(a.rounds), a.interval, Roster(None if a.network == "none" else a.network, a.netuid)),
-                ROOT / "dashboard" / "index.html", Rehearsals() if a.rehearsals else None, board),
+                ROOT / "dashboard" / "index.html", Rehearsals() if a.rehearsals else None, board,
+                paid_service(a.service, a.url, a.network, a.netuid) if a.service else None),
     )
     print(f"dashboard on http://{a.host}:{a.port}", flush=True)
     srv.serve_forever()
