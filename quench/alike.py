@@ -1,0 +1,129 @@
+"""How far one translation is the same work as another.
+
+Dressing one translation up as many must not pay, so this looks at what is costly to change. In the source, names, numbers, comments,
+attributes and the order of functions make no difference. In the compiled code, operations are compared without their operands and
+without the author's inlining wishes, which also sees through macros.
+
+Two tricks work against a plain comparison, and both are in scripts/near_copies.py:
+- Padding every copy with something else. So this asks how much of the SMALLER program is inside the larger one.
+- One giant that contains every common phrase, to make strangers look like its copies. So a program counts only against those that
+  are at least half its size. The larger one is the copy.
+"""
+from __future__ import annotations
+
+import re
+from collections import Counter
+from functools import lru_cache
+
+SOURCE, COMPILED = (0.60, 0.80), (0.70, 0.85)   # of the smaller program found in the larger: independent up to the first, the same work from the second
+LARGER = 2                                      # how much larger a program may be and still count against this one
+WORDS, WIDTH = 6, 5                             # words, and operations, in a row that are compared
+KEYWORDS = frozenset("as break const continue else enum fn for if impl in let loop match mod move mut pub ref return self static struct trait type where while "
+                     "i8 u8 i16 u16 i32 u32 i64 u64 usize isize bool true false".split())
+INLINING = re.compile(r"#!?\s*\[[^\]]*\b(?:inline|cold)\b[^\]]*\]")
+NOISE = {0x01, 0x0B, 0x20, 0x21, 0x22, 0x1A}  # nop, end, moving locals about, drop
+
+
+def _operations(wasm: bytes) -> list[list[int]]:
+    """The operations of each function."""
+    at = 8
+
+    def number() -> int:
+        nonlocal at
+        value = shift = 0
+        while True:
+            b = wasm[at]
+            at += 1
+            value |= (b & 0x7F) << shift
+            shift += 7
+            if b < 0x80:
+                return value
+    functions = []
+    while at < len(wasm):
+        section, size = wasm[at], 0
+        at += 1
+        size = number()
+        after = at + size
+        if section == 10:
+            for _ in range(number()):
+                size = number()
+                end, ops = at + size, []
+                for _ in range(number()):
+                    number()
+                    at += 1
+                while at < end:
+                    op = wasm[at]
+                    at += 1
+                    if op > 0xFC:  # SIMD: its operands are unknown here, and guessing could run away. The source is still compared
+                        break
+                    if op == 0xFC:
+                        sub = number()
+                        op = 0xFC00 | sub
+                        for _ in range({8: 2, 9: 1, 10: 2, 11: 1, 12: 2, 13: 1, 14: 2, 15: 1, 16: 1, 17: 1}.get(sub, 0)):
+                            number()
+                    elif op in (0x02, 0x03, 0x04, 0x0C, 0x0D, 0x10, 0x12, 0x41, 0x42, 0x3F, 0x40, 0xD0, 0xD2) or 0x20 <= op <= 0x26:
+                        number()
+                    elif op in (0x11, 0x13) or 0x28 <= op <= 0x3E:
+                        number(), number()
+                    elif op == 0x0E:
+                        for _ in range(number() + 1):
+                            number()
+                    elif op == 0x1C:
+                        for _ in range(number()):
+                            at += 1
+                    elif op in (0x43, 0x44):
+                        at += 4 if op == 0x43 else 8
+                    if op not in NOISE:
+                        ops.append(op)
+                functions.append(ops)
+                at = end
+        at = after
+    return functions
+
+
+def _runs(wasm: bytes) -> Counter:
+    return Counter(tuple(f[i:i + WIDTH]) for f in _operations(wasm) for i in range(max(0, len(f) - WIDTH + 1)))
+
+
+@lru_cache(maxsize=1)
+def _everybodys() -> Counter:
+    """What the compiler puts into every translation: our entry points, bounds checks and copying."""
+    from . import build
+    return _runs(build.compile_rust("#![no_std]\npub fn target(i: &[u8], o: &mut [u8]) -> i32 { let n = i.len() / 2; o[..n].copy_from_slice(&i[n..]); i32::from(o[n]) }"))
+
+
+@lru_cache(maxsize=1024)
+def _words(rust: str) -> Counter:
+    """Runs of words, with every name as `x` and every number as `0`."""
+    from . import build
+    plain = []
+    for w in build._rust_tokens(re.sub(r"#!?\s*\[[^\]]*\]", "", rust)):
+        w = w if w in KEYWORDS else "x" if w[0] == "_" or w[0].isalpha() else "0" if w.isdigit() else w
+        if w != "0" or plain[-1:] != ["0"]:
+            plain.append(w)
+    return Counter(tuple(plain[i:i + WORDS]) for i in range(max(0, len(plain) - WORDS + 1)))
+
+
+@lru_cache(maxsize=1024)
+def _built(rust: str, wasm: bytes) -> Counter:
+    """Runs of operations, built without the author's inlining wishes."""
+    from . import build
+    plain = INLINING.sub("", rust)
+    if plain != rust:
+        try:
+            wasm = build.compile_rust(plain)
+        except build.CompileError:
+            pass
+    return _runs(wasm) - _everybodys()
+
+
+def _overlap(mine: Counter, other: Counter, line: tuple[float, float]) -> float:
+    if other.total() > LARGER * mine.total():
+        return 0.0
+    found = (mine & other).total() / max(1, min(mine.total(), other.total()))
+    return min(1.0, max(0.0, (found - line[0]) / (line[1] - line[0])))
+
+
+def counts_against(mine: tuple[str, bytes], other: tuple[str, bytes]) -> float:
+    """How far `other` is the same work as `mine`, from 0 to 1. Each is (Rust, module). The source or the compiled code is enough."""
+    return max(_overlap(_words(mine[0]), _words(other[0]), SOURCE), _overlap(_built(*mine), _built(*other), COMPILED))

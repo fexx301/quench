@@ -20,11 +20,10 @@ wrote job/job.c and job/examples.txt
 Check Rust that you already have against it, with no wallet, key or model:
 
 ```bash
-python -m quench translate job/job.c --examples job/examples.txt --candidate yours.rs -o /dev/null   # tests and attacks it
-python -m quench prove job/job.c yours.rs --examples job/examples.txt                                 # proves it, or finds what breaks it
+python -m quench check job/job.c yours.rs --examples job/examples.txt
 ```
 
-Without `--candidate`, `translate` asks a language model for the Rust, which needs [a key](operators.md). To have the subnet's miners compete for
+To have a language model write the Rust, use `quench translate job/job.c --examples job/examples.txt`, which needs [a key](operators.md). To have the subnet's miners compete for
 it instead, [post it as a job](desk.md).
 
 ## What it does

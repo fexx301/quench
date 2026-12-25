@@ -42,16 +42,17 @@ A round is worth 1. Its translations are worth 0.6 and what breakers can establi
 
 | What | Price | Paid to |
 |---|---|---|
-| A translation | 0.6 / the round's distinct survivors, times its [quality](quality.md) (0.4 to 1) | Its translator after W unbroken rounds, or the first breaker who breaks it. If the validator's audit breaks it, nobody |
-| A proven length: 1, 2, 4, 8, 12, 16, 24, 32, 48 or 64 bytes | 0.036 / the round's distinct survivors, each | The first valid proof that reaches it. One proof takes every length up to its own that is still open |
+| A translation | 0.6 times its share of the round (1 / the distinct survivors, less for near copies), times its [quality](quality.md) (0.4 to 1) | Its translator after W unbroken rounds, or the first breaker who breaks it. If the validator's audit breaks it, nobody |
+| A proven length: 1, 2, 4, 8, 12, 16, 24, 32, 48 or 64 bytes | 0.036 times the translation's share of its round, each | The first valid proof that reaches it. One proof takes every length up to its own that is still open |
 | The round's canary | 0.04 | The breaker with the shortest witness |
 | A bad claim | minus 0.02 | Taken off that breaker's round, never below 0 |
 
 * **Absolute prices.** Nobody's pay depends on what a rival earns or loses. Whatever is not earned goes to the subnet owner's
   key, where the chain burns it. Only if a single round owes more than 1, because several rounds' worth falls due at once, is
   everyone scaled down together.
-* **One slot per distinct translation.** Copies under several uids are cut down to one representative by a salt lottery before
-  they enter, so clones add nothing to the total.
+* **What translations have in common is paid once.** The same compiled module under several uids is cut down to one representative by a
+  salt lottery. Near copies stay in and are searched, and they split one share: ten disguised faces of one translation earned 1.0 to 1.3 shares
+  together in our tests. [How, how well, and what gets past it](copying.md#near-copies-in-the-same-round).
 * **Bad claims.** Committed but never revealed, bad hex, over 4096 bytes, a cap outside 0 to 4096, an input on which the C is
   undefined, a target the round doesn't have, or a proof that is missing, damaged, about other programs or shorter than claimed.
   After one false proof the validator ignores that breaker's other proofs for the round, so it can waste one check at most.
@@ -70,6 +71,20 @@ and why evidence that a translation was really examined comes from proofs.
 **Same-round ties.** Every breaker gets every target while there is time for that. With more targets, each gets an equal share, drawn anew
 every round, and all get the canary. The shortest witness for a target is judged first (a minimal input is the
 clearest proof), as is the longest proof, and ties go by a salt-derived lottery, not uid order.
+
+**Why a kill pays exactly the translator's price.** A coalition of a translator and a breaker can plant a bug and report it, or hide it and hope.
+If a kill paid less than the price, hiding a bug that nobody else finds would pay more than reporting it. If it paid more, planting one would beat
+translating correctly. Only the same amount leaves neither. What a coalition does gain is time: its pay comes up to 20 rounds sooner, once.
+
+### What changed in scoring version 3
+
+An outside review of the public code, on December 25, 2026, found these.
+
+| Version 2 | What was wrong | Now |
+|---|---|---|
+| Only identical compiled modules shared a reward | A branch that never runs made a copy "distinct", so nine uids with one translation took nine shares | What translations have in common is paid once |
+| Quality counted source tokens | A small macro could unfold into a megabyte of code that made the audit's prover give up, at full marks | The compiled size counts too |
+| The longest claimed proof was always fetched first | A crowd of false claims could keep honest proofs waiting, round after round | Whoever last claimed falsely is asked last, claims above 64 bytes are ignored, and an answer has one deadline however slowly it drips |
 
 ### What changed in scoring version 2
 
@@ -170,6 +185,9 @@ Neither change rewrites historical testnet results.
 * **The prover itself could be wrong.** Proofs are checked by the code that builds the circuit, so a fault there would affect both
   sides. It is tested against the real sandbox on tens of thousands of runs and by trying every short input after a proof, and any
   kill inside a proven length raises an alarm.
+* **Authors can prove their own work first.** A translator can look for a proof before anybody else has seen its Rust, and hand it to a
+  breaker of its own. The proof is true and is paid once, so nothing false is bought, but independent provers start late. They compete at
+  the lengths that a few minutes of search do not reach.
 * **Clones win ties.** When several breakers send equally good answers a lottery decides, so more UIDs mean more tickets. The total
   paid does not change, and each UID costs a registration.
 * **Detection ceiling.** A kill needs a breaker that out-searches the translator's own pre-submit

@@ -1,6 +1,10 @@
 """quench CLI.
 
-  python -m quench extract FILE.c FUNCTION [--example TEXT ...] [-o job/]
+  python -m quench check yours.c yours.rs [--function NAME] [--examples FILE]
+      Does your Rust do what your C does? Hidden tests, an attack, and a proof as far as one is found in half a minute.
+      No wallet, no key and no network.
+
+  python -m quench extract FILE.c FUNCTION [--example TEXT [TEXT ...]] [-o job/]
       Turns one function of a C project into a job: one C file that compiles alone, and example inputs.
 
   python -m quench translate file.c [-o out.rs] [--examples FILE] [--break-seconds 30]
@@ -130,6 +134,30 @@ def cmd_check_proof(a) -> int:
                 f"every input that equals {r['around'][:48]}{'…' if len(r['around']) > 48 else ''} outside bytes {r['from']} to {r['to'] - 1}")
         print(f"valid: the Rust matches the C on {what} ({r['lemmas']:,} steps checked in {r['ms']} ms)")
     return 0 if rows else 1
+
+
+def cmd_check(a) -> int:
+    """Your Rust against your C, here and now: no wallet, no key, no network. The paid service runs the same check and signs it."""
+    from . import service
+    from .c_adapter import adapt
+    try:
+        c, examples = a.c.read_text(), job.load_examples(a.examples.read_text()) if a.examples else []
+        try:
+            adapt(c, a.function)
+        except ValueError:  # takes structs, text or pointers
+            print(f"{a.function} needs a harness first:  python -m quench extract {a.c} {a.function} -o job\n"
+                  "Then write the Rust for job/job.c, and:  python -m quench check job/job.c yours.rs --examples job/examples.txt")
+            return 2
+        report = service.check(c, a.rust.read_text(), a.function, [[d.hex(), cap] for d, cap in examples])
+    except (service.Unusable, ValueError, OSError) as e:
+        print(f"cannot check this: {e}")
+        return 2
+    if "witness" in report:
+        w = report["witness"]
+        print(f"BROKEN: they differ on input {w['hex'] or '(empty)'} with output capacity {w['cap']}: {w['why']}")
+        return 1
+    print(f"held: {report['summary']}\n  {report['tests']} hidden tests, an attack and a proof search in {report['seconds']:g} s")
+    return 0
 
 
 def cmd_check_report(a) -> int:
@@ -360,7 +388,7 @@ def main():
     x.add_argument("function")
     x.add_argument("--project", type=Path, help="where its other files are (default: the enclosing Git checkout, or the folder of the file)")
     x.add_argument("-I", dest="include", type=Path, action="append", default=[], help="an extra folder for headers")
-    x.add_argument("--example", action="append", default=[], metavar="TEXT", help="contents of the function's first buffer, up to 128 bytes; repeat for more")
+    x.add_argument("--example", action="append", nargs="+", default=[], metavar="TEXT", help="one text for each input buffer, in order, up to 128 bytes each; repeat for more examples")
     x.add_argument("-o", "--output", type=Path, default=Path("job"), help="folder for job.c and examples.txt")
     pr = sp.add_parser("prove", help="prove a translation for every input up to a length, or break it")
     ck = sp.add_parser("check-proof", help="replay a proof against freshly compiled sources")
@@ -373,6 +401,11 @@ def main():
     pr.add_argument("--examples", type=Path, help="lines of HEX CAP; they only speed up the search")
     pr.add_argument("-o", "--output", type=Path)
     ck.add_argument("proof", type=Path)
+    cc = sp.add_parser("check", help="test, attack and prove your Rust against your C, with no wallet, key or network")
+    cc.add_argument("c", type=Path)
+    cc.add_argument("rust", type=Path)
+    cc.add_argument("--function", "--fn", default="target", help="the C function to compare")
+    cc.add_argument("--examples", type=Path, help="lines of HEX CAP that show what inputs look like")
     rp = sp.add_parser("check-report", help="check a report that was bought from the paid service")
     rp.add_argument("report", type=Path)
     rp.add_argument("c", type=Path)
@@ -445,7 +478,7 @@ def main():
         except (ValueError, KeyError, OSError, TypeError):
             ap.error("check the mailbox, operator material, testnet RPC and isolated role configuration")
     sys.exit({"replay": cmd_replay, "translate": cmd_translate, "verify": cmd_verify, "certify": cmd_certify, "check-cert": cmd_check_cert, "prove": cmd_prove,
-              "check-proof": cmd_check_proof, "check-report": cmd_check_report, "extract": extract.cli}[a.cmd](a))
+              "check-proof": cmd_check_proof, "check": cmd_check, "check-report": cmd_check_report, "extract": extract.cli}[a.cmd](a))
 
 
 if __name__ == "__main__":

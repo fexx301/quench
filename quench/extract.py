@@ -327,7 +327,7 @@ class Source:
     def job(self, name: str, links: bool = True, texts: tuple = ()) -> dict:
         """The C of a job, inputs to choose examples from, and what the harness does with each argument. `twin` is the same job with
         junk around every object: where its answers differ, the C looks at memory that is not its own. `links` also builds the
-        objects that structs point to. `texts` are contents for the first buffer that must be among the inputs."""
+        objects that structs point to. `texts` are examples that must be among the inputs, each a tuple with one text per const buffer."""
         d = self.bodies.get(name)
         if d is None:
             raise Unsupported(f"no definition of {name}() in this file")
@@ -408,7 +408,7 @@ class Harness:
     def __init__(self, source: Source, function: dict, state: dict, links: bool = True):
         self.source, self.links, self.linked = source, links, False
         self.fill, self.args, self.show, self.words = [], [], [], []
-        self.plan: list[tuple] = []     # what the input holds, in order: ("bytes",) ("int", size) ("few", size) ("place",) ("flag",)
+        self.plan: list[tuple] = []     # what the input holds, in order: ("bytes",) or ("bytes", "input") if const, ("int", size) ("few", size) ("place",) ("flag",)
         self.storage: list[str] = []    # static objects behind the pointers
         self.buffers: list[str] = []    # the byte buffers among them
         self.promised: list[str] = []   # objects the function says it will not change, which `twin` checks
@@ -449,7 +449,7 @@ class Harness:
     def buffer(self, n: str, shown: bool) -> str:
         self.storage.append(f"uint8_t {n}[{BUFFER}]")
         self.fill.append(f"uint32_t {n}_n = q_bytes({n});")
-        self.plan.append(("bytes",))
+        self.plan.append(("bytes",) if shown else ("bytes", "input"))
         self.buffers.append(n)
         if shown:
             self.show += [f"for (int i = {BUFFER // 2}; i < {BUFFER}; i++) if ({n}[i]) __builtin_trap();", f"q_mem({n}, {BUFFER // 2});"]
@@ -744,10 +744,12 @@ class Harness:
                 + "\n    if (q_w == 4000) for (int i = 0; i < 4; i++) out[q_w++] = (uint8_t)(q_h >> 8 * i);\n    return (int32_t)q_w;\n}\n")
 
     def inputs(self, name: str, constants: list, given: tuple = (), count: int = 400) -> list[tuple[bytes, int]]:
-        """Inputs from a fixed generator, made of the kinds of the arguments and the constants in the code. The given texts come
-        first, each in the first buffer."""
-        if any(len(x) > 128 for x in given) or given and ("bytes",) not in self.plan:
-            raise Unsupported("an example is the content of the first buffer, up to 128 bytes")
+        """Inputs from a fixed generator, made of the kinds of the arguments and the constants in the code. The given ones come first,
+        each a text for every const buffer in order, or for the first buffer if none is const."""
+        buffers = [i for i, x in enumerate(self.plan) if x[0] == "bytes"]
+        slots = [i for i in buffers if self.plan[i] == ("bytes", "input")] or buffers[:1]
+        if any(len(texts) > len(slots) or any(len(x) > 128 for x in texts) for texts in given):
+            raise Unsupported(f"an example is one text for each input, up to 128 bytes, and {name} takes {len(slots)}")
         rng = random.Random(f"extract|{name}")
         texts, numbers = [x for x in constants if isinstance(x, bytes)], [x for x in constants if isinstance(x, int)]
         alphabets = [bytes(range(256)), bytes(range(32, 127)), b"0123456789", b"0123456789abcdefABCDEFx", b"abcXYZ019 .,:;/=%&+-_\"'<>()[]{}\\\r\n\t", b"aab ",
@@ -765,11 +767,11 @@ class Harness:
             return ((v + rng.choice((0, 0, 0, 0, 1, -1))) & ((1 << 8 * size) - 1)).to_bytes(size, "little")
 
         made = []
-        for mine in itertools.chain(given, itertools.repeat(None, count)):
+        for mine in itertools.chain((dict(zip(slots, texts)) for texts in given), itertools.repeat({}, count)):
             data = b""
-            for kind, *size in self.plan:
+            for i, (kind, *size) in enumerate(self.plan):
                 if kind == "bytes":
-                    t, mine = text() if mine is None else mine, None
+                    t = mine[i] if i in mine else text()
                     data += bytes([len(t)]) + t
                 elif kind == "place":
                     data += bytes([rng.choice((0, 0, 0, 1, 2, 4, 8))])
@@ -847,7 +849,7 @@ def cli(a) -> int:
     path = a.file.resolve()
     root = a.project or next((d for d in path.parents if (d / ".git").exists()), path.parent)
     try:
-        made = make(Project(root, a.include).file(path), a.function, tuple(x.encode() for x in a.example))
+        made = make(Project(root, a.include).file(path), a.function, tuple(tuple(x.encode() for x in one) for one in a.example))
     except Unsupported as e:
         print(f"{a.function}: {e}", file=sys.stderr)
         return 1

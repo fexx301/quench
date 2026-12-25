@@ -26,10 +26,11 @@ import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
-from . import backdoors, build, fuzz, harvest, judge, prove, quality, sandbox
+from . import alike, backdoors, build, fuzz, harvest, judge, prove, quality, sandbox
 from .tasks import FAMILIES, Task, hidden_inputs
 
-SCORING = 2                  # 2: one price per fact, paid proofs, the rest burned. Rounds without it used 1
+SCORING = 3                  # 3: near copies split one share, and the compiled size counts for quality
+                             # 2: one price per fact, paid proofs, the rest burned. Rounds without it used 1
 HIDDEN_TESTS = 120
 TRANSLATOR_SHARE = 0.6   # the price of one round's translations, split over the distinct ones as they enter
 BREAKER_SHARE = 0.4      # the price of what breakers can establish about them
@@ -71,6 +72,14 @@ def representatives(digests: dict[int, str], salt: str) -> dict[int, int]:
         digests, key=lambda uid: hashlib.sha256(f"{salt}|copy|{uid}".encode()).digest())}
 
 
+def parts(works: dict[int, tuple[str, bytes]]) -> dict[int, float]:
+    """How a round's slot is divided among its survivors, {uid: (Rust, module)}. What translations have in common is paid once (alike.py),
+    however many uids hand it in. All of them stay in and are searched: if one stood for all, a copy with a bug could push out the honest one."""
+    crowd = {u: sum(1.0 if u == v else alike.counts_against(works[u], works[v]) for v in works) for u in works}
+    whole = sum(1 / c for c in crowd.values())
+    return {u: 1 / c / whole for u, c in crowd.items()}
+
+
 def evaluate_translations(task: Task, subs: dict[int, str], hidden_salt: str) -> dict[int, TranslationResult]:
     c_wasm = build.compile_c(task.c_src)
     cases = hidden_inputs(task, HIDDEN_TESTS, salt=hidden_salt)
@@ -109,7 +118,7 @@ def evaluate_translations(task: Task, subs: dict[int, str], hidden_salt: str) ->
             wasm_sha256=hashlib.sha256(wasm).hexdigest(),
             mean_fuel=(total_fuel // valid_n) if valid_n else 0,
             wasm_bytes=len(wasm),
-            quality={} if failed else quality.score(c_fuel, total_fuel, task.c_src, src),
+            quality={} if failed else quality.score(c_fuel, total_fuel, task.c_src, src, len(c_wasm), len(wasm)),
         )
     return out
 

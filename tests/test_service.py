@@ -2,6 +2,8 @@
 import asyncio
 import json
 import socket
+import subprocess
+import sys
 import threading
 import urllib.error
 import urllib.request
@@ -143,3 +145,20 @@ def test_a_busy_service_says_so_and_charges_nothing(shop):
     finally:
         shop.busy.release()
     assert code == 503 and answer["error"] == "busy" and shop.balance(THEM.ss58_address)[1]["used_usd"] == "0.00"
+
+
+def test_the_same_check_on_your_own_machine(tmp_path):
+    """No wallet, no key, no network: the first thing somebody with C and Rust can try."""
+    def run(*a):
+        r = subprocess.run([sys.executable, "-m", "quench", "check", *map(str, a)], cwd=ROOT, capture_output=True, text=True, timeout=120)
+        return r.returncode, r.stdout
+    add = ROOT / "examples/add.c"
+    code, out = run(add, ROOT / "examples/add.rs", "--function", "add")
+    assert code == 0 and out.startswith("held: No difference found. It is proven for every input of up to ")
+    wrong = tmp_path / "add.rs"
+    wrong.write_text((ROOT / "examples/add.rs").read_text().replace("wrapping_add", "saturating_add"))
+    code, out = run(add, wrong, "--function", "add")
+    assert code == 1 and out.startswith("BROKEN: they differ on input ")
+    (tmp_path / "s.c").write_text("struct s { int a; }; int f(struct s *x) { return x->a; }")
+    code, out = run(tmp_path / "s.c", wrong, "--function", "f")
+    assert code == 2 and "quench extract" in out

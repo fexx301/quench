@@ -57,6 +57,8 @@ flowchart LR
   anything.
 - **Every fact has one price.** Whoever breaks a translation gets exactly what its author loses, so planting a bug to report it yourself
   gains nothing.
+- **What translations have in common is paid once.** Ten disguised copies of one translation [earned 1.0 to 1.3 shares
+  together](docs/copying.md#attacked) when we tried, not ten.
 
 The full rules, the attacks we tried on them and what is still open: [how miners are paid](docs/MECHANISM.md) · [how proofs work](docs/proofs.md).
 
@@ -66,6 +68,7 @@ The full rules, the attacks we tried on them and what is still open: [how miners
 |---|---|---|
 | **10 seconds** | [Check a proof](https://quenchai.duckdns.org/playground): press **Check every step**. Then change one bit of it, and watch it fail | A browser |
 | **10 seconds** | [Start a live contest](https://quenchai.duckdns.org/studio) between two translations. We sabotaged one of them | A browser |
+| **1 minute** | `python -m quench check yours.c yours.rs --function name` tells you if your own Rust does what your C does. No wallet, key or network | [Quick start](#quick-start) |
 | **1 minute** | `python -m quench replay` judges the newest anchored round again on your machine | [Quick start](#quick-start) |
 | **10 minutes** | [Run a miner](docs/join.md). It needs no AI key, and a round starts every half hour | A Linux server |
 
@@ -82,6 +85,9 @@ when it refuses one.
 [The example](examples/cjson) is cJSON's complete parser, 13 functions, in safe Rust that has survived 5,000 hidden tests and a minute of
 fuzzing. One of its helpers, the decoder for `\u` escapes, is proven right for every input of up to 32 bytes.
 
+Have the Rust already? `quench check` compares it with your C on your own machine for free. For **$0.10** our server does the same and
+[signs a report](docs/service.md) that anyone can check without trusting you.
+
 ## What works, and what doesn't yet
 
 | Works today | Not yet |
@@ -96,7 +102,7 @@ A three-minute tour with everything in one place: **[quenchai.duckdns.org/judges
 
 | Criterion | Where to look |
 |---|---|
-| Incentive mechanism, 30% | [How miners are paid](docs/MECHANISM.md): three faults we found in our own first rules, and the fixes. `python scripts/attack_lab.py` runs 23 attacks, and `python scripts/withholding.py` shows what hiding or planting a bug earns |
+| Incentive mechanism, 30% | [How miners are paid](docs/MECHANISM.md): the faults that we and an outside review found in our own rules, and the fixes. `python scripts/attack_lab.py` runs 23 attacks, `python scripts/withholding.py` shows what hiding or planting a bug earns, and `python scripts/near_copies.py` what ten copies earn |
 | Technical execution, 25% | [The live subnet](https://quenchai.duckdns.org) · our own [prover and proof checker](prover), [fuzzer](engine) and [escrow contracts](contracts/src) · [every check that runs on each push](.github/workflows/ci.yml) |
 | Market relevance, 15% | [Who has this problem, and what they use today](docs/PITCH.md) · [how much real C we can take](docs/extract.md) |
 | Suitability for Bittensor, 10% | [Why Bittensor](#why-bittensor) |
@@ -120,8 +126,8 @@ Python 3.11 to 3.14 and [rustup](https://rustup.rs). The right compilers install
 ```bash
 git clone https://github.com/fexx301/quench && cd quench
 python3 -m venv .venv && source .venv/bin/activate && pip install -e '.[dev]'
+python -m quench check examples/add.c examples/add.rs --function add
 python -m quench replay                   # judge the newest anchored round again
-python -m quench prove yours.c yours.rs   # prove your own Rust, or break it
 python -m pytest -q                       # every test, attacks included
 ```
 

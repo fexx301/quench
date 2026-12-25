@@ -8,7 +8,7 @@ Passing every check used to be nearly all that mattered. Then a [rule-based tran
 |---|---:|---|
 | Being correct | 0.4 | Always, once it survives |
 | Speed | 0.3 | Uses no more sandbox fuel than the C on the hidden tests |
-| Size | 0.3 | At most 1.5 times the C's source tokens |
+| Size | 0.3 | At most 1.5 times the C's source tokens, and since scoring version 3 also at most 4 KB plus 3 times the C's compiled code. The worse of the two counts |
 
 Past those limits a part falls in proportion, so twice the C's fuel earns half the speed marks. A translation's price is an equal split of its round times its score. What poor code loses is burned on chain. Until scoring version 2 it was only left out of the scores, which are normalised, so in effect the other miners shared it ([mechanism](MECHANISM.md#what-changed-in-scoring-version-2)).
 

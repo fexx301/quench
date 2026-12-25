@@ -68,7 +68,7 @@ def test_the_c_library_matches_the_systems_own(tmp_path):
 
 def test_a_function_brings_what_it_needs_from_other_files(tmp_path):
     p = project(tmp_path, packet_h=HEADER, read_c=READ, weigh_c=WEIGH, tables_c="const int weights[4] = {1, 10, 100, 1000};\n")
-    made = extract.make(p.file(tmp_path / "read.c"), "packet_read", (b"\x07\x01\x02hello",))
+    made = extract.make(p.file(tmp_path / "read.c"), "packet_read", ((b"\x07\x01\x02hello",),))
     assert made["functions"] == ["one", "packet_read", "weigh"]
     assert made["interface"] == ["p: input", "n: length", "out: struct that may change", "result: int"]
     total = sum((1, 10, 100, 1000)[b & 3] for b in b"\x07\x01\x02hello")
@@ -92,7 +92,7 @@ def test_everything_reachable_is_compared(tmp_path):
         }
         return head;
     }"""
-    texts = (b"abc",)
+    texts = ((b"abc",),)
     right, wrong = (answer(extract.make(single(tmp_path, lists % x), "build", texts)).output for x in ("2", "(s[1] ? 2 : 3)"))
     assert right != wrong and right.count(b"\xff\x01\x00") == 3        # three texts of one letter, each seen
     assert (2 * ord("c")).to_bytes(4, "little") in right and (3 * ord("c")).to_bytes(4, "little") in wrong
@@ -105,7 +105,7 @@ def test_writes_through_a_pointer_are_compared(tmp_path):
         int n = 0;
         for (; from < end; from++, n++) *(*to)++ = (char)(*from ^ 1);
         return n;
-    }"""), "copy", (b"hello",))
+    }"""), "copy", ((b"hello",),))
     assert bytes(b ^ 1 for b in b"hello") in answer(made).output
 
 
@@ -126,7 +126,7 @@ def test_small_channels_are_compared_or_named(tmp_path):
         calls++;
         if (v->length > 2) { v->text[1] = '!'; errno = EINVAL; return HIGH; }
         return LOW;
-    }"""), "f", (b"hello",))
+    }"""), "f", ((b"hello",),))
     out = answer(made).output
     assert out.startswith((70000).to_bytes(4, "little")) and b"h!llo" in out and out.endswith((28).to_bytes(4, "little"))
     assert "errno: compared" in made["interface"] and "not compared: calls in f()" in made["interface"]
@@ -166,6 +166,25 @@ def test_the_command_writes_a_job(tmp_path):
     c = (tmp_path / "out/job.c").read_text()
     assert examples[0][0].startswith(b"\x04   x") and re.search(r"\bskip\(", c)
     assert sandbox.Runner(build.compile_c(c)).run(*examples[0]).output[:4] == (12).to_bytes(4, "little")
+
+
+def test_examples_go_to_the_inputs_and_not_to_a_buffer_in_front_of_them(tmp_path):
+    source = single(tmp_path, "int both(char *out, const char *a, const char *b) { int n = 0; while (a[n] && a[n] == b[n]) { out[n] = a[n]; n++; } return n; }")
+    made = extract.make(source, "both", ((b"same", b"sample"),))
+    assert answer(made).output[:4] == (3).to_bytes(4, "little")
+    with pytest.raises(extract.Unsupported, match="takes 2"):
+        extract.make(source, "both", ((b"1", b"2", b"3"),))
+
+
+@pytest.mark.parametrize("right,wrong", [("version == 0 { Encoding::Bech32 }", "version <= 16 { Encoding::Bech32 }"), ("bits >= 5 ||", "bits >= 8 ||"),
+                                         ("(2..=40)", "(1..=40)"), ("is_ascii_uppercase) {", "is_ascii_control) {"), ("0x2bc830a3 =>", "0x2bc830a2 =>")])
+def test_the_wallet_example_holds_and_one_slip_in_it_shows(right, wrong):
+    """examples/trezor: the decoder that says who gets the bitcoin, tested with the official vectors of BIP 173 and BIP 350."""
+    c, rust, examples = ((ROOT / "examples/trezor" / f).read_text() for f in ("job.c", "job.rs", "examples.txt"))
+    cases = job.hidden_tests(c, job.load_examples(examples), "example", 400)
+    gate, fail = job.run_tests(c, rust, cases)
+    assert gate.code == judge.ACCEPTED and fail is None
+    assert rust.count(right) == 1 and job.run_tests(c, rust.replace(right, wrong), cases)[1]
 
 
 @pytest.mark.parametrize("name", ["parser", "escape"])

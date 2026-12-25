@@ -184,6 +184,7 @@ def run_round(sub, w, netuid, timeout_s, break_budget_s, log, pending: list[dict
     owners = rnd.representatives({u: t.wasm_sha256 for u, t in results.items() if t.survived_hidden}, salt)
     # survivors join the break window; every pending target (this round's and older) goes to breakers
     fresh = [u for u in results if owners.get(u) == u]
+    part = rnd.parts({u: (subs[u], results[u].wasm) for u in fresh})
     # The canary is one of them with a small change. Shown together, one line's difference would give it away, so its
     # original waits a round, unless it is the only one: then a breaker can tell which new target is the canary anyway.
     twin = min(fresh, key=lambda u: hashlib.sha256(f"{salt}|twin|{u}".encode()).digest(), default=None)
@@ -192,7 +193,7 @@ def run_round(sub, w, netuid, timeout_s, break_budget_s, log, pending: list[dict
         pending.append({"hotkey": current[u], "id": f"{task_id}:{u}", "uid": u, "age": -1 if u == twin and held else 0,
                         "task_id": task_id, "family": task.family, "seed": task.seed, "staged": True, "rust": subs[u],
                         "wasm_sha256": results[u].wasm_sha256, "mean_fuel": results[u].mean_fuel,
-                        "quality": results[u].quality["quality"], "part": 1 / len(fresh), "proven": 0})
+                        "quality": results[u].quality["quality"], "part": part[u], "proven": 0})
     by_task: dict[str, list[dict]] = {}
     for p in pending:
         by_task.setdefault(p["task_id"], []).append(p)
@@ -281,7 +282,7 @@ def run_round(sub, w, netuid, timeout_s, break_budget_s, log, pending: list[dict
               "c_sha256": hashlib.sha256(task.c_src.encode()).hexdigest(), "code": CODE,
               "breakers_answered": answered, "window_counted": live, "families": sorted(FAMILIES),
               "hidden_salt_block": salt_block, "hidden_salt": salt,
-              "representatives": owners, "translations": {u: {"verdict": t.verdict, "survived_hidden": t.survived_hidden, "rust": subs.get(u),
+              "representatives": owners, "parts": part, "translations": {u: {"verdict": t.verdict, "survived_hidden": t.survived_hidden, "rust": subs.get(u),
                                    "detail": t.detail, "mean_fuel": t.mean_fuel, "wasm_bytes": t.wasm_bytes, **t.quality}
                                for u, t in results.items()},
               "canary": canary_src, "witnesses": witnesses, "kills": kills, "audit_kills": audited, "invalid_witnesses": invalid,
