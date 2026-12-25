@@ -1,6 +1,6 @@
 # Running Quench from a checkout
 
-Use Linux or macOS, Python 3.11 or later, and rustup. Run from the repository root.
+Use Linux or macOS, Python 3.11 to 3.14, and rustup. Run from the repository root.
 The checkout supplies the pinned Rust toolchain, native engine sources and sample inputs.
 Use an editable install so those paths remain available.
 

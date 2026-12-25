@@ -129,9 +129,10 @@ def _extract(text: str) -> str:
 
 
 def translate(c_src: str, attempts: int = 4, fuzz_s: float = 8.0, log=print,
-              careful: bool = False) -> str | None:
+              careful: bool = False, examples=()) -> str | None:
     """Return Rust that compiles and survived symbolic + dictionary self-fuzzing, or the last compiling attempt.
-    `careful`, for live miners, fuzzes from three seeds instead of one and returns None rather than Rust it knows is wrong."""
+    `careful`, for live miners, fuzzes from three seeds instead of one and returns None rather than Rust it knows is wrong.
+    A job's `examples` show the fuzzer what its inputs look like."""
     c_wasm = build.compile_c(c_src)
     c_tokens = fuzz.constants(c_wasm, c_src)
     messages = [{"role": "system", "content": system_prompt()},
@@ -148,8 +149,8 @@ def translate(c_src: str, attempts: int = 4, fuzz_s: float = 8.0, log=print,
         last_ok = rust
         tokens = sorted(set(c_tokens) | set(fuzz.constants(wasm, rust)))
         hit = (
-            harvest.find(c_wasm, wasm, rust, [(b"", 64), (b"\x00" * 16, 256)], budget_s=min(2.0, fuzz_s / 3))
-            or next(filter(None, (fuzz.find_divergence(c_wasm, wasm, budget_s=fuzz_s, seed=i + 100 * k, tokens=tokens)
+            harvest.find(c_wasm, wasm, rust, list(examples) or [(b"", 64), (b"\x00" * 16, 256)], budget_s=min(2.0, fuzz_s / 3))
+            or next(filter(None, (fuzz.find_divergence(c_wasm, wasm, budget_s=fuzz_s, seed=i + 100 * k, corpus=list(examples), tokens=tokens)
                                   for k in range(3 if careful else 1))), None)
         )
         if hit is None:

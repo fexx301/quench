@@ -1,6 +1,9 @@
 """quench CLI.
 
-  python -m quench translate file.c [-o out.rs] [--break-seconds 30]
+  python -m quench extract FILE.c FUNCTION [--example TEXT ...] [-o job/]
+      Turns one function of a C project into a job: one C file that compiles alone, and example inputs.
+
+  python -m quench translate file.c [-o out.rs] [--examples FILE] [--break-seconds 30]
       C file must define: int32_t target(const uint8_t *in, uint32_t n, uint8_t *out, uint32_t cap)
       Translates to safe Rust (LLM + compile/symbolic/fuzz repair), then attacks the result with the
       breaker's symbolic + coverage/dictionary fuzzer for --break-seconds and reports what survived.
@@ -26,7 +29,7 @@ import sys
 import zlib
 from pathlib import Path
 
-from . import build, fuzz, harvest, judge, prove, round as rnd, translate
+from . import build, extract, fuzz, harvest, job, judge, prove, round as rnd, translate
 from .tasks import make_task
 
 
@@ -36,13 +39,14 @@ def cmd_translate(a) -> int:
     try:
         c_src = adapt(c_src, a.fn)
         c_wasm = build.compile_c(c_src)
-    except (ValueError, build.CompileError, RuntimeError) as exc:
+        examples = job.load_examples(a.examples.read_text()) if a.examples else []
+    except (ValueError, OSError, build.CompileError, RuntimeError) as exc:
         print(f"C input: {exc}", file=sys.stderr)
         return 2
     if a.candidate:
         rust = a.candidate.read_text()
     else:
-        rust = translate.translate(c_src, log=lambda m: print(f"  translate: {m}", file=sys.stderr))
+        rust = translate.translate(c_src, log=lambda m: print(f"  translate: {m}", file=sys.stderr), examples=examples)
     if rust is None:
         print("no translation compiled")
         return 1
@@ -51,12 +55,12 @@ def cmd_translate(a) -> int:
     if wasm is None:
         return 1
     import os
-    probes = [(bytes(range(n)), 64) for n in range(0, 33, 4)]
+    probes = examples or [(bytes(range(n)), 64) for n in range(0, 33, 4)]
     hit = next(((d, cap) for d, cap in probes
                 if judge.check_witness(c_wasm, wasm, d, cap).code == judge.SEMANTIC_DIVERGENCE_CAUGHT), None)
     hit = hit or (
-        harvest.find(c_wasm, wasm, rust, [(b"", 64), (b"\x00" * 16, 256)], budget_s=min(5.0, a.break_seconds / 2))
-        or fuzz.find_divergence(c_wasm, wasm, budget_s=a.break_seconds, seed=7,
+        harvest.find(c_wasm, wasm, rust, examples or [(b"", 64), (b"\x00" * 16, 256)], budget_s=min(5.0, a.break_seconds / 2))
+        or fuzz.find_divergence(c_wasm, wasm, budget_s=a.break_seconds, seed=7, corpus=examples,
                                 tokens=fuzz.constants(wasm, rust), threads=min(4, os.cpu_count() or 4))
     )
     if a.output:
@@ -70,7 +74,7 @@ def cmd_translate(a) -> int:
     print(f"survived {a.break_seconds:g} s of symbolic + differential fuzzing (a local check; the subnet's break window is the real one)",
           file=sys.stderr)
     try:
-        best, hit = prove.climb(c_wasm, wasm, rnd.RUNGS, seconds=a.break_seconds)
+        best, hit = prove.climb(c_wasm, wasm, rnd.RUNGS, examples=examples, seconds=a.break_seconds)
     except FileNotFoundError as e:
         print(f"no proof attempted: {e}", file=sys.stderr)
         return 0
@@ -91,12 +95,8 @@ def _pair(a) -> tuple[bytes, bytes]:
 
 
 def cmd_prove(a) -> int:
-    examples = []
-    for line in a.examples.read_text().splitlines() if a.examples else []:
-        if line.strip() and not line.startswith("#"):
-            hx, *cap = line.split()
-            examples.append((bytes.fromhex("" if hx == "-" else hx), int(cap[0]) if cap else 4096))
     try:
+        examples = job.load_examples(a.examples.read_text()) if a.examples else []
         c_wasm, rust_wasm = _pair(a)
         best, hit = prove.climb(c_wasm, rust_wasm, (a.bytes,) if a.bytes else rnd.RUNGS, examples=examples, seconds=a.seconds)
     except (ValueError, OSError, build.CompileError) as e:
@@ -112,7 +112,8 @@ def cmd_prove(a) -> int:
         print(f"BROKEN: input {hit[0].hex() or '(empty)'} cap {hit[1]}: {v.detail}")
         return 1
     if not best:
-        print("nothing proven: too hard for the time given")
+        why = prove.search(c_wasm, rust_wasm, a.bytes or 1, seconds=5, examples=examples).get("why", "too hard for the time given")
+        print("nothing proven: " + ("the prover does not support floating point" if why.endswith(("type 0x7c", "type 0x7d")) else why))
     return 0 if best else 1
 
 
@@ -292,7 +293,7 @@ def cmd_certify(a) -> int:
 
 
 def cmd_check_cert(a) -> int:
-    from . import anchor, cert, job
+    from . import anchor, cert
     c = json.loads(Path(a.cert).read_text())
     if c.get("kind") in ("v5-dns","v51-dns"):
         from . import v5_cert
@@ -321,9 +322,17 @@ def main():
     t = sp.add_parser("translate")
     t.add_argument("file")
     t.add_argument("--fn", default="target", help="C function to expose through the byte-buffer ABI")
+    t.add_argument("--examples", type=Path, help="lines of HEX CAP that show what inputs look like")
     t.add_argument("--candidate", type=Path, help="verify supplied Rust offline without contacting a model")
     t.add_argument("-o", "--output")
     t.add_argument("--break-seconds", type=float, default=30)
+    x = sp.add_parser("extract", help="turn one function of a C project into a job")
+    x.add_argument("file", type=Path)
+    x.add_argument("function")
+    x.add_argument("--project", type=Path, help="where its other files are (default: the enclosing Git checkout, or the folder of the file)")
+    x.add_argument("-I", dest="include", type=Path, action="append", default=[], help="an extra folder for headers")
+    x.add_argument("--example", action="append", default=[], metavar="TEXT", help="contents of the function's first buffer, up to 128 bytes; repeat for more")
+    x.add_argument("-o", "--output", type=Path, default=Path("job"), help="folder for job.c and examples.txt")
     pr = sp.add_parser("prove", help="prove a translation for every input up to a length, or break it")
     ck = sp.add_parser("check-proof", help="replay a proof against freshly compiled sources")
     for x in (pr, ck):
@@ -403,7 +412,7 @@ def main():
         except (ValueError, KeyError, OSError, TypeError):
             ap.error("check the mailbox, operator material, testnet RPC and isolated role configuration")
     sys.exit({"replay": cmd_replay, "translate": cmd_translate, "verify": cmd_verify, "certify": cmd_certify, "check-cert": cmd_check_cert, "prove": cmd_prove,
-              "check-proof": cmd_check_proof}[a.cmd](a))
+              "check-proof": cmd_check_proof, "extract": extract.cli}[a.cmd](a))
 
 
 if __name__ == "__main__":

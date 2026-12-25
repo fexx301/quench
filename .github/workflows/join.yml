@@ -1,0 +1,30 @@
+name: join-guide
+# Follows docs/join.md on a clean Linux machine, with the commands read from the document itself.
+on:
+  push:
+    paths: [docs/join.md, docs/extract.md, .github/workflows/join.yml, pyproject.toml, engine/**, prover/**, quench/**, examples/**]
+  schedule:
+    - cron: "17 5 * * 1"  # and every Monday, because the packages it installs change too
+jobs:
+  follow:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with: { path: guide }
+      - name: What the guide says to install first
+        run: sudo apt-get update -qq && sudo apt-get install -y -qq python3-venv bubblewrap
+      - name: Section 1 of the guide, word for word
+        run: |
+          python3 - <<'PY'
+          import re, os
+          text = open("guide/docs/join.md").read()
+          block = re.search(r"## 1\. Install.*?```sh\n(.*?)```", text, re.S)[1]
+          # the same version that is being tested, instead of the one on main
+          block = block.replace("git clone https://github.com/fexx301/quench", f"git clone {os.getcwd()}/guide quench")
+          open("install.sh", "w").write("set -eo pipefail\n" + block)
+          PY
+          cat install.sh
+          bash install.sh | tee install.log
+          grep -x "gate: ACCEPTED" install.log || (echo "The guide promises this line" && exit 1)
+      - name: The miner starts as far as it can without a wallet
+        run: cd quench && . .venv/bin/activate && python neurons/miner.py --help

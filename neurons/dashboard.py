@@ -13,6 +13,7 @@ import argparse
 import csv
 import gzip
 import hashlib
+import ipaddress
 import json
 import re
 import sys
@@ -369,7 +370,43 @@ class _HardenedDashboardServer(ThreadingHTTPServer):
     allow_reuse_address = True
 
 
-def handler(log: Log, page: Path, rehearsals=None):
+class OpenBoard:
+    """The public board of the escrow jobs (quench/desk.py). Anyone may write, and the chain decides what is kept. A write can
+    cost a chain read, so each visitor has a ration, and so has the whole host."""
+    EACH, ALL = 40, 240  # per minute. shortcut: a crowd of addresses can still use up ALL, let known validators past it if that happens
+
+    def __init__(self, board):
+        self.board, self.lock, self.recent = board, threading.Lock(), []
+
+    def put(self, name: str, body: bytes, visitor: str) -> tuple[int, str]:
+        from quench.desk import Refused as NotKept
+        with self.lock:
+            now = time.time()
+            self.recent = [(t, v) for t, v in self.recent if now - t < 60]
+            if len(self.recent) >= self.ALL or sum(v == visitor for _, v in self.recent) >= self.EACH:
+                return 429, "too many writes, try again in a minute"
+            self.recent.append((now, visitor))
+        try:
+            self.board.put(name, json.loads(body))
+        except (NotKept, KeyError, TypeError, ValueError, AttributeError, IndexError, RuntimeError) as e:  # RecursionError is a RuntimeError
+            return 400, str(e)[:200] or type(e).__name__
+        except OSError:
+            return 503, "the chain does not answer, try again"
+        return 200, "kept"
+
+
+def visitor(address: str, forwarded: str | None) -> str:
+    """Who is asking. Only our own web server, on this machine, may say so for somebody else. One IPv6 network counts as one."""
+    if forwarded and ipaddress.ip_address(address).is_loopback:
+        address = forwarded.split(",")[-1].strip()
+    try:
+        ip = ipaddress.ip_address(address)
+    except ValueError:
+        return "unknown"
+    return str(ip) if ip.version == 4 else str(ipaddress.ip_network(f"{ip}/64", strict=False))
+
+
+def handler(log: Log, page: Path, rehearsals=None, board: OpenBoard | None = None):
     class H(BaseHTTPRequestHandler):
         def setup(self):
             super().setup()
@@ -409,8 +446,21 @@ def handler(log: Log, page: Path, rehearsals=None):
                 return self._json(e.args[0], {"error": e.args[1]})
             self._json(202, {"id": jid})
 
+        def do_PUT(self):  # noqa: N802
+            from quench.desk import MAX_DOC
+            size = self.headers.get("Content-Length") or ""
+            if board is None or not self.path.startswith("/board/") or not re.fullmatch(r"\d{1,7}", size) or int(size) > MAX_DOC:
+                return self._send(404 if board is None else 400, b"not a board entry", "text/plain")
+            code, why = board.put(self.path.removeprefix("/board/"), self.rfile.read(int(size)), visitor(self.client_address[0], self.headers.get("X-Forwarded-For")))
+            self._send(code, why.encode(), "text/plain")
+
         def do_GET(self):  # noqa: N802
             path = self.path.split("?", 1)[0]
+            if board and path.startswith("/board/"):
+                try:
+                    return self._json(200, board.board.get(path.removeprefix("/board/")))
+                except ValueError as e:
+                    return self._json(404, {"error": str(e)})
             if path in ("/", "/index.html"):
                 return self._send(200, page.read_bytes(), "text/html; charset=utf-8")
             if path == "/api/allocation":
@@ -489,13 +539,19 @@ def main():
     ap.add_argument("--interval", type=int, default=600, help="the validator's --interval, for the next-round countdown")
     ap.add_argument("--network", default="test", help="chain to read the neuron roster from ('none' = built-in list)")
     ap.add_argument("--netuid", type=int, default=692)
+    ap.add_argument("--board", type=Path, help="folder for the public board of the escrow jobs (off without it)")
     ap.add_argument("--rehearsals", action="store_true",
                     help="let visitors start free, rate-limited local rehearsals (uses this host's CPU)")
     a = ap.parse_args()
+    board = None
+    if a.board:
+        from quench import anchor, desk
+        from quench.v5_cert import POOLED
+        board = OpenBoard(desk.Board(a.board, desk.Remembering(anchor._rpc, POOLED.escrow)))
     srv = _HardenedDashboardServer(
         (a.host, a.port),
         handler(Log(Path(a.rounds), a.interval, Roster(None if a.network == "none" else a.network, a.netuid)),
-                ROOT / "dashboard" / "index.html", Rehearsals() if a.rehearsals else None),
+                ROOT / "dashboard" / "index.html", Rehearsals() if a.rehearsals else None, board),
     )
     print(f"dashboard on http://{a.host}:{a.port}", flush=True)
     srv.serve_forever()

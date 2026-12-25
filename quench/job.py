@@ -29,12 +29,12 @@ V3_ESCROWS = {ESCROW_V3.lower(), ESCROW_V3_Q2.lower()}
 
 
 def load_examples(text: str) -> list[tuple[bytes, int]]:
-    """One example per line: `<hex input> <cap>`; blank lines and lines starting with # are skipped."""
+    """One example per line: `<hex input or -> [cap]`; blank lines and lines starting with # are skipped."""
     out = []
     for ln in text.splitlines():
         if ln.strip() and not ln.lstrip().startswith("#"):
-            hx, cap = ln.split()[:2]
-            out.append((bytes.fromhex(hx), int(cap)))
+            hx, *cap = ln.split()
+            out.append((bytes.fromhex("" if hx == "-" else hx), int(cap[0]) if cap else 4096))
     return out
 
 

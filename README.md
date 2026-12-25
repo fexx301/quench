@@ -153,7 +153,7 @@ coordinator verifies each signed envelope before relaying it. This is rehearsed 
 | Kills with witnesses on chain, 10% subnet staking | An advantage over a centralised fuzzing baseline ([competition.md](docs/competition.md)) |
 | | Mainnet registration, or any production scale |
 
-Rehearsed locally, not on testnet: the separate-voter protocol, with separate signer processes and directories on one machine and a disposable Anvil chain.
+Rehearsed locally, not on testnet: the separate-voter protocol, with separate signer processes and directories on one machine and a disposable Anvil chain, and [jobs that run themselves](docs/desk.md) from post to payout, with every role in its own process.
 
 Full component list: [what is real and what isn't yet](#what-is-real-and-what-isnt-yet).
 
@@ -250,7 +250,12 @@ Details, attacks and residual risks: [`docs/MECHANISM.md`](docs/MECHANISM.md). E
 See the [fixed benchmark and all results](docs/benchmark-v1.md) and
 [v4 testnet settlement and cost scenarios](docs/fee-market.md).
 
+**Bring a function of your own project.** One command takes it out, with the helpers, types and tables it needs from other files, and
+builds a job that compares everything a caller could see. It has done this for cJSON's complete parser ([guide and limits](docs/extract.md),
+[example](examples/cjson)).
+
 ```bash
+python -m quench extract src/packet.c parse_header -o job     # job/job.c and job/examples.txt
 python -m quench prove yours.c yours.rs --fn name     # how far it can be proven, or an input that breaks it
 python -m quench translate examples/base64_decode.c   # LLM translation + local break attempt + proof
 python -m quench verify                               # re-check the validator's round log
@@ -260,7 +265,7 @@ Go-to-market pitch: [`docs/PITCH.md`](docs/PITCH.md). Next to c2rust: its output
 
 ## Quick start
 
-Requires Python ≥ 3.11 and rustup (the pinned rustc 1.95.0 and its wasm32 target install from `rust-toolchain.toml`). The C compiler comes with the Python dependencies.
+Requires Python 3.11 to 3.14 and rustup (the pinned rustc 1.95.0 and its wasm32 target install from `rust-toolchain.toml`). The C compiler comes with the Python dependencies.
 
 ```bash
 python -m venv .venv && .venv/bin/pip install -e '.[dev]'
@@ -568,6 +573,8 @@ Full escrow run: [`docs/escrow-run.md`](docs/escrow-run.md).
 | Request-bound responses, UID participation checks, pre-assignment WASM deduplication and separate C fuel verdicts | Deployed to six miners and both validators on testnet 692 in [ae2bcd8](https://github.com/fexx301/quench/commit/ae2bcd8f9a032930439907ad7d0e3868b4f001a7). All six miners returned request-bound replies. |
 | [Named function CLI, bounded C library support and operator guides](docs/operators.md) | Installed and checked on the testnet host. The compiler accepts the documented standard headers. |
 | [V4 escrow](docs/fee-market.md) | Local Foundry and Anvil tests passed. The [read-only testnet check](docs/fee-market.md#testnet-eligibility) passed for translator UID 1, breaker UID 2 and voters 0 and 3. V4 deployed alongside v3 at block 8657981 and settled [job 0](docs/jobs/redis_crc16_v4.md), [jobs 1 and 2](docs/jobs/v4-migration.md) and [job 5](docs/jobs/picohttpparser_chunked_v4_run3.md). Jobs 3 and 4 expired and were refunded. |
+| [`quench extract`](docs/extract.md): one function of a C project, with what it needs from other files, as a job. Parts of the C library come from [`quench/libc.c`](quench/libc.c), tested against the system's own | real, tested locally. No customer has used it yet |
+| [Escrow jobs that run themselves](docs/desk.md) on V5.1: every role watches the chain and does its own next step | Local Anvil rehearsals and tests passed. Not run on testnet yet |
 | [Independent validator workflow](docs/independent-validation.md) | Separate signers verified two live jobs under one owner. An outside operator and customer-supplied job remain outstanding. |
 | `QuenchEscrow` v2 at `0x1Fde4C1FD9Aa3b909be00620883280CeCd9277DA` (`contracts/src/QuenchEscrowV2.sol`) | real; Job 0 ([`docs/escrow-run.md`](docs/escrow-run.md)) used a scripted driver; Jobs 1 (`fnmatch`) and 2 (`dn_comp`) ran live miner traffic end to end |
 | Validator A anchors every sixth round on the Bittensor EVM. `quench replay` checks a public round and `quench verify` reads local anchors back | real |

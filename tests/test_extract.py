@@ -1,0 +1,182 @@
+"""quench/extract.py turns functions of real C projects into jobs. What a job does not compare, a wrong translation can get away with,
+so most of these tests are about what the harness must notice."""
+import re
+import subprocess
+import sys
+import zlib
+from pathlib import Path
+
+import pytest
+
+from quench import build, extract, job, judge, prove, sandbox
+
+ROOT = Path(__file__).resolve().parent.parent
+
+HEADER = """
+#include <stddef.h>
+#include <stdint.h>
+struct packet { uint8_t kind; uint16_t size; char name[8]; };
+int packet_read(const uint8_t *p, size_t n, struct packet *out);
+int weigh(const uint8_t *p, size_t n);
+"""
+READ = """
+#include <string.h>
+#include "packet.h"
+int packet_read(const uint8_t *p, size_t n, struct packet *out) {
+    if (n < 3) return -1;
+    out->kind = p[0];
+    out->size = (uint16_t)(p[1] << 8 | p[2]);
+    memcpy(out->name, p + 3, n - 3 < 8 ? n - 3 : 8);
+    return weigh(p, n);
+}
+"""
+WEIGH = """
+#include "packet.h"
+extern const int weights[4];
+static int one(uint8_t b);
+int weigh(const uint8_t *p, size_t n) { int t = 0; for (size_t i = 0; i < n; i++) t += one(p[i]); return t; }
+static int one(uint8_t b) { return weights[b & 3]; }
+"""
+
+
+def project(tmp_path, **files):
+    for name, text in files.items():
+        path = tmp_path / name.replace("_h", ".h").replace("_c", ".c")
+        path.write_text(text)
+    return extract.Project(tmp_path)
+
+
+def single(tmp_path, text):
+    return project(tmp_path, a_c="#include <stddef.h>\n#include <stdint.h>\n#include <stdlib.h>\n#include <string.h>\n" + text).file(tmp_path / "a.c")
+
+
+def answer(made, i=0):
+    return sandbox.Runner(build.compile_c(made["c"])).run(*made["examples"][i])
+
+
+def test_the_c_library_matches_the_systems_own(tmp_path):
+    """Millions of random strings, numbers and formats, among them decimals exactly halfway between two doubles."""
+    names = [n for n in extract.LIBRARY if not n.startswith("q_")]
+    (tmp_path / "names.h").write_text("".join(f"#define {n} our_{n}\n" for n in names))
+    (tmp_path / "unnames.h").write_text("".join(f"#undef {n}\n" for n in names))
+    subprocess.run([build._zig_cc()[0], "cc", "-O1", "-w", "-fno-builtin", "-fsanitize=undefined", "-fno-sanitize-recover=all", "-I", str(tmp_path),
+                    str(ROOT / "tests/c/libc_check.c"), "-o", str(tmp_path / "check"), "-lm"], check=True, timeout=120)
+    r = subprocess.run([str(tmp_path / "check")], capture_output=True, text=True, timeout=120)
+    assert r.returncode == 0, r.stderr
+    assert int(r.stdout.split()[0]) > 5_000_000
+
+
+def test_a_function_brings_what_it_needs_from_other_files(tmp_path):
+    p = project(tmp_path, packet_h=HEADER, read_c=READ, weigh_c=WEIGH, tables_c="const int weights[4] = {1, 10, 100, 1000};\n")
+    made = extract.make(p.file(tmp_path / "read.c"), "packet_read", (b"\x07\x01\x02hello",))
+    assert made["functions"] == ["one", "packet_read", "weigh"]
+    assert made["interface"] == ["p: input", "n: length", "out: struct that may change", "result: int"]
+    total = sum((1, 10, 100, 1000)[b & 3] for b in b"\x07\x01\x02hello")
+    out = answer(made).output
+    assert out[:4] == total.to_bytes(4, "little")                      # the result
+    assert out[4:] == b"\xff" b"\x07" b"\x02\x01" b"\x05\x00hello"     # one new object: kind, size, name
+    assert len(job.hidden_tests(made["c"], made["examples"], "t", 200)) == 200
+
+
+def test_everything_reachable_is_compared(tmp_path):
+    """A wrong value deep in a returned structure changes the answer."""
+    lists = """
+    struct node { struct node *next, *first; int value; char *text; };
+    struct node *build(const char *s) {
+        struct node *head = 0, **end = &head;
+        for (; *s; s++) {
+            struct node *n = calloc(1, sizeof *n);
+            if (!n) return head;
+            n->value = *s * %s; n->text = malloc(2); n->text[0] = *s; n->text[1] = 0; n->first = head ? head : n;
+            *end = n; end = &n->next;
+        }
+        return head;
+    }"""
+    texts = (b"abc",)
+    right, wrong = (answer(extract.make(single(tmp_path, lists % x), "build", texts)).output for x in ("2", "(s[1] ? 2 : 3)"))
+    assert right != wrong and right.count(b"\xff\x01\x00") == 3        # three texts of one letter, each seen
+    assert (2 * ord("c")).to_bytes(4, "little") in right and (3 * ord("c")).to_bytes(4, "little") in wrong
+
+
+def test_writes_through_a_pointer_are_compared(tmp_path):
+    """The output goes through `to`. An earlier harness aimed it at the input, and saw none of it."""
+    made = extract.make(single(tmp_path, """
+    int copy(const char *from, const char *end, char **to) {
+        int n = 0;
+        for (; from < end; from++, n++) *(*to)++ = (char)(*from ^ 1);
+        return n;
+    }"""), "copy", (b"hello",))
+    assert bytes(b ^ 1 for b in b"hello") in answer(made).output
+
+
+def test_global_state_is_compared(tmp_path):
+    made = extract.make(single(tmp_path, "static struct { int at; const char *text; } last;\nint find(const char *s, char c) { int i = 0; while (s[i] && s[i] != c) i++;"
+                                         " last.at = i; last.text = s + i; return s[i] == c; }"), "find")
+    assert "last: global that may change" in made["interface"]
+
+
+def test_small_channels_are_compared_or_named(tmp_path):
+    """An enum above 255, errno, memory behind a const struct, and a static variable that no caller can read."""
+    made = extract.make(single(tmp_path, """
+    #include <errno.h>
+    enum level { LOW = 1, HIGH = 70000 };
+    struct view { char *text; size_t length; };
+    enum level f(const struct view *v) {
+        static int calls;
+        calls++;
+        if (v->length > 2) { v->text[1] = '!'; errno = EINVAL; return HIGH; }
+        return LOW;
+    }"""), "f", (b"hello",))
+    out = answer(made).output
+    assert out.startswith((70000).to_bytes(4, "little")) and b"h!llo" in out and out.endswith((28).to_bytes(4, "little"))
+    assert "errno: compared" in made["interface"] and "not compared: calls in f()" in made["interface"]
+
+
+@pytest.mark.parametrize("why, code", [
+    ("declares const", "int f(const char *s, size_t n) { if (n > 2) ((char *)s)[1] = 7; int t = 0; for (size_t i = 0; i < n; i++) t += s[i]; return t; }"),
+    ("outside its arguments", "int f(const uint8_t *s, size_t n) { int t = (s + 1100)[n]; for (size_t i = 0; i < n; i++) t += s[i]; return t; }"),
+    ("outside its arguments", "int f(const uint8_t *s) { uint8_t *p = malloc(8); return s[0] + p[5]; }"),
+    ("undefined, or runs", "int f(int (*g)(int), int x) { return g(x); }"),
+    ("calls time", "long time(long *); int f(const char *s) { return (int)time(0) + s[0]; }"),
+    ("variable arguments", "int f(const char *s, ...) { return s[0]; }"),
+    ("nearly the same answer", "int f(const char *s) { return s == 0; }"),
+    ("nothing it does", "void f(const char *s) { (void)s; }"),
+    ("no definition of f", "int g(void) { return 1; }"),
+])
+def test_what_cannot_be_judged_is_refused_with_a_reason(tmp_path, why, code):
+    with pytest.raises(extract.Unsupported, match=why):
+        extract.make(single(tmp_path, code), "f")
+
+
+def test_what_is_left_out_is_named(tmp_path):
+    made = extract.make(single(tmp_path, """
+    #include <stdio.h>
+    struct box { int n; void *(*grow)(size_t); void (*report)(int); FILE *log; };
+    int f(struct box *b, const char *s) { fprintf(stderr, "%s", s); char *p = b->grow(4); p[0] = s[0]; b->n += p[0]; return b->n; }"""), "f")
+    assert made["interface"][-3:] == ["left empty: report, log", "not compared: what log points to", "printing: dropped"]
+
+
+def test_the_command_writes_a_job(tmp_path):
+    single(tmp_path, "static int skip(const char *s) { int n = 0; while (s[n] == ' ') n++; return n; }\nint indent(const char *s) { return 4 * skip(s); }")
+    r = subprocess.run([sys.executable, "-m", "quench", "extract", str(tmp_path / "a.c"), "indent", "--example", "   x", "-o", str(tmp_path / "out")],
+                       capture_output=True, text=True, cwd=ROOT, timeout=120)
+    assert r.returncode == 0, r.stderr
+    assert "indent with 1 function it calls" in r.stdout
+    examples = job.load_examples((tmp_path / "out/examples.txt").read_text())
+    c = (tmp_path / "out/job.c").read_text()
+    assert examples[0][0].startswith(b"\x04   x") and re.search(r"\bskip\(", c)
+    assert sandbox.Runner(build.compile_c(c)).run(*examples[0]).output[:4] == (12).to_bytes(4, "little")
+
+
+@pytest.mark.parametrize("name", ["parser", "escape"])
+def test_the_cjson_example_holds(name):
+    """examples/cjson: two jobs taken out of cJSON, with safe Rust for both and a proof for the second."""
+    d = ROOT / "examples/cjson" / name
+    c, rust, examples = (d / "job.c").read_text(), (d / "job.rs").read_text(), job.load_examples((d / "examples.txt").read_text())
+    gate, fail = job.run_tests(c, rust, job.hidden_tests(c, examples, "example", 2000))
+    assert gate.code == judge.ACCEPTED and fail is None
+    wrong = rust.replace("0x3FF) << 10", "0x3FF) << 9")  # one slip in a surrogate pair, and it shows
+    assert wrong != rust and job.run_tests(c, wrong, job.hidden_tests(c, examples, "example", 2000))[1]
+    if (d / "proof.qp.z").exists():
+        [row] = prove.check_all(build.compile_c(c), build.compile_rust(rust), zlib.decompress((d / "proof.qp.z").read_bytes()))
+        assert row["bytes"] == 32

@@ -1,0 +1,136 @@
+# Bring your own C
+
+One command turns a function of a C project into a job: a single C file that compiles alone, and example inputs.
+
+```bash
+python -m quench extract cJSON/cJSON.c cJSON_ParseWithLengthOpts --example '{"a":[1,2.5]}' -o job
+```
+
+```
+cJSON_ParseWithLengthOpts with 12 functions it calls
+  value                    input
+  buffer_length            length
+  return_parse_end         cursor
+  require_null_terminated  number
+  result                   cJSON *
+  global_error             global that may change
+  not compared             new memory behind json after its first zero byte
+25 examples; 1,000 tests made from them gave 112 different answers
+wrote job/job.c and job/examples.txt
+```
+
+From there it is a job like any other:
+
+```bash
+python -m quench translate job/job.c --examples job/examples.txt -o job/job.rs   # or write the Rust yourself and pass --candidate
+python -m quench prove job/job.c job/job.rs --examples job/examples.txt
+python neurons/desk.py post job/job.c job/examples.txt --fee 0.003 --key keys.json#customer
+```
+
+## What it does
+
+1. **Collects the code.** clang parses the file. The function, and every type, table and helper it uses, is copied out in order, from other
+   files of the project too. If two files define the same name, it stops instead of guessing.
+2. **Fixes the C library.** Calls like `strlen`, `strtol`, `snprintf`, `malloc` or `qsort` go to [`quench/libc.c`](../quench/libc.c), which is
+   copied into the job, so everyone sees the same rules. A test compares it with the system's own library on over 6 million random
+   inputs, including decimals that lie exactly halfway between two doubles.
+3. **Builds a harness** from the parameter types. It fills the arguments from the input bytes, calls the function once, and writes down
+   what a caller could see afterwards.
+4. **Tests the job before it writes it.** The job must compile alone, be defined on simple inputs, and tell them apart. A second copy of
+   it puts junk around every object, on the stack and in fresh memory. If any of 1,000 answers differ, the C reads memory that is not its
+   own, and no fair comparison is possible.
+
+| In the C | In the harness |
+|---|---|
+| `const char *s`, `uint8_t *p`, `void *` | a buffer of 1,024 bytes, filled with up to 128 |
+| `size_t len`, `int n`, `count` after a buffer | the length of that buffer |
+| `const char *end`, `limit` after a buffer | a pointer to its end |
+| `const char **p` | a cursor into the text. Its final position is compared |
+| `struct s *`, `struct s` | a struct with every member filled, and most of the time the structs it links to |
+| `int *`, `double *` | an array of up to 16 values. One value if its name says length |
+| an allocator or comparison callback | a working one |
+
+## What is compared, and what is not
+
+**Compared:** the result, every buffer and struct that may change, everything they link to (each object once, so trees and lists with
+loops are fine), global variables of that file, and `errno`. An argument that the function promises not to change is checked to be
+unchanged.
+
+**Named in the output when it applies:** callbacks and links to unknown types, which stay empty; variables in other files and static
+variables inside functions; memory of unknown length behind raw byte pointers, which is read up to its first zero; and anything printed.
+
+**Not covered at all:** a sequence of calls. The harness makes one call from the program's initial state. To test a sequence, such as
+init, update and final, write a small C function that makes those calls and extract that one.
+
+## How much real C this covers
+
+Measured on December 25, 2026 on the 29 open-source projects of the [unseen benchmark](unseen-v1), at the commits in
+[`extract-survey.tsv`](extract-survey.tsv): every function of library code with at least two branches and 60 to 4,000 syntax nodes.
+
+**1,883 of 9,336 functions become jobs (20.2%).** Before this, our rules for picking test functions accepted at most 255 of them (2.7%).
+
+<details>
+<summary><b>By project</b></summary>
+
+| Project | Functions | Old rules | Now |
+|---|---:|---:|---:|
+| nginx/nginx | 1,986 | 17 | 154 (8%) |
+| curl/curl | 1,570 | 29 | 313 (20%) |
+| libtom/libtomcrypt | 845 | 73 | 421 (50%) |
+| libevent/libevent | 755 | 3 | 28 (4%) |
+| libuv/libuv | 666 | 3 | 16 (2%) |
+| lua/lua | 475 | 5 | 52 (11%) |
+| c-ares/c-ares | 466 | 20 | 177 (38%) |
+| Mbed-TLS/mbedtls | 408 | 2 | 9 (2%) |
+| lwip-tcpip/lwip | 393 | 7 | 68 (17%) |
+| kkos/oniguruma | 381 | 10 | 163 (43%) |
+| jedisct1/libsodium | 178 | 24 | 63 (35%) |
+| libexpat/libexpat | 144 | 12 | 29 (20%) |
+| attractivechaos/klib | 132 | 3 | 31 (23%) |
+| yaml/libyaml | 130 | 1 | 43 (33%) |
+| commonmark/cmark | 121 | 5 | 56 (46%) |
+| akheron/jansson | 107 | 6 | 34 (32%) |
+| madler/zlib | 100 | 6 | 44 (44%) |
+| richgel999/miniz | 90 | 7 | 26 (29%) |
+| DaveGamble/cJSON | 64 | 7 | 52 (81%) |
+| nothings/stb | 61 | 2 | 7 (11%) |
+| nanopb/nanopb | 59 | 0 | 27 (46%) |
+| libinjection/libinjection | 51 | 4 | 28 (55%) |
+| lloyd/yajl | 46 | 4 | 15 (33%) |
+| codeplea/tinyexpr | 32 | 0 | 5 (16%) |
+| Cyan4973/xxHash | 31 | 1 | 6 (19%) |
+| atomicobject/heatshrink | 25 | 0 | 6 (24%) |
+| JuliaStrings/utf8proc | 11 | 4 | 5 (45%) |
+| nodejs/http-parser | 7 | 0 | 4 (57%) |
+| benhoyt/inih | 2 | 0 | 1 (50%) |
+
+</details>
+
+| Not a job because | Functions |
+|---|---:|
+| uses something outside the project | 4,585 |
+| does not compile alone | 1,215 |
+| undefined on most simple inputs | 537 |
+| looks outside its arguments | 327 |
+| too few distinct answers | 223 |
+| spread over files that clash | 196 |
+| needs a type we cannot build | 194 |
+| takes a callback | 88 |
+| variable arguments | 36 |
+| nothing it does is visible to a caller | 30 |
+| more than ten parameters | 19 |
+| it writes to an argument that it declares const | 3 |
+
+- Some of these refusals are right. A function that needs the network, the clock or another process cannot be judged by comparing bytes.
+- Projects such as nginx, libuv and curl configure themselves for an operating system. They were parsed as they are in Git, without
+  running their build, so parts of them do not compile here. Submodules were not fetched either, which costs mbedtls most of its code.
+- Being a job means that it can be judged fairly. It says nothing about how hard the translation is, and the automatic examples are weak for
+  functions with a strict input format. Pass a few real inputs with `--example`.
+
+Repeat it with `python scripts/extract_survey.py CHECKOUTS`.
+
+## A worked example
+
+[`examples/cjson`](../examples/cjson) holds two jobs taken out of cJSON this way, with safe Rust for both: its complete parser, which found
+no difference in 5,000 hidden tests and 60 seconds of fuzzing, and its `\u` escape decoder, which is proven for every input of up to
+32 bytes.

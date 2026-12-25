@@ -6,7 +6,7 @@ You need a Linux machine with a public IP address and one open TCP port. A small
 
 ## 1. Install
 
-Install Python 3.11 or later, [rustup](https://rustup.rs) and, on Linux, `bubblewrap`, which sandboxes the compiler.
+Install Python 3.11 to 3.14 (the Bittensor package does not support 3.15 yet), [rustup](https://rustup.rs) and, on Linux, `bubblewrap`, which sandboxes the compiler.
 
 ```sh
 git clone https://github.com/fexx301/quench && cd quench

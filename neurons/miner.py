@@ -55,8 +55,8 @@ class ValidatorGate:
             return hotkey in self.allowed
 
 
-def llm_translate(task_id: str, c_src: str) -> str | None:
-    return translate.translate(c_src, log=lambda m: print(f"[translate {task_id}] {m}", flush=True), careful=True)
+def llm_translate(task_id: str, c_src: str, examples=()) -> str | None:
+    return translate.translate(c_src, log=lambda m: print(f"[translate {task_id}] {m}", flush=True), careful=True, examples=examples)
 
 
 def rules_translate(task_id: str, c_src: str) -> str | None:
@@ -68,11 +68,11 @@ def rules_translate(task_id: str, c_src: str) -> str | None:
         return None
 
 
-def either_translate(task_id: str, c_src: str) -> str | None:
+def either_translate(task_id: str, c_src: str, examples=()) -> str | None:
     """The model while it can answer, and the free rules when it cannot. The model's Rust scores higher
     (docs/quality.md), but a spent budget or a provider failure should not cost a whole round."""
     try:
-        rust = llm_translate(task_id, c_src)
+        rust = llm_translate(task_id, c_src, examples)
     except build.CompileError:
         raise  # the C itself is at fault, so the rules cannot help
     except Exception as e:  # budget reached, empty reply, network or provider error. None means it never got it right
@@ -204,7 +204,8 @@ def _break_one_target(args: tuple) -> tuple[str, str, tuple[str, int] | None, tu
     return task_id, target, (hit[0].hex(), hit[1]) if hit else None, (best["bytes"], best["proof"]) if best else None
 
 
-def breaker_routes(workers: int | None = None, hotkey: str = "", idle: bool = False):
+def breaker_routes(workers: int | None = None, hotkey: str = "", idle: bool = False, payee: str | None = None):
+    """`payee` is the EVM address escrow jobs should pay. It goes into every signed answer."""
     max_workers = max(1, workers or min(8, os.cpu_count() or 1))
     proofs = Proofs()
     can_prove = prove.built()
@@ -283,7 +284,7 @@ def breaker_routes(workers: int | None = None, hotkey: str = "", idle: bool = Fa
                 elif proof:
                     proofs.add(known[target], *proof)
         claims = [proofs.claim(k, t) for k, t in known.items() if not t["witness"]]
-        return {"witnesses": found, "proofs": [c for c in claims if c]}
+        return {"witnesses": found, "proofs": [c for c in claims if c]} | ({"payee": payee} if payee else {})
 
     return {"/break": brk, "/proof": lambda caller, req: {"proof": proofs.claimed.get(str(req.get("sha256")))}}
 
@@ -299,6 +300,7 @@ def main():
     ap.add_argument("--strategy", choices=sorted(STRATEGIES), default="either",
                     help="translator only: a model, fixed rules, or the model with the rules as a fallback")
     ap.add_argument("--workers", type=int, default=None, help="parallel breaker worker processes (default: min(8, cores))")
+    ap.add_argument("--payee", help="breaker only: the EVM address, linked to this hotkey, that escrow jobs should pay")
     ap.add_argument("--no-idle", action="store_true", help="breaker only: don't go on proving between requests")
     ap.add_argument("--ip", default=None, help="address published on chain (default: LAN address)")
     ap.add_argument("--no-serve", action="store_true", help="never publish the endpoint on chain")
@@ -309,7 +311,7 @@ def main():
     role = chain.ROLE_TRANSLATOR if a.role == "translator" else chain.ROLE_BREAKER
     if not a.no_serve:  # publishes only when the chain's copy is stale (first run, or the address changed)
         chain.keep_published(a.network, w, a.netuid, a.port, role, ip=a.ip, log=lambda m: print(m, flush=True))
-    routes = translator_routes(w.hotkey.ss58_address, STRATEGIES[a.strategy]) if a.role == "translator" else breaker_routes(a.workers, w.hotkey.ss58_address, idle=not a.no_idle)
+    routes = translator_routes(w.hotkey.ss58_address, STRATEGIES[a.strategy]) if a.role == "translator" else breaker_routes(a.workers, w.hotkey.ss58_address, idle=not a.no_idle, payee=a.payee)
     srv = protocol.serve(a.port, w.hotkey, routes, ValidatorGate(sub, a.netuid))
     print(f"{a.role} {w.hotkey.ss58_address} listening on :{a.port}", flush=True)
     srv.serve_forever()
