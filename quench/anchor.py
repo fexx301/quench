@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import json
 import os
+import random
 import time
 import urllib.request
 from urllib.error import HTTPError
@@ -18,8 +19,15 @@ def _rpc(method: str, params: list, rpc_url: str | None = None, timeout: float =
     body = json.dumps({"jsonrpc": "2.0", "id": 1, "method": method, "params": params}).encode()
     req = urllib.request.Request(rpc_url or RPC, data=body, method="POST",
                                  headers={"Content-Type": "application/json"})
-    with urllib.request.urlopen(req, timeout=timeout) as r:
-        res = json.loads(r.read())
+    for wait in (1, 2, 4, 8, None):  # the public endpoint refuses who asks too often. Nothing was done with a refused request
+        try:
+            with urllib.request.urlopen(req, timeout=timeout) as r:
+                res = json.loads(r.read())
+            break
+        except HTTPError as e:
+            if e.code != 429 or wait is None:
+                raise
+            time.sleep(wait * random.uniform(1, 1.5))
     if "error" in res and res["error"]:
         raise RuntimeError(f"RPC {method} error: {res['error']}")
     return res.get("result")

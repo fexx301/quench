@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import random
 import re
 import secrets
 import time
@@ -79,6 +80,7 @@ class Escrow:
         self.rpc, self.address, self.account = rpc, to_checksum_address(address), account
         self.max_gas_price = max_gas_price
         self.chain_id = int(rpc("eth_chainId", []), 16)
+        self.known, self.hashes, self.identities = 0, {}, {}  # what will not change, or not soon
 
     @property
     def me(self) -> str:
@@ -88,7 +90,9 @@ class Escrow:
         return int(self.rpc("eth_blockNumber", []), 16)
 
     def block_hash(self, n: int) -> str:
-        return self.rpc("eth_getBlockByNumber", [hex(n), False])["hash"]
+        if n not in self.hashes:
+            self.hashes[n] = self.rpc("eth_getBlockByNumber", [hex(n), False])["hash"]
+        return self.hashes[n]
 
     def read(self, sig: str, *args, returns: str = "uint256"):
         raw = self.rpc("eth_call", [{"to": self.address, "data": v5.encode_call(sig, *args)}, "latest"])
@@ -96,21 +100,21 @@ class Escrow:
         return values[0] if len(values) == 1 else values
 
     def count(self) -> int:
-        """Batches so far. The contract has no counter, so look for the end."""
+        """Batches so far. The contract has no counter and never removes one, so look on from the last that was there."""
         def exists(i):
             try:
                 self.read("batches(uint256)", i, returns=BATCH)
                 return True
             except (RuntimeError, ValueError):
                 return False
-        high = 1
-        while exists(high - 1):
-            high *= 2
-        low = high // 2
-        while low < high:
-            mid = (low + high) // 2
-            low, high = (mid + 1, high) if exists(mid) else (low, mid)
-        return low
+        step = 1
+        while exists(self.known + step - 1):
+            self.known += step
+            step *= 2
+        while step > 1:
+            step //= 2
+            self.known += step if exists(self.known + step - 1) else 0
+        return self.known
 
     def batch(self, i: int) -> SimpleNamespace:
         customer, deadline, count, bonds, fee, window, audit, closed, covered, root = self.read("batches(uint256)", i, returns=BATCH)
@@ -124,11 +128,17 @@ class Escrow:
         return SimpleNamespace(idx=idx, owner=owner, reviewed=reviewed, live=live, disclosed=disclosed, root=root)
 
     def identity(self, who: str, role: str) -> bytes | None:
-        """The contract's name for this account's registration, or None if it may not act in that role."""
-        try:
-            return self.read(f"{role}Identity(address)", who, returns="bytes32")
-        except (RuntimeError, ValueError):
-            return None
+        """The contract's name for this account's registration, or None if it may not act in that role. Good for ten minutes: the
+        contract looks again before it does anything."""
+        key = who.lower(), role
+        at, identity = self.identities.get(key, (0, None))
+        if identity is None or time.monotonic() - at > 600:
+            try:
+                identity = self.read(f"{role}Identity(address)", who, returns="bytes32")
+            except (RuntimeError, ValueError):
+                return None
+            self.identities[key] = time.monotonic(), identity
+        return identity
 
     def send(self, sig: str, *args, value: int = 0) -> dict:
         """Simulate, then sign and send. A step someone else has just done fails here, before it costs anything."""
@@ -282,24 +292,35 @@ class Agent:
 
     def __init__(self, escrow: Escrow, board, log=print):
         self.escrow, self.board, self.log = escrow, board, log
-        self.first = 0  # batches before this one are finished
+        self.over: set[int] = set()  # batches that are finished
+        self.wait, self.due = 5, True  # blocks until it is worth looking again, and whether there may be something to collect
 
     def step(self) -> list[str]:
-        done, count = [], self.escrow.count()
-        for i in range(self.first, count):
-            batch = self.escrow.batch(i)
-            if batch.closed == batch.mask:
-                self.first += i == self.first
+        done, self.wait, now = [], 5, None
+        for i in range(self.escrow.count()):
+            if i in self.over:
                 continue
+            batch, now = self.escrow.batch(i), now or self.escrow.height()
+            if batch.closed == batch.mask or not batch.bonds and now > batch.deadline:
+                self.over.add(i)
+                self.due = True
+                continue
+            # a stage begins at a known block. Within the two stages where others vote, look every other block
+            stages = [t - now for t in (batch.deadline, batch.review, batch.reviewed_by, batch.end, batch.close) if t > now]
+            voting = batch.review <= now < batch.reviewed_by or batch.end <= now < batch.close
+            self.wait = min([self.wait, *stages, *[2] * voting])
             try:
-                did = self.act(batch, self.escrow.height())
+                did = self.act(batch, now)
             except (Refused, RuntimeError, OSError, TimeoutError, KeyError, ValueError, build.CompileError) as e:
                 self.log(f"batch {i}: {type(e).__name__} {str(e)[:200]}")
                 continue
             if did:
                 done.append(f"batch {i}: {did}")
                 self.log(done[-1])
-        return done + self.collect()
+        if done or self.due:
+            self.due = False
+            done += self.collect()
+        return done
 
     def act(self, batch, now: int) -> str | None:
         raise NotImplementedError
@@ -310,7 +331,7 @@ class Agent:
     def withdraw(self) -> list[str]:
         """Only once it is worth ten times the gas. Credits do not expire."""
         owed = self.escrow.read("claimable(address)", self.escrow.me)
-        if owed < 10 * WITHDRAW_GAS * int(self.escrow.rpc("eth_gasPrice", []), 16):
+        if not owed or owed < 10 * WITHDRAW_GAS * int(self.escrow.rpc("eth_gasPrice", []), 16):
             return []
         self.escrow.send("withdraw()")
         self.log(f"withdrew {owed / 1e18:g} TAO")
@@ -576,6 +597,7 @@ class Validator(Agent):
                 if hit:
                     found[i] = hit["x"]
             self.audited[key] = found
+            self.due = self.due or bool(found)
         if now < batch.end:
             return
         broken = self.audited[key]
@@ -596,19 +618,19 @@ class Validator(Agent):
     def collect(self):
         """An audit kill pays nobody, so nobody else would send it."""
         done = []
-        for i in range(self.first, self.escrow.count()):
-            batch = self.escrow.batch(i)
-            if not batch.end <= self.escrow.height() < batch.close:
+        for (i, idx), broken in self.audited.items():
+            if not broken or i in self.over:
                 continue
-            for idx in range(batch.bonds):
-                live = self.escrow.bond(i, idx).live
-                found = self.decision(i, idx, "kill", lambda a: a["breaker"] == NOBODY and live >> a["item"] & 1) if live else None
-                if found:
-                    args, votes = found
-                    self.escrow.send(f"kill(uint256,uint8,uint8,address,bytes,uint32,{v5.VOTE_ABI})", i, idx, args["item"], NOBODY,
-                                     bytes.fromhex(args["witness"]), args["cap"], votes)
-                    done.append(f"batch {i}: sent an audit kill")
-                    self.log(done[-1])
+            self.due = True  # until it is settled, look again
+            batch = self.escrow.batch(i)
+            live = self.escrow.bond(i, idx).live if batch.end <= self.escrow.height() < batch.close else 0
+            found = self.decision(i, idx, "kill", lambda a: a["breaker"] == NOBODY and live >> a["item"] & 1) if live else None
+            if found:
+                args, votes = found
+                self.escrow.send(f"kill(uint256,uint8,uint8,address,bytes,uint32,{v5.VOTE_ABI})", i, idx, args["item"], NOBODY,
+                                 bytes.fromhex(args["witness"]), args["cap"], votes)
+                done.append(f"batch {i}: sent an audit kill")
+                self.log(done[-1])
         return done
 
 
@@ -625,10 +647,12 @@ def post(escrow: Escrow, board, items: list, fee_each: int, *, ttl: int = 60, wi
     return batch
 
 
-def run(agent: Agent, every: float = 12) -> None:
+def run(agent: Agent, block: float = 12) -> None:
+    """`block` is the time between blocks. The public endpoint of the chain refuses those who ask too much, so sleep while nothing
+    can be due."""
     while True:
         try:
             agent.step()
         except Exception as e:  # the chain or the board is away: look again later
             agent.log(f"{type(e).__name__} {str(e)[:200]}")
-        time.sleep(every)
+        time.sleep(agent.wait * block * random.uniform(1, 1.2))

@@ -237,3 +237,23 @@ def test_who_a_visitor_is():
     assert visitor("203.0.113.9", "192.0.2.1") == "203.0.113.9"              # a stranger who connects directly cannot
     assert visitor("127.0.0.1", "2001:db8::1") == visitor("127.0.0.1", "2001:db8::2")  # one network, one ration
     assert visitor("127.0.0.1", "nonsense") == "unknown"
+
+
+def test_a_refused_request_waits_and_asks_again(monkeypatch):
+    """The public endpoint of the chain answers 429 to those who ask too often. Other errors are passed on at once."""
+    import io
+    from urllib.error import HTTPError
+    from quench import anchor
+    answers, waits = [429, 429, None], []
+    monkeypatch.setattr(anchor.time, "sleep", waits.append)
+
+    def urlopen(req, timeout):
+        code = answers.pop(0)
+        if code:
+            raise HTTPError(req.full_url, code, "no", {}, None)
+        return io.BytesIO(b'{"result": "0x10"}')
+    monkeypatch.setattr(anchor.urllib.request, "urlopen", urlopen)
+    assert anchor._rpc("eth_blockNumber", []) == "0x10" and len(waits) == 2 and waits[1] > waits[0]
+    answers[:] = [500]
+    with pytest.raises(HTTPError):
+        anchor._rpc("eth_blockNumber", [])

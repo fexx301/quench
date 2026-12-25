@@ -3,7 +3,8 @@
   python scripts/desk_rehearse.py [--functions 1] [--wrong]
 
 No process knows another. They share the chain and the public board, over HTTP, and nothing else. --wrong lets the translator
-hide a bug that the tests miss. Prints what each role did, then the gas it cost, by role and by step.
+hide a bug that the tests miss. Prints what each role did, then the gas it cost, by role and by step, and how often each asked
+the chain. A block takes a quarter of a second here, and the roles sleep in blocks, so that count is about what a testnet job asks.
 """
 from __future__ import annotations
 
@@ -41,11 +42,14 @@ def hotkey(name: str):
     return Keypair.create_from_uri(f"//Rehearsal{name}")
 
 
-def role(name: str, rpc_url: str, escrow: str, board_url: str, ports: dict, wrong: bool, folder: str):
+def role(name: str, rpc_url: str, escrow: str, board_url: str, ports: dict, wrong: bool, folder: str, asked):
     """One operator's machine."""
+    def rpc(method, params):
+        asked[NAMES.index(name)] += 1
+        return anchor._rpc(method, params, rpc_url)
     started = time.time()
     log = lambda m: print(f"{time.time() - started:6.1f} s  {name:<11} {m}", flush=True)  # noqa: E731
-    chain = desk.Escrow(lambda method, params: anchor._rpc(method, params, rpc_url), escrow, key(NAMES.index(name)))
+    chain = desk.Escrow(rpc, escrow, key(NAMES.index(name)))
     board = desk.RemoteBoard(board_url)
     if name == "translator":
         known = {c: rust for c, rust, _ in map(paid, JOBS)}
@@ -67,7 +71,7 @@ def role(name: str, rpc_url: str, escrow: str, board_url: str, ports: dict, wron
     else:
         breakers = [dict(uid=uid, hotkey=hotkey(b).ss58_address, url=f"http://127.0.0.1:{ports[b]}") for uid, b in ((2, "breaker"), (3, "breaker2"))]
         agent = desk.Validator(chain, board, lambda: breakers, hotkey(name), turn=int(name == "validator_b"), budget_s=6, log=log)
-    desk.run(agent, every=.5)
+    desk.run(agent, block=.25)
 
 
 def free_port() -> int:
@@ -99,7 +103,8 @@ def main():
         board_url = f"http://127.0.0.1:{web.server_address[1]}/board"
         ports = {b: free_port() for b in ("breaker", "breaker2")}
         ctx = multiprocessing.get_context("spawn")
-        procs = [ctx.Process(target=role, args=(n, rpc.url, bench.escrow, board_url, ports, a.wrong, folder), daemon=True) for n in NAMES[1:]]
+        asked = ctx.Array("i", len(NAMES))
+        procs = [ctx.Process(target=role, args=(n, rpc.url, bench.escrow, board_url, ports, a.wrong, folder, asked), daemon=True) for n in NAMES[1:]]
         for p in procs:
             p.start()
         try:
@@ -137,7 +142,7 @@ def main():
             names["0x" + desk.keccak(text=s)[:4].hex()] = s.split("(")[0]
         live = read.bond(batch, 0).live
         print(json.dumps(dict(functions=a.functions, survived=live.bit_count(), gas_by_role=dict(gas), gas_by_step={names.get(k, k): v for k, v in kinds.items()},
-                              total=sum(gas.values()), per_function=sum(gas.values()) // a.functions), indent=1))
+                              total=sum(gas.values()), per_function=sum(gas.values()) // a.functions, chain_requests=dict(zip(NAMES[1:], asked[1:]))), indent=1))
 
 
 if __name__ == "__main__":
