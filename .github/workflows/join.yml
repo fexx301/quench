@@ -24,7 +24,20 @@ jobs:
           open("install.sh", "w").write("set -eo pipefail\n" + block)
           PY
           cat install.sh
-          bash install.sh | tee install.log
+          bash install.sh 2>&1 | tee install.log
           grep -x "gate: ACCEPTED" install.log || (echo "The guide promises this line" && exit 1)
+      - name: The sandbox section, on a system that needs it
+        run: |
+          python3 - <<'PY'
+          import re
+          text = open("guide/docs/join.md").read().split("### Check the sandbox")[1]
+          check, allow = re.findall(r"```sh\n(.*?)```", text, re.S)[:2]
+          open("check.sh", "w").write(check)
+          open("allow.sh", "w").write(allow)
+          PY
+          bash check.sh || (bash allow.sh && bash check.sh | tee sandbox.log && grep -x "sandbox works" sandbox.log)
+          cd quench && . .venv/bin/activate
+          quench translate examples/add.c --fn add --candidate examples/add.rs --break-seconds 1 2>&1 | tee again.log
+          ! grep -i "without the OS sandbox" again.log
       - name: The miner starts as far as it can without a wallet
         run: cd quench && . .venv/bin/activate && python neurons/miner.py --help

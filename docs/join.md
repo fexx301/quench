@@ -19,6 +19,21 @@ quench translate examples/add.c --fn add --candidate examples/add.rs --break-sec
 
 The last line should print `gate: ACCEPTED`. You now have everything working locally, with no wallet.
 
+### Check the sandbox
+
+A miner compiles code from strangers, so on Linux make sure that the sandbox really starts:
+
+```sh
+bwrap --ro-bind / / --unshare-net true && echo "sandbox works"
+```
+
+Ubuntu 24.04 does not let it start by default. If you see an error instead, allow it, then try again:
+
+```sh
+printf 'abi <abi/4.0>,\ninclude <tunables/global>\nprofile bwrap /usr/bin/bwrap flags=(unconfined) {\n  userns,\n}\n' | sudo tee /etc/apparmor.d/bwrap
+sudo apparmor_parser -r /etc/apparmor.d/bwrap
+```
+
 ## 2. Register
 
 ```sh
