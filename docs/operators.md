@@ -10,12 +10,13 @@ source .venv/bin/activate
 python -m pip install -e '.[dev]'
 rustup show
 cargo build --manifest-path engine/Cargo.toml --release --locked --offline
+cargo build --manifest-path prover/Cargo.toml --release --locked --offline
 quench translate examples/add.c --fn add --candidate examples/add.rs --break-seconds 1
 quench check-cert docs/jobs/dns_parse.json
 ```
 
 The last two commands work offline. Expect an accepted gate and a successful certificate check.
-The local comparison is bounded. A pass cannot establish equivalence on all inputs.
+The local comparison is bounded. A pass cannot establish equivalence on all inputs. `quench prove` can, up to a length ([proofs.md](proofs.md)).
 
 ## Translate a function
 

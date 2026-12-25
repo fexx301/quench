@@ -251,7 +251,7 @@ class Log:
             recs, anchors = self._records(), self._json("anchors.json", {})
             state = self._json("state.json", {})
             rounds, totals = [], {"rounds": 0, "translations": 0, "survived": 0, "canary_kills": 0,
-                                  "real_kills": 0, "audit_kills": 0, "matured": 0, "anchored": 0}
+                                  "real_kills": 0, "audit_kills": 0, "matured": 0, "anchored": 0, "proofs": 0}
             fam_count = {f: 0 for f in sorted(FAMILIES)}
             index = {str(block): i for i, (block, *_) in enumerate(recs)}
             per: dict[str, dict] = {}
@@ -300,6 +300,7 @@ class Log:
                 totals["canary_kills"] += "canary" in kills
                 totals["real_kills"] += sum(k != "canary" for k in kills)
                 totals["audit_kills"] += len(ak)
+                totals["proofs"] += len(r.get("proofs") or {})
                 totals["matured"] += len(r.get("matured", []))
                 totals["anchored"] += digest in anchors
                 if r.get("family") in fam_count:
@@ -313,7 +314,7 @@ class Log:
                                "seed_committed": "seed_secret" in r, "witnesses": len(r.get("witnesses", [])),
                                "targets": len(r.get("pending", [])) + len(r.get("matured", [])) + real + bool(canary),
                                "params": r.get("params", {}), "translations": tr, "kills": kills,
-                               "audit_kills": len(ak),
+                               "audit_kills": len(ak), "proofs": r.get("proofs") or {}, "burned": r.get("burned"),
                                "has_canary": bool(r.get("canary")), "matured": r.get("matured", []),
                                "pending": len(r.get("pending", [])), "scores": r.get("scores", {}),
                                "invalid": r.get("invalid_witnesses", {}), "digest": digest, "prev": r.get("prev"),
@@ -334,11 +335,16 @@ class Log:
                 "totals": totals, "miners": per, "kill_log": kill_log[-8:][::-1],
                 "families": [{"name": f, "whole": f in WHOLE_PROGRAMS, "real": f in REAL_WORLD, "rounds": n} for f, n in fam_count.items()],
                 "ema": state.get("ema", {}), "last_weights_block": state.get("last_weights_block"),
-                "pending": [{k: p.get(k) for k in ("id", "uid", "age", "family", "task_id")} for p in state.get("pending", [])],
+                "pending": [{k: p.get(k) for k in ("id", "uid", "age", "family", "task_id", "proven")} for p in state.get("pending", [])],
                 "rounds": rounds[-60:][::-1],
             }
             self.at = time.time()
             return self.cache
+
+    def proof(self, digest: str) -> bytes | None:
+        """An accepted proof as its validator stored it (zlib), for anyone to check."""
+        f = self.d / "proofs" / f"{digest}.qp.z"
+        return f.read_bytes() if f.is_file() else None
 
     def replay(self, block: str):
         from quench.replay import bundle
@@ -429,7 +435,19 @@ def handler(log: Log, page: Path, rehearsals=None):
             if path in ("/playground", "/play/runner.js"):
                 name, kind = ("playground.html", "text/html") if path == "/playground" else ("play/runner.js", "text/javascript")
                 return self._send(200, (page.parent / name).read_bytes(), kind + "; charset=utf-8")
-            m = re.fullmatch(r"/(play|records)/(ns_parse|dns_parse|dn_comp-q2|fnmatch-v3)\.json", path)
+            if path in ("/play/proof.js", "/play/prover.wasm"):
+                kind = "text/javascript; charset=utf-8" if path.endswith(".js") else "application/wasm"
+                return self._send(200, (page.parent / path[1:]).read_bytes(), kind)
+            if path == "/play/proofs.json":
+                return self._send(200, (ROOT / "docs/proofs/index.json").read_bytes(), "application/json")
+            m = re.fullmatch(r"/play/([a-z0-9_-]{1,40})\.qp\.z", path)
+            if m and (ROOT / "docs/proofs" / m[1] / "proof.qp.z").is_file():
+                return self._send(200, (ROOT / "docs/proofs" / m[1] / "proof.qp.z").read_bytes(), "application/octet-stream")
+            m = re.fullmatch(r"/api/proof/([0-9a-f]{64})", path)
+            if m:
+                proof = log.proof(m[1])
+                return self._send(200 if proof else 404, proof or b"no longer stored", "application/octet-stream")
+            m = re.fullmatch(r"/(play|records)/(ns_parse|dns_parse|dn_comp-q2|fnmatch-v3|redis_crc16)\.json", path)
             if m:
                 folder = page.parent / "play" if m[1] == "play" else ROOT / "docs" / "jobs"
                 return self._send(200, (folder / (m[2] + ".json")).read_bytes(), "application/json")

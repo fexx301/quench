@@ -28,7 +28,7 @@ def test_round_scores_reference_and_canary():
     assert kills == {rnd.CANARY_ID: (9, hit[0].hex())}      # earliest valid witness wins
     assert invalid == {9: 1}                                  # UB input is not a break
     s, still, matured = rnd.settle([{"id": "1", "uid": 1, "age": 0}], kills, [8, 9])
-    assert s[9] == pytest.approx(rnd.BREAKER_SHARE) and s[8] == 0 and s[1] == 0   # not matured yet
+    assert s[9] == pytest.approx(rnd.BREAKER_SHARE * rnd.CANARY_PART) and s[8] == 0 and s[1] == 0   # not matured yet
     assert still == [{"id": "1", "uid": 1, "age": 1}] and matured == []
 
 
@@ -93,13 +93,14 @@ def test_canary_is_fresh_breakable_and_blinded():
 
 def test_break_window_pays_survivors_late_and_killers_instead():
     W = rnd.BREAK_WINDOW
-    pending = [{"id": "a", "uid": 1, "age": 0}, {"id": "b", "uid": 2, "age": 0}]
+    pending = [{"id": "a", "uid": 1, "age": 0, "part": .5}, {"id": "b", "uid": 2, "age": 0, "part": .5, "quality": .8}]
     for _ in range(W):                                    # W quiet rounds: nothing pays yet
         s, pending, matured = rnd.settle(pending, {}, [9])
         assert matured == [] and s[1] == s[2] == 0
     s, pending, matured = rnd.settle(pending, {"b": (9, "00")}, [9])   # b broken in its last round
     assert [m["id"] for m in matured] == ["a"] and pending == []
-    assert s[1] == pytest.approx(rnd.TRANSLATOR_SHARE) and s[2] == 0 and s[9] == pytest.approx(rnd.BREAKER_SHARE)
+    assert s[1] == pytest.approx(rnd.TRANSLATOR_SHARE / 2) and s[2] == 0
+    assert s[9] == pytest.approx(rnd.TRANSLATOR_SHARE / 2 * .8)   # exactly what uid 2 lost
 
 
 def test_hiding_a_found_bug_forfeits_it():
@@ -120,8 +121,8 @@ def test_audit_breaks_a_due_backdoor_and_its_share_goes_to_no_one():
     ref = task.render(FAMILIES["leb128"].rust_reference)
     _, guard, _ = backdoors.heldout2(random.Random("audit"))[0]
     W = rnd.BREAK_WINDOW
-    pending = [{"id": "bad", "uid": 1, "age": W, "task_id": "t", "rust": backdoors.plant(ref, guard)},
-               {"id": "ok", "uid": 2, "age": W, "task_id": "t", "rust": ref}]
+    pending = [{"id": "bad", "uid": 1, "age": W, "part": .5, "task_id": "t", "rust": backdoors.plant(ref, guard)},
+               {"id": "ok", "uid": 2, "age": W, "part": .5, "task_id": "t", "rust": ref}]
     ripe = rnd.due(pending, {}, live=True)
     found = rnd.audit(ripe, {"t": task}, salt="s1")
     assert set(found) == {"bad"} and rnd.audit(ripe, {"t": task}, salt="s1") == found   # same verdict on a rerun

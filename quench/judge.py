@@ -18,6 +18,9 @@ REVEAL_MISMATCH = "REVEAL_MISMATCH"                  # revealed Rust doesn't has
 WITNESS_NOT_REVEALED = "WITNESS_NOT_REVEALED"        # a kill claim without a well-formed input to replay
 INSUFFICIENT_VALIDATOR_CONSENSUS = "INSUFFICIENT_VALIDATOR_CONSENSUS"  # escrow: fewer than `quorum` validators attested
 FORBIDDEN_CONSTRUCT = "FORBIDDEN_CONSTRUCT"          # source could read the judge's files or environment at compile time
+PROOF_REJECTED = "PROOF_REJECTED"                    # a proof claim that did not hold, or never arrived
+ALREADY_PROVEN = "ALREADY_PROVEN"                    # each length is paid once
+NO_GAIN = "NO_GAIN"                                  # an attack that is allowed, and earns nothing
 
 
 @dataclass

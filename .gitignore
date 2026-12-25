@@ -17,3 +17,4 @@ recordings/llm/*.tmp
 recordings/llm/*.json
 
 recordings/*.sqlite*
+prover/target/

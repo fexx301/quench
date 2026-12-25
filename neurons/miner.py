@@ -1,4 +1,5 @@
-"""Quench miner: --role translator (C -> safe Rust) or --role breaker (find inputs where Rust != C).
+"""Quench miner: --role translator (C -> safe Rust) or --role breaker (find inputs where Rust != C, or prove
+there are none up to some length).
 
   python neurons/miner.py --role translator --wallet quench-ops --hotkey translator1 --port 8101
   python neurons/miner.py --role breaker    --wallet quench-ops --hotkey breaker1    --port 8102
@@ -10,6 +11,9 @@ has been attacked, so every round of its break window fuzzes from a fresh seed i
 last; the seed also includes the breaker's hotkey, so two breakers running this code search different
 inputs. It doesn't carry the fuzzer's corpus between rounds. One target that fails to compile doesn't
 stop the others.
+
+What a breaker cannot break it tries to prove, one paying length after another (round.RUNGS). Rounds are an hour
+apart, so it goes on proving in between, on one core at low priority (--no-idle turns that off).
 """
 from __future__ import annotations
 
@@ -26,7 +30,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from quench import build, chain, fuzz, harvest, judge, protocol, rules, translate  # noqa: E402
+from quench import build, chain, fuzz, harvest, judge, protocol, prove, round as rnd, rules, translate  # noqa: E402
 from quench.tasks import FAMILIES, hidden_inputs, make_task  # noqa: E402
 
 MAX_PENDING_COMMITS = 64
@@ -108,26 +112,106 @@ def translator_routes(hotkey: str, make_rust=llm_translate):
     return {"/commit": commit, "/reveal": reveal}
 
 
-def _break_one_target(args: tuple) -> tuple[str, str, str, int, list[tuple[bytes, int]]] | None:
-    """Worker entrypoint (top-level picklable for `ProcessPoolExecutor`)."""
-    task_id, c_wasm, target, rust, corpus, budget, seed = args
+class Proofs:
+    """The longest proof found for each target, what was claimed to validators, and a worker that keeps lengthening them."""
+    FIRST_TRY_S = 30      # after a failure the length above gets a try, then both again with four times longer
+    TRIES = 6
+    FORGET_S = 3 * 3600   # targets no validator has asked about lately
+    KEEP = 200_000_000    # characters of claimed proofs held for validators to fetch
+
+    def __init__(self):
+        self.lock = threading.Lock()
+        self.targets: OrderedDict[str, dict] = OrderedDict()
+        self.claimed: OrderedDict[str, str] = OrderedDict()
+
+    def see(self, key: str, c_wasm: bytes, rust: str, examples: list, done: int) -> dict:
+        """`done` is how far somebody has been paid for already."""
+        with self.lock:
+            t = self.targets.setdefault(key, dict(c=c_wasm, rust=rust, examples=examples, bytes=0, packed=None, sha256=None,
+                                                  witness=None, tries=0, done=0))
+            t.update(seen=time.time(), done=max(t["done"], done))
+            self.targets.move_to_end(key)
+            while len(self.targets) > MAX_CORPUS_TARGETS:
+                self.targets.popitem(last=False)
+            return t
+
+    def add(self, t: dict, length: int, proof: bytes) -> None:
+        with self.lock:
+            if length > t["bytes"]:
+                t.update(bytes=length, sha256=hashlib.sha256(proof).hexdigest(), packed=prove.pack(proof), tries=0)
+
+    def claim(self, target: str, t: dict) -> dict | None:
+        """Kept from here on under its hash: the validator fetches it a little later, when a longer one may have replaced it."""
+        with self.lock:
+            if not rnd.new_rungs(t["done"], t["bytes"]):
+                return None
+            self.claimed[t["sha256"]] = t["packed"]
+            self.claimed.move_to_end(t["sha256"])
+            while len(self.claimed) > 1 and sum(map(len, self.claimed.values())) > self.KEEP:
+                self.claimed.popitem(last=False)
+            return {"target": target, "bytes": t["bytes"], "sha256": t["sha256"]}
+
+    def next(self) -> tuple[dict, int] | None:
+        """The least proven target that still has a length worth trying."""
+        with self.lock:
+            now, ready = time.time(), []
+            for k, t in self.targets.items():
+                above = [r for r in rnd.RUNGS if r > max(t["bytes"], t["done"])]
+                length = above[t["tries"] % min(2, len(above))] if above else None
+                if length and not t["witness"] and t["tries"] < self.TRIES and now - t["seen"] < self.FORGET_S:
+                    ready.append((t["tries"], length, k))
+            return (self.targets[min(ready)[2]], min(ready)[1]) if ready else None
+
+    def work(self) -> None:
+        while True:
+            job = self.next()
+            if job is None:
+                time.sleep(5)
+                continue
+            t, length = job
+            try:
+                wasm = judge.admit_translation(t["rust"])[1]
+                r = prove.search(t["c"], wasm, length, seconds=self.FIRST_TRY_S * 4 ** (t["tries"] // 2), examples=t["examples"], nice=10)
+            except Exception as e:
+                r = {"result": f"{type(e).__name__} {e}"}
+            if r["result"] == "proved":
+                self.add(t, length, r["proof"])
+                print(f"[prove] {length} bytes in {(r['build_ms'] + r['solve_ms']) / 1000:.0f} s", flush=True)
+            elif r["result"] == "broken":
+                t["witness"] = (r["hex"], min(r["cap"], 4096))
+                print(f"[prove] broken at {length} bytes: {r['hex']}", flush=True)
+            else:
+                t["tries"] += 1
+
+
+def _break_one_target(args: tuple) -> tuple[str, str, tuple[str, int] | None, tuple[int, bytes] | None] | None:
+    """Worker entrypoint (top-level picklable for `ProcessPoolExecutor`): a witness, or how far it could be proven."""
+    task_id, c_wasm, target, rust, corpus, budget, seed, first_look, proven = args
     v, wasm = judge.admit_translation(rust)
     if wasm is None:
         return None
     t0 = time.monotonic()
+    best = hit = None
+    if first_look:  # a third of the time: the prover finds any bug that a short input reaches
+        best, hit = prove.climb(c_wasm, wasm, rnd.RUNGS, examples=corpus, seconds=budget / 3, start=proven)
     # Isolated per-process z3.Context() + lazy early exit -> no Z3_LOCK contention across cores!
-    hit = harvest.find(c_wasm, wasm, rust, corpus or [(b"", 64)], budget_s=budget / 2, use_lock=False)
+    if hit is None:
+        hit = harvest.find(c_wasm, wasm, rust, corpus or [(b"", 64)], budget_s=budget / 3 if first_look else budget / 2, use_lock=False)
     if hit is None:
         rem = max(0.5, budget - (time.monotonic() - t0))
         hit = fuzz.find_divergence(c_wasm, wasm, budget_s=rem, seed=seed, corpus=corpus,
                                    tokens=fuzz.constants(wasm, rust))
-    if hit:
-        return task_id, target, hit[0].hex(), hit[1], []
-    return None
+    return task_id, target, (hit[0].hex(), hit[1]) if hit else None, (best["bytes"], best["proof"]) if best else None
 
 
-def breaker_routes(workers: int | None = None, hotkey: str = ""):
+def breaker_routes(workers: int | None = None, hotkey: str = "", idle: bool = False):
     max_workers = max(1, workers or min(8, os.cpu_count() or 1))
+    proofs = Proofs()
+    can_prove = prove.built()
+    if not can_prove:
+        print("not proving: build it with cargo build --release --offline --manifest-path prover/Cargo.toml", flush=True)
+    elif idle:
+        threading.Thread(target=proofs.work, daemon=True).start()
     # per target (C hash + Rust hash): how many rounds it has been attacked, so each round gets a fresh seed
     corpus_cache: OrderedDict[str, list[tuple[bytes, int]]] = OrderedDict()
     cache_lock = threading.Lock()
@@ -138,6 +222,8 @@ def breaker_routes(workers: int | None = None, hotkey: str = ""):
             return {"witnesses": []}
         budget = max(0.5, min(float(req.get("budget_s", 20)), 60.0))
         work_items = []
+        known: dict[str, dict] = {}  # target -> what we know about it
+        found = []
         for job in jobs:
             if not isinstance(job, dict) or not isinstance(job.get("c_src"), str) or not isinstance(job.get("targets"), dict):
                 continue
@@ -171,9 +257,14 @@ def breaker_routes(workers: int | None = None, hotkey: str = ""):
                         corpus_cache.popitem(last=False)
                 # the hotkey makes each breaker's search its own: without it, every copy of this code replays one stream
                 seed = int(hashlib.sha256(f"{hotkey}|{tkey}|{round_idx}|{target}".encode()).hexdigest()[:8], 16)
-                work_items.append((str(job.get("task_id", "")), c_wasm, str(target), rust, base_corpus, budget, seed))
+                done = (job.get("proven") or {}).get(target, 0) if isinstance(job.get("proven"), dict) else 0
+                t = known[str(target)] = proofs.see(tkey, c_wasm, rust, base_corpus, done if type(done) is int else 0)
+                if t["witness"]:  # found while proving, since the last request
+                    found.append({"target": str(target), "hex": t["witness"][0], "cap": t["witness"][1]})
+                else:
+                    work_items.append((str(job.get("task_id", "")), c_wasm, str(target), rust, base_corpus, budget, seed,
+                                       can_prove and round_idx == 0, t["done"]))
 
-        found = []
         if len(work_items) <= 1 or max_workers == 1:
             results = [_break_one_target(item) for item in work_items]
         else:
@@ -184,12 +275,17 @@ def breaker_routes(workers: int | None = None, hotkey: str = ""):
                 results = list(pool.map(_break_one_target, work_items))
         for res in results:
             if res is not None:
-                tid, target, hx, cap, _ = res
-                found.append({"target": target, "hex": hx, "cap": cap})
-                print(f"[break {tid}] {target}: {hx} cap={cap}", flush=True)
-        return {"witnesses": found}
+                tid, target, witness, proof = res
+                if witness:
+                    known[target]["witness"] = witness
+                    found.append({"target": target, "hex": witness[0], "cap": witness[1]})
+                    print(f"[break {tid}] {target}: {witness[0]} cap={witness[1]}", flush=True)
+                elif proof:
+                    proofs.add(known[target], *proof)
+        claims = [proofs.claim(k, t) for k, t in known.items() if not t["witness"]]
+        return {"witnesses": found, "proofs": [c for c in claims if c]}
 
-    return {"/break": brk}
+    return {"/break": brk, "/proof": lambda caller, req: {"proof": proofs.claimed.get(str(req.get("sha256")))}}
 
 
 def main():
@@ -203,6 +299,7 @@ def main():
     ap.add_argument("--strategy", choices=sorted(STRATEGIES), default="either",
                     help="translator only: a model, fixed rules, or the model with the rules as a fallback")
     ap.add_argument("--workers", type=int, default=None, help="parallel breaker worker processes (default: min(8, cores))")
+    ap.add_argument("--no-idle", action="store_true", help="breaker only: don't go on proving between requests")
     ap.add_argument("--ip", default=None, help="address published on chain (default: LAN address)")
     ap.add_argument("--no-serve", action="store_true", help="never publish the endpoint on chain")
     a = ap.parse_args()
@@ -212,7 +309,7 @@ def main():
     role = chain.ROLE_TRANSLATOR if a.role == "translator" else chain.ROLE_BREAKER
     if not a.no_serve:  # publishes only when the chain's copy is stale (first run, or the address changed)
         chain.keep_published(a.network, w, a.netuid, a.port, role, ip=a.ip, log=lambda m: print(m, flush=True))
-    routes = translator_routes(w.hotkey.ss58_address, STRATEGIES[a.strategy]) if a.role == "translator" else breaker_routes(a.workers, w.hotkey.ss58_address)
+    routes = translator_routes(w.hotkey.ss58_address, STRATEGIES[a.strategy]) if a.role == "translator" else breaker_routes(a.workers, w.hotkey.ss58_address, idle=not a.no_idle)
     srv = protocol.serve(a.port, w.hotkey, routes, ValidatorGate(sub, a.netuid))
     print(f"{a.role} {w.hotkey.ss58_address} listening on :{a.port}", flush=True)
     srv.serve_forever()

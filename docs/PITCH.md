@@ -1,9 +1,10 @@
 # Quench: go-to-market pitch
 
-**Safe Rust from legacy C, with replayable test evidence and a bounty for finding a mismatch during the break window.**
+**Safe Rust from legacy C, proven right for short inputs, with a bounty on every longer one.**
 
 [Run the recorded mismatch in a browser](https://quenchai.duckdns.org/playground).
-Select **Run all three** to see how the original C and both Rust submissions respond to one input.
+Select **Run all three** to see how the original C and both Rust submissions respond to one input, then **Check every step** to
+replay a proof on your own device.
 
 ## The problem
 
@@ -27,7 +28,11 @@ Automated translation paths today leave a gap between safety and evidence:
 
 Send a self-contained C function and examples. Quench returns safe Rust and evidence of
 how it performed under testing and adversarial search. A single input that produces different
-results on defined C behaviour can disqualify a translation. Survival cannot prove equivalence.
+results on defined C behaviour can disqualify a translation. Where a [proof](proofs.md) is attached, no such input exists up to its
+length. Beyond that length, survival is evidence and not proof.
+
+**What a buyer keeps** is a file. Their own security team can replay it in milliseconds, without trusting Quench, its miners or the
+model that wrote the code. All [six functions paid for on testnet](proofs/README.md) have one. The files cover every input of up to 3 to 36 bytes, depending on the function.
 
 | | Emission rounds | Test escrow jobs |
 |---|---|---|
@@ -48,7 +53,7 @@ The [verification guide](../README.md#certificates) explains what the optional c
 | **c2rust-style transpilers** | No: output is `unsafe` and unidiomatic ("merely the first step in a longer migration process", [c2rust README](https://github.com/immunant/c2rust)). On 4 of our tasks, C2Rust 0.22.1 was refused 4/4 by `-F unsafe_code` ([c2rust.md](c2rust.md)). | Preserves C semantics ("test suites should continue to pass", [c2rust README](https://github.com/immunant/c2rust)); matched C on 120/120 hidden tests and 5 s fuzzing on all 4 tasks when `unsafe` was allowed ([c2rust.md](c2rust.md)). | Handles whole multi-file C projects via `compile_commands.json`, but leaves the `unsafe`-to-safe refactoring work to engineers or another tool. |
 | **One-shot LLM rewrites** | Usually compiles as safe Rust under `-F unsafe_code`. | None attached. On three upstream musl functions (`fnmatch`, `dn_comp`, `inet_pton`), 10 of 10 replies from four models matched the C on all unit and hidden tests and survived our breakers and audit; 8 of 18 calls returned no reply under the token/time cap ([one-shot.md](one-shot.md)). Across 96 first answers from Claude Haiku 5.5 on our task families, 3 of 96 were wrong, and a planted backdoor passed 120 hidden tests 91/91 times. Right and wrong answers look the same until checked. | Fast and cheap (~$0.0005/call on Haiku 5.5); works on arbitrary snippets, but leaves verification and review on the buyer. |
 | **Manual rewrite** | Yes: idiomatic safe Rust (e.g. ISRG Prossimo's `ntpd-rs`, `sudo-rs`, `zlib-rs`, [memorysafety.org](https://www.memorysafety.org/)). | Whatever test suite, fuzzing and third-party audit the team builds and funds separately. | Handles multi-file architecture, concurrency, FFI and performance tuning, at high engineering cost and regression risk ([Google Security Blog](https://security.googleblog.com/2024/09/eliminating-memory-safety-vulnerabilities-Android.html); [DARPA TRACTOR](https://www.darpa.mil/research/programs/translating-all-c-to-rust)). |
-| **Quench** | Yes: `#![no_std]` safe Rust compiled under `-F unsafe_code`. | Replayable certificate (`python -m quench check-cert`, or in CI via [`action.yml`](../action.yml)): 400 cases including supplied examples, an open break window where outsiders take the translator's bond for any C-defined counterexample, a deterministic pre-payout audit and an on-chain anchor/escrow record. | **Quench's cuts:** takes single self-contained `bytes in → bytes out` functions (with explicit glue for any libc helpers); multi-file C extraction and libc shims are **roadmap stage 5**. Survival is bounded adversarial evidence from the window's breakers, not a formal proof of equivalence. |
+| **Quench** | Yes: `#![no_std]` safe Rust compiled under `-F unsafe_code`. | A [proof](proofs.md) for every input up to a stated length, checkable in a browser. Replayable certificate (`python -m quench check-cert`, or in CI via [`action.yml`](../action.yml)): 400 cases including supplied examples, an open break window where outsiders take the translator's bond for any C-defined counterexample, a deterministic pre-payout audit and an on-chain anchor/escrow record. | **Quench's cuts:** takes single self-contained `bytes in → bytes out` functions (with explicit glue for any libc helpers); multi-file C extraction and libc shims are **roadmap stage 5**. Proofs cover short inputs, and shorter ones for interpreters and checksums. Beyond them, survival is bounded adversarial evidence from the window's breakers. |
 
 ## How the live subnet handled staged attacks
 
@@ -120,7 +125,7 @@ through a hosted front end that takes card payment and posts the TAO escrow on t
 
 ## Why Bittensor
 
-Quench aims to attract independent breakers by paying for counterexamples. The current testnet exercises this mechanism with one operator. On the live targets, no one
+Quench aims to attract independent breakers by paying for counterexamples, and for proofs that there are none. The current testnet exercises the first with one operator. Paid proofs are built and tested, and not on testnet yet. On the live targets, no one
 method is enough: run alone, the symbolic tier catches every backdoor (152/152) but only 9 of 89 mutants,
 and the fuzzer catches every mutant but misses 33 backdoors ([breaker-split.md](breaker-split.md)).
 
@@ -135,8 +140,9 @@ successful method without deciding in advance which search strategy should win.
 - Open registration, so anyone can join as a translator or a breaker.
 - Yuma consensus over deterministic verdicts, so validators agree byte for byte (CI replays rounds on
   Linux and macOS and requires identical hashes).
-- Emissions that keep breakers searching before customers arrive. A canary hidden in every round
-  pays breakers for proving they're awake.
+- Emissions that pay for checking good work before customers arrive. Good models are rarely wrong, so a market that pays only for
+  bugs leaves nobody to check. Quench pays for each input length proven first, and there is always a harder one.
+- Pay that cannot be gamed by owning more miners. Every fact has one price and is paid once, and what nobody earns is burned.
 - dTAO, so the fee buyback ties customer revenue to the subnet.
 
 The [separate validator process](independent-validation.md) verifies bonded code and

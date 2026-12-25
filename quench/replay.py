@@ -4,9 +4,11 @@ from __future__ import annotations
 import hashlib
 import json
 import re
+import urllib.error
 import urllib.request
+import zlib
 
-from . import anchor, build, judge, round as rnd
+from . import anchor, build, judge, prove, round as rnd
 from .tasks import FAMILIES_V1, make_task, pick_task, seed_commit
 
 DASHBOARD = "https://quenchai.duckdns.org"
@@ -30,7 +32,7 @@ def bundle(records, anchors, block, read_body):
         raise ValueError("round is awaiting an anchor, try an earlier block or replay the latest anchored round")
     number, _, _, rec = records[pos]
     start = max(0, pos - 1)
-    for target in (*rec["kills"], *(rec.get("audit_kills") or {})):
+    for target in (*rec["kills"], *(rec.get("audit_kills") or {}), *(rec.get("proofs") or {})):
         if target != rnd.CANARY_ID:
             start = min(start, positions[target.split(":")[0]])
     if end - start >= MAX_RECORDS:
@@ -51,7 +53,18 @@ def _task(rec):
     return task
 
 
-def check(data, requested=None, read_anchor=anchor.anchored_digest):
+def fetch_proof(digest):
+    """A published proof by its hash, or None once the server has dropped it."""
+    try:
+        with urllib.request.urlopen(f"{DASHBOARD}/api/proof/{digest}", timeout=30) as response:
+            return zlib.decompressobj().decompress(response.read(MAX_BYTES), prove.MAX_PROOF_BYTES)
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return None
+        raise
+
+
+def check(data, requested=None, read_anchor=anchor.anchored_digest, read_proof=fetch_proof):
     """Authenticate exact bytes and the selected round, then re-run deterministic verdicts."""
     raw, tx = data["records"], data["tx"]
     _require(0 < len(raw) <= MAX_RECORDS and re.fullmatch(r"0x[0-9a-fA-F]{64}", tx), "invalid bundle")
@@ -114,6 +127,16 @@ def check(data, requested=None, read_anchor=anchor.anchored_digest):
             who = f"breaker uid {breaker}" if kind == "breaker" else kind
             preview = hx[:32] + ("…" if len(hx) > 32 else "")
             lines.append(f"{who} · {target} kill reproduced · {len(hx)//2} bytes {preview} · cap {cap}")
+    for target, p in (rec.get("proofs") or {}).items():
+        tid, uid = target.split(":")
+        proof = read_proof(p["sha256"])
+        if proof is None:
+            lines.append(f"breaker uid {p['uid']} · {target} proof {p['sha256'][:12]}… no longer stored, not checked")
+            continue
+        _require(hashlib.sha256(proof).hexdigest() == p["sha256"], f"{target}: a different proof was served")
+        got = prove.check_source(_task(by_id[tid]).c_src, by_id[tid]["translations"][uid]["rust"], proof)
+        _require(got["bytes"] == p["bytes"], f"{target}: the proof covers another length")
+        lines.append(f"breaker uid {p['uid']} · {target} proof checked · matches the C on every input of up to {p['bytes']} bytes")
     return lines
 
 

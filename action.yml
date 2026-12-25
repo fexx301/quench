@@ -1,10 +1,27 @@
-name: Verify Quench certificate
-description: Re-verify a Quench translation certificate or escrow job record (safe-Rust gate, hidden tests, pre-payout audit, and optional on-chain anchor check).
+name: Verify Quench evidence
+description: Re-verify a Quench certificate or escrow job record, or replay a proof that Rust still matches the C it replaced.
 
 inputs:
   certificate:
     description: Path to a Quench certificate JSON (from `quench certify` or `scripts/customer_job.py`).
-    required: true
+    required: false
+    default: ""
+  proof:
+    description: Path to a proof (from `quench prove`), checked against `c` and `rust` as they are in this checkout.
+    required: false
+    default: ""
+  c:
+    description: The C source the proof is about.
+    required: false
+    default: ""
+  rust:
+    description: The Rust source the proof is about. Any change to what it does makes the proof fail.
+    required: false
+    default: ""
+  fn:
+    description: The C function's name, when it is not already the byte-buffer `target`.
+    required: false
+    default: "target"
   anchor:
     description: Check the on-chain anchor transaction or escrow contract via the EVM RPC (`--anchor`).
     required: false
@@ -43,7 +60,21 @@ runs:
       shell: bash
       run: pip install --quiet -e "${{ github.action_path }}"
 
+    - name: Check the proof
+      if: inputs.proof != ''
+      shell: bash
+      env:
+        PROOF: ${{ inputs.proof }}
+        C_SOURCE: ${{ inputs.c }}
+        RUST_SOURCE: ${{ inputs.rust }}
+        FUNCTION: ${{ inputs.fn }}
+        ACTION: ${{ github.action_path }}
+      run: |
+        (cd "$ACTION" && cargo build --release --locked --offline --manifest-path prover/Cargo.toml)
+        python -m quench check-proof "$C_SOURCE" "$RUST_SOURCE" "$PROOF" --fn "$FUNCTION"
+
     - name: Run check-cert
+      if: inputs.certificate != ''
       shell: bash
       env:
         CERT_PATH: ${{ inputs.certificate }}

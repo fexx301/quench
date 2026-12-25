@@ -10,7 +10,7 @@ Passing every check used to be nearly all that mattered. Then a [rule-based tran
 | Speed | 0.3 | Uses no more sandbox fuel than the C on the hidden tests |
 | Size | 0.3 | At most 1.5 times the C's source tokens |
 
-Past those limits a part falls in proportion, so twice the C's fuel earns half the speed marks. A translation is paid an equal split of its round times its score.
+Past those limits a part falls in proportion, so twice the C's fuel earns half the speed marks. A translation's price is an equal split of its round times its score. What poor code loses is burned on chain. Until scoring version 2 it was only left out of the scores, which are normalised, so in effect the other miners shared it ([mechanism](MECHANISM.md#what-changed-in-scoring-version-2)).
 
 ## What it does on real output
 
@@ -29,7 +29,7 @@ On the 48 unseen functions
 | Median score where both solved | 0.71 | 1.00 |
 | Lowest score where both solved | 0.51 | 0.87 |
 | Slots earned under the old rule | 19.9 | 26.1 |
-| Slots earned now, with 7.0 paid to nobody | 14.3 | 24.7 |
+| Slots earned now, with 7.0 burned | 14.3 | 24.7 |
 
 Haiku scored higher on all 36 functions both solved. The free translator still earns a living, which is right, because a correct answer has value.
 
@@ -43,7 +43,7 @@ Haiku scored higher on all 36 functions both solved. The free translator still e
 | Hide a program in a string, number or long name | Those count by length |
 | Submit copies | Identical compiled code still shares one slot |
 | Make a rival look bad | Your pay does not depend on their score |
-| Hide a bug until payday | Pay never exceeds an equal split, so hiding is no more attractive than before quality pay existed |
+| Hide a bug until payday | A breaker is paid the same price at once, so hiding only adds risk |
 
 ## Limits
 

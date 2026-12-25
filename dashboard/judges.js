@@ -95,3 +95,20 @@ async function start() {
 }
 if (typeof document !== 'undefined') start();
 if (typeof module !== 'undefined') module.exports = {compare};
+fetch('/play/proofs.json').then(r => r.json()).then(rows => {
+  const names = {redis_crc16: 'Redis crc16', 'dn_comp-q2': 'musl dn_comp', ns_parse: 'musl ns_parse', dns_parse: 'musl dns_parse',
+    'fnmatch-v3': 'musl fnmatch', picohttpparser_chunked_v4_run3: 'picohttpparser chunked decoder'};
+  const shown = ['redis_crc16', 'dns_parse', 'ns_parse', 'dn_comp-q2', 'fnmatch-v3'];
+  const body = document.querySelector('#ladder tbody');
+  for (const r of rows.sort((a, b) => b.bytes - a.bytes)) {
+    const row = body.insertRow();
+    for (const text of [names[r.name] || r.name, `${r.bytes} bytes`, r.lemmas.toLocaleString('en')]) row.insertCell().textContent = text;
+    const cell = row.insertCell();
+    if (shown.includes(r.name)) {
+      const a = document.createElement('a');
+      a.href = '/playground?job=' + r.name; a.textContent = 'Check it →';
+      cell.append(a);
+    }
+  }
+  document.querySelector('#ladder').hidden = false;
+}).catch(() => {});

@@ -1,9 +1,14 @@
 # Quench mechanism
 
-Quench is a two-sided market. **Translators** turn C into safe Rust. **Breakers** find inputs where
-that Rust and the C disagree. The validator never asks a model for an
-opinion. Correctness is a byte-for-byte comparison of two WebAssembly runs, and quality is two counts, so any validator
-re-running the same round gets the same scores.
+Quench is a two-sided market. **Translators** turn C into safe Rust. **Breakers** break it, by finding an input
+where that Rust and the C disagree, or prove that no input up to some length does. The validator never asks a model for an
+opinion. A break is a byte-for-byte comparison of two WebAssembly runs, a proof is replayed step by step, and quality is two
+counts, so any validator re-running the same round gets the same scores.
+
+**Every fact has one price and is paid once. What nobody earns is burned.** Most of the design follows from that line.
+
+These are the rules from scoring version 2, which a round's record names as `"scoring": 2`. Rounds without that field used the
+[earlier rules](#what-changed-in-scoring-version-2).
 
 ## One round
 
@@ -13,10 +18,11 @@ re-running the same round gets the same scores.
 | 2. Commit | Each translator returns `sha256(task_id ‖ hotkey ‖ rust)`, then reveals. A reveal that doesn't match the commit scores nothing. | `/commit`, `/reveal`, `protocol.commitment` |
 | 3. Gate | `rustc -F unsafe_code` (`UNSAFE_RUST_REJECTED`), compile errors (`COMPILE_FAILED`). | `judge.admit_translation` |
 | 4. Hidden tests | 120 inputs seeded by a block hash that didn't exist when translators committed. One mismatch: `SEMANTIC_DIVERGENCE_CAUGHT`. | `round.evaluate_translations` |
-| 5. Break window | One representative per compiled WASM digest joins the pending pool for **W = 20 rounds**. Breakers receive blinded targets in budgeted slices and a common canary. UIDs with pending submissions cannot participate as breakers. | `round.blind`, `round.canary` |
+| 5. Break window | One representative per compiled WASM digest joins the pending pool for **W = 20 rounds**, at a price fixed on entry. Breakers receive blinded targets in budgeted slices, how far each is proven, and a common canary. UIDs with pending submissions cannot participate as breakers. | `round.blind`, `round.canary` |
 | 6. Witnesses | A witness is an input. It counts only if the C side runs it without undefined behaviour (UBSan trap: `C_UB_OUT_OF_DOMAIN`, counted against the breaker) and the outputs differ. | `round.judge_witnesses` |
-| 7. Settle | A kill inside the window pays the breaker and voids the translator's pending reward. A survivor that reaches W unbroken pays its translator. A round counts toward the window only if some breaker found that round's canary: that proves breakers were working, so knocking them offline or running only lazy ones can't run out a backdoor's window. | `round.settle(live=…)` |
-| 8. Weights | Per-round scores feed an EMA. Weights are set with the subnet's commit-reveal (drand timelock). | `chain.set_weights` |
+| 7. Proofs | A breaker claims "no input of up to N bytes tells these apart" and names a proof by its hash. For each unbroken target the validator fetches the longest claim, checks it and accepts it, or charges the breaker and tries the next. | `round.judge_proofs`, [proofs.md](proofs.md) |
+| 8. Settle | A kill pays the breaker the translation's price. A survivor that reaches W unbroken and passes the validator's own audit pays that price to its translator. New proven lengths pay their breaker. The rest is burned. A round counts toward the window only if some breaker found that round's canary. | `round.settle`, `round.burn` |
+| 9. Weights | Per-round scores feed an EMA. Weights are set with the subnet's commit-reveal (drand timelock). Weight on the subnet owner's key is burned by the chain. | `chain.set_weights` |
 
 The new signed HTTP protocol includes a fresh nonce in every request. Responses
 bind the caller, path and exact request body. Upgrade miners and validators together.
@@ -32,34 +38,47 @@ a public round against validator A's signed digest before compiling its submissi
 
 ## Payouts
 
-Per round, the translator share (0.6) splits across translations maturing that round, and the
-breaker share (0.4) splits by kills. A real kill counts 1.0 and a canary kill 0.25.
+A round is worth 1. Its translations are worth 0.6 and what breakers can establish about them 0.4.
 
-* **One slot per distinct translation.** Maturing entries whose compiled WASM is identical (copies
-  under several uids) share one slot instead of each taking a full one.
-* **Better code earns more.** Each slot pays an equal split times a quality score from 0.4 to 1. The
-  score counts two things against the C: compute on the round's hidden tests (0.3, full marks at the C's
-  own fuel or less) and source tokens (0.3, full marks up to 1.5 times the C's). See [quality.md](quality.md).
-  What poor code loses goes to nobody. A rival's quality never changes your pay, a lone poor translation
-  no longer takes the whole share, and no slot exceeds an equal split. This replaced a bonus of up to 1.2
-  times an equal split for the faster of two, which had made hiding a bug slightly more attractive.
-* **Junk witnesses cost.** Each junk witness takes 0.1 off that breaker's kill tally, floored at 0:
-  committed but never revealed, bad hex, over 4096 bytes, a cap outside 0–4096, an input on which the
-  C is undefined, or a target the round doesn't have.
+| What | Price | Paid to |
+|---|---|---|
+| A translation | 0.6 / the round's distinct survivors, times its [quality](quality.md) (0.4 to 1) | Its translator after W unbroken rounds, or the first breaker who breaks it. If the validator's audit breaks it, nobody |
+| A proven length: 1, 2, 4, 8, 12, 16, 24, 32, 48 or 64 bytes | 0.036 / the round's distinct survivors, each | The first valid proof that reaches it. One proof takes every length up to its own that is still open |
+| The round's canary | 0.04 | The breaker with the shortest witness |
+| A bad claim | minus 0.02 | Taken off that breaker's round, never below 0 |
 
-These three rules and the witness order below apply from the first round scored on the code that
-introduced them (each round record's `code` field names the commit that scored it); earlier anchored
-rounds split equally with no penalty.
-`quench verify` replays translation verdicts and kills, which these rules don't change.
+* **Absolute prices.** Nobody's pay depends on what a rival earns or loses. Whatever is not earned goes to the subnet owner's
+  key, where the chain burns it. Only if a single round owes more than 1, because several rounds' worth falls due at once, is
+  everyone scaled down together.
+* **One slot per distinct translation.** Copies under several uids are cut down to one representative by a salt lottery before
+  they enter, so clones add nothing to the total.
+* **Bad claims.** Committed but never revealed, bad hex, over 4096 bytes, a cap outside 0 to 4096, an input on which the C is
+  undefined, a target the round doesn't have, or a proof that is missing, damaged, about other programs or shorter than claimed.
+  After one false proof the validator ignores that breaker's other proofs for the round, so it can waste one check at most.
 
-**Canary.** A fresh mutant per round, built from a real survivor where one exists (otherwise from the
-reference), preferring mutants that pass the hidden tests. Breakers can't pick it out by name or by
-order. It gives breakers a floor income when real bugs are rare, which keeps them working. That
-matters because the mechanism's security depends on active outside breakers (see the residual below).
+**Why pay for proofs.** Honest models are rarely wrong, so a breaker who searches properly usually finds nothing. If only breaks
+paid, checking good work would never be worth it. A proof is evidence that the work was looked at, it cannot be faked, and climbing
+to the next length is also how the prover meets the bugs that short inputs reach. [proofs.md](proofs.md) explains the format, what
+it does not cover and how we attack it.
 
-**Same-round ties.** All breakers answer the same request. The shortest witness for a target is
-judged first (a minimal input is the clearest proof), and equal lengths go by a salt-derived lottery,
-not uid order.
+**Canary.** A fresh mutant per round, built from one of its survivors where there is one (otherwise from the reference), preferring
+mutants that pass the hidden tests. It shows that breakers were reachable and able in that round, and nothing more. When a round has
+two or more survivors, the one the canary was made from is held back until the next round, because the two side by side would differ
+by one line. With a single survivor, a breaker can tell that the only new target is the canary. That is why finding it pays little
+and why evidence that a translation was really examined comes from proofs.
+
+**Same-round ties.** All breakers answer the same request. The shortest witness for a target is judged first (a minimal input is the
+clearest proof), as is the longest proof, and ties go by a salt-derived lottery, not uid order.
+
+### What changed in scoring version 2
+
+Going through the first version as an attacker turned up three faults, all fixed here.
+
+| Version 1 | What was wrong | Now |
+|---|---|---|
+| A kill was paid from a shared breaker pot | With three or more translators, submitting a wrong translation and reporting it with your own breaker earned more than translating correctly, up to 14% of a round with twenty (`scripts/withholding.py`) | A kill pays exactly what the translator loses |
+| Unearned pay was "paid to nobody" in the score | Weights are normalised on chain, so it was shared out among the other miners after all | It is set on the owner's key and burned |
+| The canary was sent next to its original | In 75 of 75 live rounds with a survivor, a one-line difference gave it away | The original waits a round when there is another survivor |
 
 ## Why the obvious attacks don't pay
 
@@ -69,9 +88,13 @@ not uid order.
 | Look up the answer: rebuild the reference from this public repo | Every task ends in a stage generated from a seed that is revealed after the round (64 bits, too many to search). The family's reference with the exact visible constants fails the hidden tests, and so does one built from a guessed seed | attack lab (`lookup:` rows), `test_seed_commitments_are_checked` |
 | Translator games the visible tests | Hidden tests are seeded after the commit | `evaluate_translations(hidden_salt=…)` |
 | Breaker submits UB inputs as "bugs" | UBSan traps on the C side make them out of domain, and they count against the breaker | `test_round_scores_reference_and_canary` |
-| Breaker farms the canary by name | Opaque ids, hash order, fresh mutant per round | `test_canary_is_fresh_breakable_and_blinded` |
+| Breaker does only the canary | It pays 0.04 of a round, and proofs up to 0.36. Opaque ids, hash order, fresh mutant per round, original held back | `test_canary_is_fresh_breakable_and_blinded`, `test_a_whole_round_offline` |
+| **Plant a bug and report it with your own breaker** | A kill pays what the translator loses, so the best case equals an honest translation, and any other breaker may report it first | `test_every_fact_is_paid_once`, `planting()` in `scripts/withholding.py` |
+| Claim a proof you don't have, damage one, or borrow one from another program | The validator replays every step against its own build of both programs. A false claim costs its breaker | attack lab, `test_the_checker_refuses_damaged_proofs`, `test_claims_are_checked_longest_first_and_false_ones_cost` |
+| Resubmit a published proof | Each length is paid once | `test_every_fact_is_paid_once` |
+| Send a proof that takes forever to check | Size, circuit and work limits are the same for prover and checker, and are counted in steps | `prover/src/aig.rs`, `prove.unpack` |
 | **Hide a bug in your own translation, collect, then reveal** | Translators are paid only after W unbroken rounds; a kill inside the window voids that pay | `test_hiding_a_found_bug_forfeits_it`, `test_break_window_pays_survivors_late_and_killers_instead` |
-| **Own a translator and a breaker, hide the bug for the whole window** | Pre-payout audit: before a survivor pays, the validator runs the symbolic tier and a salt-seeded fuzz on it itself (count budgets, no clock, so every replay agrees). A kill pays nobody and still counts in the maturity split; `quench verify` replays it | `test_audit_breaks_a_due_backdoor_and_its_share_goes_to_no_one`, `test_verify_replays_audit_kills`, `scripts/determinism.py` |
+| **Own a translator and a breaker, hide the bug for the whole window** | Pre-payout audit: before a survivor pays, the validator runs the prover, the symbolic tier and a salt-seeded fuzz on it itself (count budgets, no clock, so every replay agrees). A bug that some input within the audit's proven length triggers can never be paid for. A kill pays nobody; `quench verify` replays it | `test_audit_breaks_a_due_backdoor_and_its_share_goes_to_no_one`, `test_verify_replays_audit_kills`, `scripts/determinism.py` |
 | Hold a witness as insurance and reveal only if an outsider strikes | Witnesses count only when revealed in a round, and all breakers reveal at once, so there's no separate commit to hold | pull protocol, `validator.run_round` |
 | Weight-copying validator | Subnet commit-reveal hides weights until the reveal round | `commit_reveal_weights_enabled = True` on NetUID 692 |
 
@@ -79,32 +102,30 @@ not uid order.
 
 `python scripts/withholding.py` checks each design's closed form against 20,000 simulated trials, then
 prints withhold-minus-report for a coalition that owns a translator and a breaker who has found a bug
-in it. q is the chance an outside breaker finds the same bug in a given round; a positive number
-means hiding pays.
+in it. q is the chance an outside breaker finds the same bug in a given round, a the chance that the audit does; a positive
+number means hiding pays.
 
 | Design | q = 0.02 | q = 0.05 | q = 0.1 |
 |---|---|---|---|
 | Probus (kill pays 0.5 of score, paid every round) | +48.50 | +18.50 | +8.50 |
-| Quench emission, W = 3 (first live setting) | +0.27 | +0.19 | +0.06 |
-| **Quench emission, W = 20 + audit (live now), bug the audit misses (a = 0)** | **−0.00** | **−0.31** | **−0.55** |
-| **Same, bug the audit catches a third of the time (a = 0.33)** | **−0.22** | **−0.43** | **−0.59** |
-| Same, bug the audit catches 9 times in 10 (a = 0.9) | −0.60 | −0.63 | −0.66 |
-| Replaced speed bonus, faster of two (K = 0.56), a = 0 | +0.11 | −0.20 | −0.44 |
-| Quality pay at its 0.4 floor (K = 1.67), a = 0 | −1.00 | −1.31 | −1.55 |
+| Scoring 1, W = 3 (first live setting) | +0.27 | +0.19 | +0.06 |
+| Scoring 1, W = 20, bug the audit misses (a = 0) | −0.00 | −0.31 | −0.55 |
+| **Scoring 2, one price, W = 20, bug the audit misses (a = 0)** | **−0.33** | **−0.64** | **−0.88** |
+| **Same, bug the audit catches a third of the time (a = 0.33)** | **−0.55** | **−0.76** | **−0.92** |
 | Quench escrow, W = 20, bond 1 | +0.34 | −0.28 | −0.76 |
 
-The first live window (W = 3) let hiding pay until outsiders found a bug in about 10% of rounds, so
-the live window is now 20 counted rounds per validator (about 20 hours with hourly slots if every canary is found). Row C-race shows why
-witnesses count only when revealed: if a coalition could hold a witness back and reveal it only when
-an outsider strikes, hiding would pay at any bond.
+With one price the comparison is simple. Reporting pays the translation's price now. Hiding pays at most the same price, later, and
+only if nobody else finds the bug for twenty rounds: (1 − q)^20 (1 − a) of it. So reporting wins at every q above zero, even against
+a bug that no audit can find. Under scoring 1 a kill was worth 0.67 of maturity pay at best, and hiding won whenever outsiders found
+bugs in fewer than about 2% of rounds.
 
-Row Q-audit adds the pre-payout audit. If the audit catches the coalition's bug with probability a,
-hiding earns (1 − q)^W (1 − a) against 0.67 for reporting, so once a > 0.33 hiding loses at every q,
-even with no outside breakers at all. On the held-out backdoors the audit breaks 368/368 at its live
-budgets and flags 0/23 correct references (`docs/audit-heldout.md`). That is not a = 1 for everything:
-the auditor is public code, so a coalition can test its bug against it first and hide only bugs it
-misses. For those bugs the audit adds nothing (a = 0), and the W = 20 row still applies. Quality pay can only lower maturity pay relative to the kill, so that threshold stays at about q = 0.02 for the best code and falls for worse code. The speed bonus it replaced had raised it to about q = 0.03. The fuzz half
-is seeded from the round's hidden salt, so it can't be rehearsed exactly; the symbolic half can.
+Row C-race shows why witnesses count only when revealed: if a coalition could hold a witness back and reveal it only when an
+outsider strikes, hiding would pay at any bond.
+
+On the held-out backdoors the audit breaks 368/368 at its live budgets and flags 0/23 correct references
+(`docs/audit-heldout.md`). That is not a = 1 for everything: the auditor is public code, so a coalition can test its bug against it
+first. The fuzz half is seeded from the round's hidden salt, so it can't be rehearsed exactly. The prover and the symbolic half can.
+What the prover adds is a floor: up to the length it finishes, nothing is left to find.
 
 ## Escrow jobs
 
@@ -138,12 +159,17 @@ Neither change rewrites historical testnet results.
   sign-extension and signed/unsigned comparison rules. A miner can learn that grammar and translate
   stages mechanically. That is real C-to-safe-Rust translation for a narrow subset, and it earns nothing
   unless the family program in front of the stage is also translated correctly.
-* **Few outside breakers, bugs beyond the public tools.** The pre-payout audit removes the profit from
-  hiding any bug the public symbolic tier or fuzzer finds. A coalition that owns a translator and a
-  breaker can still hide a bug the auditor misses (tested locally first), and that pays if outside
-  breakers find it in fewer than about 2% of rounds (q ≤ 0.02). Escrow jobs run the same pre-payout
-  audit, in v3 inside its own audit window. Those are exactly the bugs breakers are paid to
-  out-search the auditor for.
+* **Few outside breakers, bugs beyond the public tools.** Hiding a bug you found now always loses against reporting it. A
+  translator who plants a bug for another reason, such as an attack on whoever uses the code, still gets paid if the audit and
+  every breaker miss it for twenty rounds. A proof rules that out up to its length. Beyond it, those are exactly the bugs breakers
+  are paid to out-search the auditor for.
+* **Proofs cover short inputs.** Most live tasks are proven to between 2 and 8 bytes in 20 seconds today. The one real mistake by an honest miner
+  so far needed a longer input than the prover reaches on that program, and breakers caught it ([proofs.md](proofs.md#limits-we-know-of)).
+* **The prover itself could be wrong.** Proofs are checked by the code that builds the circuit, so a fault there would affect both
+  sides. It is tested against the real sandbox on tens of thousands of runs and by trying every short input after a proof, and any
+  kill inside a proven length raises an alarm.
+* **Clones win ties.** When several breakers send equally good answers a lottery decides, so more UIDs mean more tickets. The total
+  paid does not change, and each UID costs a registration.
 * **Detection ceiling.** A kill needs a breaker that out-searches the translator's own pre-submit
   check. Breakers get W rounds of attack time per target and family-aware seeds, while translators get
   one commit timeout. Even so, a target nobody can break pays its translator. That's the intended
@@ -162,8 +188,7 @@ Neither change rewrites historical testnet results.
   set, six loop and hash shapes, was written before the executor), it catches 320/320 planted
   backdoors over 20 families, against 231/320 for plain fuzzing and 254/320 with the dictionary (and
   368/368 over all 23 families on the current executor) (`docs/breaker-tiers.md`). These shapes are ours, so a harder trigger can still
-  escape; breakers who handle it earn more, and canary backdoors draw from all shapes, so the floor
-  pay rewards breadth. On the live targets the methods split the other way too: run alone over 241
+  escape, and breakers who handle it earn more. On the live targets the methods split the other way too: run alone over 241
   canaries and staged backdoors from 161 rounds, the symbolic tier finds 152/152 backdoors but 9/89
   mutants, and the fuzzer 89/89 mutants but 119/152 backdoors (`docs/breaker-split.md`).
 * **Escrow trust.** A kill, accept or reject executes once `quorum` distinct permitted validators attest

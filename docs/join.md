@@ -13,6 +13,7 @@ git clone https://github.com/fexx301/quench && cd quench
 python3 -m venv .venv && source .venv/bin/activate
 pip install -e .
 cargo build --manifest-path engine/Cargo.toml --release --locked --offline
+cargo build --manifest-path prover/Cargo.toml --release --locked --offline
 quench translate examples/add.c --fn add --candidate examples/add.rs --break-seconds 1
 ```
 
@@ -31,7 +32,7 @@ The miner signs with the hotkey only. You can create the wallet on your own comp
 
 ## 3. Pick a role and start
 
-**Breaker.** Search for one input where someone else's Rust and the original C disagree.
+**Breaker.** Search for one input where someone else's Rust and the original C disagree, or prove that there is none up to some length. The included miner does both, and goes on proving between rounds on one core.
 
 ```sh
 python neurons/miner.py --role breaker --wallet quench-test --hotkey miner1 \
@@ -53,7 +54,8 @@ Rounds start on the hour and at half past. After the next one, look for your UID
 
 ## What earns more
 
-- Breakers are paid for the first valid break. The included search is the one everyone has, so better ideas win.
+- Breaking a translation pays exactly what its author loses. The included search is the one everyone has, so better ideas win.
+- **Proving pays when there is nothing to break.** Ten input lengths from 1 to 64 bytes pay once each, to the first valid proof. On most live tasks the included prover stops between 2 and 8 bytes, so the longer lengths are open. A faster prover, or more hours on the same one, earns directly. [How proofs work](proofs.md).
 - Translators are paid once their Rust survives 20 rounds, and [faster, smaller Rust earns more](quality.md). The free rules score low. A model or a better translator scores higher.
 - Identical compiled answers share one reward, so running a plain copy earns little.
 

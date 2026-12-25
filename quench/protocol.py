@@ -53,15 +53,15 @@ def response_context(path: str, caller: str, body: bytes) -> str:
 
 
 def call(url: str, path: str, payload: dict, keypair, expect_hotkey: str | None, timeout: float = 60,
-         *, transcript: dict | None = None) -> dict:
+         *, transcript: dict | None = None, max_body: int = MAX_BODY) -> dict:
     """POST a signed request; verify the signed response came from `expect_hotkey`."""
     body = json.dumps({"nonce": secrets.token_hex(32), "payload": payload}).encode()
     signed = sign_headers(keypair, body, path)
     req = urllib.request.Request(url + path, data=body, method="POST",
                                  headers={"Content-Type": "application/json", **signed})
     with urllib.request.urlopen(req, timeout=timeout) as r:
-        data = r.read(MAX_BODY + 1)
-        if len(data) > MAX_BODY:
+        data = r.read(max_body + 1)
+        if len(data) > max_body:
             raise ValueError("response too large")
         signer = verify(r.headers, data, response_context(path, keypair.ss58_address, body), type(keypair))
     if expect_hotkey and signer != expect_hotkey:

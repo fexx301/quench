@@ -22,7 +22,7 @@ TLV, base64, printf formatting, an expression interpreter).
 | Job fee | Customer | Surviving translators split the fee after staking | `QuenchEscrow.close` |
 | Buyback | 10% of the fee when staking succeeds | Staked into NetUID 692 through precompile 0x805 | `QuenchEscrow.close` (seen on chain: 0.003 τ of a 0.03 τ fee) |
 | Translator bond | Translator | Back to the translator if it survives; to the breaker on a kill; to the customer on a reject | `QuenchEscrow` |
-| Emissions | Subnet | Miners by validator weights (break window + canaries) | Yuma consensus; first paid at epoch 8616298 |
+| Emissions | Subnet | Miners by validator weights: 60% of a round for its translations, 40% for proofs and the canary. What nobody earns is burned ([prices](MECHANISM.md#payouts)) | Yuma consensus; first paid at epoch 8616298. Burning and paid proofs start with scoring version 2, which is not on testnet yet |
 
 Emissions bootstrap the market. They keep translators and breakers working on rotating tasks before
 there are customers. Fees then add demand: a successful buyback turns part of the fee into subnet stake. If staking fails, the full fee remains available to survivors.

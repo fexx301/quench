@@ -510,7 +510,7 @@ footer { margin-top: 36px; color: var(--ink-3); font-size: 12.5px; text-align: c
       <div class="stat"><div class="lab">Rounds</div><div class="n">${t.rounds}</div><div class="s">${t.anchored} anchored on chain</div></div>
       <div class="stat cool"><div class="lab">Accepted</div><div class="n">${t.survived}</div><div class="s">of ${t.translations} passed 120 hidden tests</div></div>
       <div class="stat hot"><div class="lab">Breaks</div><div class="n">${t.canary_kills + t.real_kills}</div><div class="s">${t.canary_kills} planted to test breakers, ${breakdown}</div></div>
-      <div class="stat cool"><div class="lab">Paid out</div><div class="n">${t.matured}</div><div class="s">unbroken for ${data.window} rounds, then paid</div></div>`;
+      <div class="stat cool"><div class="lab">Paid out</div><div class="n">${t.matured}</div><div class="s">unbroken for ${data.window} rounds, then paid${t.proofs ? ` · ${plural(t.proofs, "proof")} accepted` : ""}</div></div>`;
   }
 
   function renderWindow() {
@@ -591,6 +591,7 @@ footer { margin-top: 36px; color: var(--ink-3); font-size: 12.5px; text-align: c
     if (!r) { $("#flow").innerHTML = `<li><p>Waiting for the first round.</p></li>`; return; }
     $("#latest-count").textContent = `round ${r.block} · ${ago(r.time)}`;
     const tr = Object.entries(r.translations), real = Object.entries(r.kills).filter(([k]) => k !== "canary"), ck = r.kills.canary;
+    const proofs = Object.entries(r.proofs || {});
     const famOf = tid => data.rounds.find(x => String(x.block) === tid)?.family || "";
     const steps = [
       ["Task", `<p>${chip(r.family)}</p><p>${r.c_lines ? `${r.c_lines} lines of C` : "The C program"}${r.staged ? ", ending in a stage generated for this round" : ""}.</p>
@@ -598,13 +599,14 @@ footer { margin-top: 36px; color: var(--ink-3); font-size: 12.5px; text-align: c
       ["Commit", `<p>${plural(tr.length, "translator")} sent a hash of their Rust, then revealed it.</p><p>They were sent the C only: no family, no seed.</p>`],
       ["Hidden tests", tr.length ? tr.map(([u, x]) => `<div class="vl"><i class="g ${x.survived ? "held" : "rej"}"></i><span>${uidTag(u)}: ${esc(vtext(x.verdict))}</span></div>`).join("")
         + `<p>120 inputs from a block that didn't exist at commit time.</p>` : `<p>No translations this round.</p>`],
-      ["Break", `<p>${plural(r.targets, "target")} under opaque ids, a planted canary among them.</p><p>${plural(r.witnesses, "witness", "es")} submitted.</p>`],
-      ["Kills", real.length || ck ? real.map(([k, v]) => { const [tid, tu] = k.split(":"); return `<div class="vl"><i class="g spark"></i><span>${uidTag(v.breaker)} broke the ${esc(famOf(tid) || "")} translation from ${uidTag(tu)}</span></div>`; }).join("")
-        + (ck ? `<div class="vl"><i class="g spark"></i><span>${uidTag(ck.breaker)} found the planted ${esc(r.canary_kind || "")} canary</span></div>` : "") : `<p>Nothing broken this round.</p>`],
+      ["Break or prove", `<p>${plural(r.targets, "target")} under opaque ids, a planted canary among them.</p><p>${plural(r.witnesses, "witness", "es")} submitted.</p>`],
+      ["Result", real.length || ck || proofs.length ? real.map(([k, v]) => { const [tid, tu] = k.split(":"); return `<div class="vl"><i class="g spark"></i><span>${uidTag(v.breaker)} broke the ${esc(famOf(tid) || "")} translation from ${uidTag(tu)}</span></div>`; }).join("")
+        + (ck ? `<div class="vl"><i class="g spark"></i><span>${uidTag(ck.breaker)} found the planted ${esc(r.canary_kind || "")} canary</span></div>` : "")
+        + proofs.map(([k, v]) => { const [tid, tu] = k.split(":"); return `<div class="vl"><i class="g held"></i><span>${uidTag(v.uid)} proved the ${esc(famOf(tid) || "")} translation from ${uidTag(tu)} for every input of up to ${plural(v.bytes, "byte")}</span></div>`; }).join("") : `<p>Nothing broken or proven this round.</p>`],
       ["Record", `<p><code>${short(r.digest, 12)}</code> includes the hash of the record before it.</p>
         <p>${r.anchor ? `<a href="${data.explorer}/tx/${esc(r.anchor)}" target="_blank" rel="noopener">Anchored on the EVM ↗</a>` : "Not anchored."}</p>`],
     ];
-    $("#flow").innerHTML = steps.map(([h, body], i) => `<li class="${h === "Kills" && (real.length || ck) ? "hot" : ""}"><span class="sn">${String(i + 1).padStart(2, "0")}</span><h3>${h}</h3>${body}</li>`).join("");
+    $("#flow").innerHTML = steps.map(([h, body], i) => `<li class="${h === "Result" && (real.length || ck) ? "hot" : ""}"><span class="sn">${String(i + 1).padStart(2, "0")}</span><h3>${h}</h3>${body}</li>`).join("");
   }
 
   function renderMiners() {
@@ -639,7 +641,7 @@ footer { margin-top: 36px; color: var(--ink-3); font-size: 12.5px; text-align: c
     $("#weights").innerHTML = `
       <div class="split" role="img" aria-label="${parts.map(p => `uid ${p.uid} ${p.role} ${(p.w * 100).toFixed(1)}%`).join(", ")}">${parts.map(p => `<div style="width:${(p.w * 100).toFixed(2)}%;background:${col(p.role)}${p.staged ? ";opacity:.55" : ""}"></div>`).join("")}</div>
       <div class="legend2">${parts.map(p => `<span><i class="sw" style="background:${col(p.role)}${p.staged ? ";opacity:.55" : ""}"></i>uid ${p.uid} · ${esc(p.role)}${p.staged ? `<span class="tag">staged</span>` : ""}</span><b>${(p.w * 100).toFixed(1)}%</b>`).join("")}</div>
-      <p class="fine">${zero ? `${plural(zero, "miner")} at 0. ` : ""}Moving average of round scores, set on chain${data.last_weights_block ? ` at block ${data.last_weights_block}` : ""}. A maturing translation earns 60% of a round; breakers split 40% by kills. Translators are paid only after ${data.window} unbroken rounds, so their weight trails their work by about ${lag} hours and dips after an outage.</p>`;
+      <p class="fine">${zero ? `${plural(zero, "miner")} at 0. ` : ""}Moving average of round scores, set on chain${data.last_weights_block ? ` at block ${data.last_weights_block}` : ""}. Each round's translations are worth 60% of it, paid to their translators if they last, or to whoever breaks them. The other 40% is for finding the canary and for proofs.${ema[0] ? ` What nobody earns is burned, now ${Math.round(100 * ema[0] / (ema[0] + tot))}%.` : ""} Translators are paid only after ${data.window} unbroken rounds, so their weight trails their work by about ${lag} hours and dips after an outage.</p>`;
     const jobs = data.customer_jobs?.length ? data.customer_jobs : [data.escrow_job];
     $("#job-count").textContent = `${jobs.length} ${jobs.length === 1 ? "record" : "records"} · QuenchEscrow`;
     $("#job").innerHTML = jobs.map(job => {
@@ -734,11 +736,12 @@ footer { margin-top: 36px; color: var(--ink-3); font-size: 12.5px; text-align: c
     current = r;
     $("#d-title").innerHTML = `Round ${esc(block)} ${chip(r.family)} <small>${esc(ago(r.time))}</small>`;
     $("#d-pills").innerHTML = Object.entries(r.params || {}).map(([k, v]) => `<span class="pill">${esc(k)} <b>${esc(v)}</b></span>`).join("") + `<span class="pill">seed <b>${esc(r.seed)}</b></span>`;
-    const s = [], kills = r.kills || {}, base = Object.values(r.translations || {}).find(x => x.rust)?.rust;
+    const s = [], kills = r.kills || {}, made = r.held_back && r.translations[r.held_back.split(":")[1]];
+    const base = (made || Object.values(r.translations || {}).find(x => x.rust))?.rust;
     if (r.canary) {
       const k = kills.canary, d = base && diff(base, r.canary), what = /5921370/.test(r.canary) ? "backdoor" : "bug";
       s.push(`<div class="dsec"><h4><i class="g ${k ? "spark" : "miss"}"></i>Planted ${what} ${k ? "found" : "missed"}</h4>
-        <p>${k ? `uid ${esc(k[0])} found an input where the planted translation and the C disagree; every validator replays it to the same verdict.` : "No breaker found an input that exposes it this round."} The canary goes out under an opaque id, so breakers can't tell it from real work.</p>
+        <p>${k ? `uid ${esc(k[0])} found an input where the planted translation and the C disagree; every validator replays it to the same verdict.` : "No breaker found an input that exposes it this round."} The canary goes out under an opaque id${r.held_back ? ", and the translation it was made from is held back until the next round" : ""}.</p>
         ${d ? `<div class="lbl">What the validator changed · ${d.count} line${d.count === 1 ? "" : "s"}</div>${d.html}` : `<div class="lbl">Planted translation</div>${code(r.canary)}`}
         ${k ? `<div class="lbl">Witness · ${bytes(k[1])} bytes</div>${hexdump(k[1])}` : ""}</div>`);
     }
@@ -746,8 +749,11 @@ footer { margin-top: 36px; color: var(--ink-3); font-size: 12.5px; text-align: c
       if (target === "canary") continue;
       s.push(`<div class="dsec"><h4><i class="g spark"></i>Translation ${esc(target)} cracked</h4><p>It passed the hidden tests, then broke inside its window; its pending pay moves to uid ${esc(k[0])}.</p><div class="lbl">Witness · ${bytes(k[1])} bytes</div>${hexdump(k[1])}</div>`);
     }
+    for (const [target, p] of Object.entries(r.proofs || {})) {
+      s.push(`<div class="dsec"><h4><i class="g held"></i>Translation ${esc(target)} proven to ${plural(p.bytes, "byte")}</h4><p>uid ${esc(p.uid)} proved that it matches the C on every input of up to ${plural(p.bytes, "byte")}, at every output size. The validator replayed the proof before paying for it. Check it yourself: <code>python -m quench replay --block ${esc(block)}</code>, or take <a href="/api/proof/${esc(p.sha256)}" download="${esc(p.sha256)}.qp.z">the file</a>.</p></div>`);
+    }
     for (const [target, ak] of Object.entries(r.audit_kills || {})) {
-      s.push(`<div class="dsec"><h4><i class="g spark"></i>Pre-payout audit broke ${esc(target)}</h4><p>Caught by the validator's deterministic pre-payout audit (symbolic + seeded fuzz) before maturity; pays nobody.</p><div class="lbl">Audit witness · ${bytes(ak[0])} bytes (cap ${esc(ak[1])})</div>${hexdump(ak[0])}</div>`);
+      s.push(`<div class="dsec"><h4><i class="g spark"></i>Pre-payout audit broke ${esc(target)}</h4><p>Caught by the validator's deterministic pre-payout audit (prover, symbolic search and seeded fuzz) before maturity; pays nobody.</p><div class="lbl">Audit witness · ${bytes(ak[0])} bytes (cap ${esc(ak[1])})</div>${hexdump(ak[0])}</div>`);
     }
     for (const [u, t] of Object.entries(r.translations || {})) {
       const ok = t.survived_hidden, n = (t.rust || "").split("\n").length;
@@ -758,7 +764,7 @@ footer { margin-top: 36px; color: var(--ink-3); font-size: 12.5px; text-align: c
     const sc = Object.entries(r.scores || {});
     if (sc.length) {
       const mx = Math.max(1e-9, ...sc.map(([, v]) => v));
-      s.push(`<div class="dsec"><h4>Scores</h4><div class="scores">${sc.map(([u, v]) => `<div class="b"><span>${esc(role(u))}</span><div><div style="width:${(v / mx) * 100}%;background:${role(u) === "breaker" ? "var(--ember)" : "var(--steel)"}"></div></div><code>${Number(v).toFixed(3)}</code></div>`).join("")}</div></div>`);
+      s.push(`<div class="dsec"><h4>Scores</h4><div class="scores">${sc.map(([u, v]) => `<div class="b"><span>${r.burned != null && u === "0" ? "burned" : esc(role(u))}</span><div><div style="width:${(v / mx) * 100}%;background:${role(u) === "breaker" ? "var(--ember)" : "var(--steel)"}"></div></div><code>${Number(v).toFixed(3)}</code></div>`).join("")}</div></div>`);
     }
     const prev = data?.rounds.find(x => x.digest === r.prev);
     s.push(`<div class="dsec"><h4>Record</h4><dl class="meta">

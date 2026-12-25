@@ -7,7 +7,7 @@
 
 <br /><br />
 
-**Legacy C in, memory-safe Rust out, and a Bittensor market that pays miners to prove the translation wrong.**
+**Legacy C in, memory-safe Rust out, and a Bittensor market that pays miners to break the translation or prove it right.**
 
 <p>
   <a href="https://quenchai.duckdns.org/judges"><strong>Review the evidence</strong></a> ·
@@ -24,11 +24,11 @@
 
 <br /><br />
 
-| 368 / 368 | 16 / 16 | 14 | 23 |
+| 6 / 6 | 23 / 23 | 14 | 0 |
 | :---: | :---: | :---: | :---: |
-| **held-out backdoors caught by the pre-payout audit, with 0 / 23 correct references flagged** | **attacks on the judge refused** | **settlements on testnet, including two batches** | **task families re-parameterised every round, 3 taken verbatim from musl and SipHash** |
+| **functions paid for on testnet now carry a [proof](docs/proofs/README.md) anyone can check, five of them in the browser** | **attacks on the judge and the pay rules refused or worth nothing** | **settlements on testnet, including two batches** | **[false claims by the prover](docs/proofs.md#have-we-tried-to-catch-it-lying) in 103,800 runs compared with the real sandbox and 224 proofs attacked** |
 
-<sub>Bittensor testnet, subnet 692 · 2026 Bittensor Global Hackathon, Track 1 · MIT. Every count is reproducible from this repo: <a href="docs/audit-heldout.md">audit</a>, <code>scripts/attack_lab.py</code>, <a href="docs/escrow-deployments.md">escrow jobs</a>, <code>quench/tasks</code>. All escrow roles so far were operated by Quench.</sub>
+<sub>Bittensor testnet, subnet 692 · 2026 Bittensor Global Hackathon, Track 1 · MIT. Every count is reproducible from this repo: <code>scripts/prove_jobs.py</code>, <code>scripts/attack_lab.py</code>, <a href="docs/escrow-deployments.md">escrow jobs</a>, <code>scripts/prover_audit.py</code>. All escrow roles so far were operated by Quench.</sub>
 
 </div>
 
@@ -39,83 +39,41 @@
 Send one self-contained C function and a few example inputs. Quench returns:
 
 1. **Safe Rust.** `#![no_std]`, compiled under `-F unsafe_code`, so `unsafe` cannot be re-allowed.
-2. **A certificate anyone can re-run.** `quench check-cert` rebuilds the C, recompiles the Rust, replays every hidden case and kill, and checks the settlement against the chain.
-3. **Paid adversarial search.** Breakers were paid to find one input where the Rust and the C disagree. A translation pays its author only if it survives that window and a final audit.
+2. **A proof, as far as one can be found.** For every input of up to N bytes the Rust does exactly what the C does. The file replays in milliseconds and needs no trust in us.
+3. **Paid adversarial search for the rest.** Breakers were paid to find one input where the two disagree. A translation pays its author only if it survives that window and a final audit.
+4. **A certificate anyone can re-run.** `quench check-cert` rebuilds the C, recompiles the Rust, replays every hidden case and kill, and checks the settlement against the chain.
 
 | Path | Output | Evidence it does what the C did |
 |---|---|---|
 | c2rust | Rust that keeps C's raw pointers in `unsafe` | Matched the C on 120/120 hidden tests on four tasks, but keeps `unsafe`, so our gate refuses all four ([c2rust.md](docs/c2rust.md)) |
 | One-shot LLM | Safe-looking Rust | Usually right, but Claude Haiku 5.5's first answers were wrong 3 times in 96 and nothing says which. Tests alone cannot tell either: our staged backdoor passed a live round's 120 hidden tests 91 of 91 times ([one-shot.md](docs/one-shot.md)) |
-| **Quench** | Safe Rust | Hidden tests, a paid break window, a pre-payout audit and a replayable certificate |
+| **Quench** | Safe Rust | A proof for short inputs, a paid break window and an audit for long ones, and a replayable certificate |
 
-Survival is evidence, not a proof of equivalence on every input. Quench says so in every report.
+Up to its length a proof is a proof. Beyond it, survival is evidence and nothing more. Quench says which is which in every report.
 
-### Run the migrated DNS library
+## Break it or prove it
 
-[Download the Rust crate](dashboard/quench-dns.zip) or [inspect its source](migrations/quench-dns/).
-Three archived musl jobs now work together in a DNS packet reader. The native Rust
-modules matched the C return codes and output bytes on all 3,600 checks across 3,197 distinct cases.
-The package includes a runnable example, C inputs, three original testnet certificates and both batch certificates. Quench operated all participants and added the public API locally.
+Good models are rarely wrong, so a breaker who checks honestly usually finds nothing. If only breaks paid, nobody would have a reason to
+check good work. So Quench pays for both outcomes: **break** a translation and take its price, or **prove** it, one input length after
+another.
 
-```sh
-cargo run --offline --locked --manifest-path migrations/quench-dns/Cargo.toml --example inspect
+```
+$ python -m quench check-proof docs/proofs/redis_crc16/job.c docs/proofs/redis_crc16/job.rs docs/proofs/redis_crc16/proof.qp.z
+valid: the Rust matches the C on every input of up to 36 bytes, at every output capacity
 ```
 
-### A complete library in Rust
+- **Anyone can check it.** Press [Check every step](https://quenchai.duckdns.org/playground), then try to cheat: change one bit of the proof, or use it for the faulty Rust.
+- **Every fact has one price and is paid once.** Planting a bug to report it yourself earns no more than translating correctly, hiding one you found earns less, and what nobody earns is burned.
+- **It does not replace breakers.** Proofs cover short inputs, 5 to 64 bytes on the six paid functions. The one real mistake an honest miner has made needed a longer input, and breakers caught it.
 
-[Download the crate](dashboard/quench-http.zip) or [read the evidence and limits](migrations/quench-http/README.md).
-All five public functions of picohttpparser, the HTTP parser from the H2O server, now run as safe Rust.
-Upstream's own unmodified test suite passes on it, and 200,000 native calls matched the C.
-Claude wrote this one in an interactive session. It was checked with Quench's local tools and was not a subnet job.
-
-The live subnet has translated one function from the same library. [Its chunked decoder](docs/jobs/picohttpparser_chunked_v4_run3.md) settled on testnet
-on December 23, 2026, after two breakers and the audit found no mismatch. Quench ran every role.
-
-### V5.1 reduced settlement gas by 85.3% in a repeat testnet run
-
-[Compare both batches](docs/jobs/dns_batch_v51.md) · [Review the staking measurements](docs/v51-staking.md)
-
-Across the same three DNS functions, V5.1 used 1,112,791 gas including the separate staking
-call and three withdrawals. V5 used 7,582,619. The operator added 0.0018 test TAO to the
-0.0003 fee reserve to reach a 0.0021 stake. Settlement still cost 3.71 times the small
-test fee. The comparison excludes deployments and wallet funding. Quench ran every role.
-
-```sh
-python -m quench check-cert docs/jobs/dns_batch_v51.json --anchor
-```
-
-### Original V5 DNS settlement
-
-[Batch 0](docs/jobs/dns_batch_v5.md) bonded three existing Rust sources on chain 945.
-Two validators rechecked each function and two breakers submitted six signed replies.
-All three withdrawals succeeded. The nine escrow transactions used 7,582,619 gas.
-Per function, that was 55.2% more than the single V4 DNS reference job. The staking
-debit was zero. V4 remains the default for new jobs.
-
-```sh
-python -m quench check-cert docs/jobs/dns_batch_v5.json --anchor
-```
-
-### One honest example
-
-**[V4 job 0](docs/jobs/redis_crc16_v4.md), Redis 7.2.4 CRC16.** The paid Rust survived 400 checks and the audit. A breaker
-caught the job's deliberately wrong byte-order control in 10 signed rounds, proving it searched, and withdrew 20% of the
-0.03 test TAO fee. Quench operated both validators and every miner; Redis did not commission it. Replay it:
-
-```sh
-python -m quench check-cert docs/jobs/redis_crc16_v4.json --anchor
-```
-
-[Local v5 settlement benchmark](docs/settlement-gas.md) · Five functions
-settled at 87% less gas per function than separate local v4 jobs. One
-function saved 36.6%. The [testnet DNS trial](docs/jobs/dns_batch_v5.md) did not reproduce those savings.
+How it works, what it does not say and how we try to catch it lying: [docs/proofs.md](docs/proofs.md).
 
 ## Try it in 60 seconds
 
 | | What happens | Needs |
 |---|---|---|
 | **[Studio](https://quenchai.duckdns.org/studio)** | Pick one of four archived musl jobs, replay 400 cases, download the Rust, a Markdown review and the original certificate. Also hosts the [break-even calculator](https://quenchai.duckdns.org/studio#economics) and a [public pilot request](https://quenchai.duckdns.org/studio#pilot). | A browser |
-| **[Playground](https://quenchai.duckdns.org/playground)** | Press **Run all three**: the same bytes go through the C, an honest Rust rewrite and a deliberately faulty one. Change the input or replay the original kill. | A browser |
+| **[Playground](https://quenchai.duckdns.org/playground)** | Press **Check every step** to replay a proof on your own device. Press **Run all three** to send the same bytes through the C, an honest Rust rewrite and a deliberately faulty one. | A browser |
 | **[Replay a live round](#replay-a-public-round)** | `python -m quench replay` fetches the latest anchored round, checks it against the testnet EVM and re-judges it locally. | [Quick start](#quick-start) |
 | **[Run a role](https://quenchai.duckdns.org/operators)** | Six steps for a translator, breaker or validator, from a wallet-free rehearsal to verified participation. | A checkout |
 
@@ -178,7 +136,8 @@ coordinator verifies each signed envelope before relaying it. This is rehearsed 
 
 ## Why Bittensor
 
-- **Verification is adversarial, so it needs a market.** A test suite checks what its author thought of. Quench pays strangers per break and pays the translator only after the break window, so hiding a found bug forfeits it ([withholding analysis](docs/MECHANISM.md)).
+- **Verification is adversarial, so it needs a market.** A test suite checks what its author thought of. Quench pays strangers to break or prove each translation, and pays its author only after the break window ([mechanism](docs/MECHANISM.md)).
+- **The work has no ceiling.** Proving the next length always takes a better prover or more compute, checking it takes milliseconds, and what nobody can prove yet is burned. That is a commodity validators can price without an opinion.
 - **Yuma consensus pays the emission rounds.** Translators and breakers on subnet 692 have been paid by Yuma since epoch 8616298 (translator 58.6%, breaker 41.4% of miner emission).
 - **The Bittensor EVM holds the money.** Fees, bonds, quorum-attested kills with on-chain witnesses and the 10% subnet stake all settle in `QuenchEscrow` on chain 945.
 - **Deterministic judging lets every validator agree.** C and Rust run as import-free, fuel-metered WASM with a pinned rustc and clang. CI requires Linux to reproduce the committed macOS scores byte for byte.
@@ -193,7 +152,7 @@ coordinator verifies each signed envelope before relaying it. This is rehearsed 
 | Kills with witnesses on chain, 10% subnet staking | An advantage over a centralised fuzzing baseline ([competition.md](docs/competition.md)) |
 | | Mainnet registration, or any production scale |
 
-Rehearsed locally, not on testnet: the separate-voter protocol, with separate signer processes and directories on one machine and a disposable Anvil chain.
+Built and tested locally, not on testnet yet: paid proofs and scoring version 2 ([what changed](docs/MECHANISM.md#what-changed-in-scoring-version-2)), and the separate-voter protocol, with separate signer processes and directories on one machine and a disposable Anvil chain.
 
 Full component list: [what is real and what isn't yet](#what-is-real-and-what-isnt-yet).
 
@@ -213,13 +172,13 @@ Nobody is paid to find the inputs where a translation goes wrong.
 | Role | Submits | Paid for |
 |---|---|---|
 | Translator | `#![no_std]` safe Rust, compiled under `-F unsafe_code` | surviving a break window |
-| Breaker | an input where Rust and C behave differently | each valid break |
+| Breaker | an input where Rust and C behave differently, or a proof that there is none up to some length | the first valid break, and each length proven first |
 | Validator | — | deterministic checks, then weights |
 
 Every verdict is decided by code, never by an LLM judge:
 
 <details>
-<summary><b>All ten verdicts</b></summary>
+<summary><b>All the verdicts</b></summary>
 
 | Verdict | Meaning |
 |---|---|
@@ -232,11 +191,12 @@ Every verdict is decided by code, never by an LLM judge:
 | `REVEAL_MISMATCH` | revealed Rust doesn't hash to the translator's own commitment (copying someone else's commitment fails here) |
 | `WITNESS_NOT_REVEALED` | a kill claim with no input to replay |
 | `INSUFFICIENT_VALIDATOR_CONSENSUS` | escrow: fewer than `quorum` permitted validators attested to an accept or kill |
+| `PROOF_REJECTED` | a proof that is missing, damaged, about other programs or shorter than claimed |
 | `FORBIDDEN_CONSTRUCT` | the source could read the judge's files or environment at compile time (`include!`, `env!`, `#[path]`, unapproved C headers or `#embed`), so it is refused before the compiler runs |
 
 </details>
 
-`python scripts/attack_lab.py` runs each attack live and prints its refusal (16/16 refused; also part of the test suite). Copying last round's answer into a new round fails in all 230 seed pairs across the 23 families; before the generated stage, 6 pairs passed because their parameter change wasn't exercised by the hidden tests ([`docs/copying.md`](docs/copying.md)).
+`python scripts/attack_lab.py` runs each attack live and prints its refusal (23/23; also part of the test suite). Copying last round's answer into a new round fails in all 230 seed pairs across the 23 families; before the generated stage, 6 pairs passed because their parameter change wasn't exercised by the hidden tests ([`docs/copying.md`](docs/copying.md)).
 
 <details>
 <summary><b>Determinism, the task interface and the 20 staged families</b></summary>
@@ -274,9 +234,10 @@ Every family passes `python scripts/check_family.py <name>`: the reference match
 
 ## Incentives (summary)
 
-- **Break window.** A surviving translation stays open to breakers for W rounds (W = 20 live, chosen with `scripts/withholding.py`) and pays its translator only if it comes out unbroken. Only rounds in which a breaker finds the canary advance the window. Twenty counted rounds take about 20 hours per validator at the current cadence, longer if canaries are missed. A kill inside the window pays the breaker instead, so hiding a bug you found forfeits it.
-- **Pre-payout audit.** In the round a survivor would pay, the validator searches it itself with the symbolic tier and a seeded fuzz, on count budgets so every replay agrees. A kill pays nobody and is recorded for `quench verify` to replay. Hiding then pays only for a bug the public auditor misses: 368/368 held-out backdoors broken, 0/23 correct references flagged ([`docs/audit-heldout.md`](docs/audit-heldout.md)).
-- **Canaries.** Each round the validator plants a fresh wrong translation under an opaque id. Half are planted backdoors, so breakers are paid to build tools that find them.
+- **One price.** A translation's price is fixed when it enters: a share of its round times its [quality](docs/quality.md). Its translator gets it after W = 20 unbroken rounds, or the first breaker who breaks it gets exactly the same. So hiding a bug you found loses at every discovery rate, and planting one to report it yourself gains nothing (`scripts/withholding.py`).
+- **Paid proofs.** Ten input lengths from 1 to 64 bytes each pay once, to the first valid proof that reaches them. Lengths nobody reaches are burned.
+- **Pre-payout audit.** In the round a survivor would pay, the validator searches it itself with the prover, the symbolic tier and a seeded fuzz, on count budgets so every replay agrees. A kill pays nobody and is recorded for `quench verify` to replay. 368/368 held-out backdoors broken, 0/23 correct references flagged ([`docs/audit-heldout.md`](docs/audit-heldout.md)).
+- **Canaries.** Each round the validator plants a fresh wrong translation under an opaque id, half of them backdoors. A round counts toward the window only if a breaker found it, so knocking breakers offline cannot run out the clock. It shows that breakers were awake. Proofs show that they looked.
 - **Escrow jobs** settle in test TAO through `QuenchEscrow`. Twelve individual test escrow jobs have settled alongside the two DNS batches, including [one scripted run](docs/escrow-run.md) and eleven with live miners. In the seven v2 and v3 live trials the honest Rust survived, the lookup miner returned nothing and a breaker killed the staged backdoor in the first pass. Four used [v3 with quorum 2](docs/escrow-deployments.md). Both validators have the same owner. Each survivor recovered its bond and received 0.027 τ of the 0.03 τ fee. The breaker received the killed bond and 0.003 τ was staked into the subnet in each of those four jobs.
 - **Measured:** a strong model's honest mistakes are rare (Claude Haiku 5.5: 1/40 first answers wrong, 0/40 after repair on the original families; 2/28 and 0/28 on the 7 new whole programs, [`docs/difficulty-whole-programs.md`](docs/difficulty-whole-programs.md); 0/16 and 0/16 on the next 4, [`docs/difficulty-whole-programs-2.md`](docs/difficulty-whole-programs-2.md); 0/12 and 0/12 on the 3 upstream musl and SipHash functions, [`docs/difficulty-real-world.md`](docs/difficulty-real-world.md)), so breakers mainly defend against planted backdoors. On the backdoor shape the dictionary breaker was built for, plain fuzzing finds 0/18 and dictionary fuzzing 18/18 in 10 s. On held-out shapes, plain and dictionary fuzzing miss guards that pin distant bytes or an exact length; a source-level symbolic tier (Z3, following loops) solves those, usually in under a second. Over three held-out sets on 20 families, each wrapped in its generated stage, it catches 320/320 planted backdoors, against 231/320 for plain fuzzing and 254/320 with the dictionary. A trigger behind a real cryptographic hash would still escape every tier, which is the open end of the arms race breakers are paid to win ([`docs/breaker-tiers.md`](docs/breaker-tiers.md)).
 
@@ -289,7 +250,8 @@ See the [fixed benchmark and all results](docs/benchmark-v1.md) and
 [v4 testnet settlement and cost scenarios](docs/fee-market.md).
 
 ```bash
-python -m quench translate examples/base64_decode.c   # LLM translation + local break attempt
+python -m quench prove yours.c yours.rs --fn name     # how far it can be proven, or an input that breaks it
+python -m quench translate examples/base64_decode.c   # LLM translation + local break attempt + proof
 python -m quench verify                               # re-check the validator's round log
 ```
 
@@ -301,10 +263,12 @@ Requires Python ≥ 3.11 and rustup (the pinned rustc 1.95.0 and its wasm32 targ
 
 ```bash
 python -m venv .venv && .venv/bin/pip install -e '.[dev]'
+cargo build --release --offline --manifest-path prover/Cargo.toml   # the prover and proof checker, no dependencies
 .venv/bin/python -m pytest -q                    # also runs the attack lab and the two-validator check
 .venv/bin/python scripts/attack_lab.py           # every refusal, live
 .venv/bin/python scripts/determinism.py 8        # two validator processes, byte-identical scores
-.venv/bin/python scripts/withholding.py          # does hiding a bug ever pay? (design comparison)
+.venv/bin/python scripts/withholding.py          # does hiding or planting a bug ever pay? (design comparison)
+.venv/bin/python scripts/prover_audit.py         # try to catch the prover lying
 .venv/bin/python scripts/audit_heldout.py        # the pre-payout audit on the held-out backdoors
 .venv/bin/python scripts/copying.py              # does last round's answer pass a new round?
 .venv/bin/python -m quench verify                # audit the round log and its on-chain anchors
@@ -322,16 +286,82 @@ source rebuild, audit and testnet checks.
 Every claim above has a command. After the [quick start](#quick-start):
 
 ```sh
+python -m quench check-proof docs/proofs/dns_parse/job.c docs/proofs/dns_parse/job.rs docs/proofs/dns_parse/proof.qp.z
 python -m quench replay                                        # latest anchored emission round, re-judged
 python -m quench check-cert docs/jobs/redis_multi_v4.json --anchor   # a two-breaker v4 settlement
 python -m quench check-cert docs/jobs/dns_multi_v4.json --anchor
-python scripts/attack_lab.py                                   # 16 attacks on the judge, each refused
+python scripts/attack_lab.py                                   # 23 attacks on the judge and the pay rules
 python -m pytest -q tests/test_v4_mailbox.py -rs               # separate-voter rehearsal (needs Foundry)
 ```
 
 Omit `--anchor` to replay offline. The [v4 operator guide](docs/v4-migration.md) covers planning a job, gas ceilings and resuming on the original contract.
 
 ## Testnet trials
+
+<details>
+<summary><b>Migrated libraries: musl DNS and picohttpparser, and what settlement costs</b></summary>
+
+### Run the migrated DNS library
+
+[Download the Rust crate](dashboard/quench-dns.zip) or [inspect its source](migrations/quench-dns/).
+Three archived musl jobs now work together in a DNS packet reader. The native Rust
+modules matched the C return codes and output bytes on all 3,600 checks across 3,197 distinct cases.
+The package includes a runnable example, C inputs, three original testnet certificates and both batch certificates. Quench operated all participants and added the public API locally.
+
+```sh
+cargo run --offline --locked --manifest-path migrations/quench-dns/Cargo.toml --example inspect
+```
+
+### A complete library in Rust
+
+[Download the crate](dashboard/quench-http.zip) or [read the evidence and limits](migrations/quench-http/README.md).
+All five public functions of picohttpparser, the HTTP parser from the H2O server, now run as safe Rust.
+Upstream's own unmodified test suite passes on it, and 200,000 native calls matched the C.
+Claude wrote this one in an interactive session. It was checked with Quench's local tools and was not a subnet job.
+
+The live subnet has translated one function from the same library. [Its chunked decoder](docs/jobs/picohttpparser_chunked_v4_run3.md) settled on testnet
+on December 23, 2026, after two breakers and the audit found no mismatch. Quench ran every role.
+
+### V5.1 reduced settlement gas by 85.3% in a repeat testnet run
+
+[Compare both batches](docs/jobs/dns_batch_v51.md) · [Review the staking measurements](docs/v51-staking.md)
+
+Across the same three DNS functions, V5.1 used 1,112,791 gas including the separate staking
+call and three withdrawals. V5 used 7,582,619. The operator added 0.0018 test TAO to the
+0.0003 fee reserve to reach a 0.0021 stake. Settlement still cost 3.71 times the small
+test fee. The comparison excludes deployments and wallet funding. Quench ran every role.
+
+```sh
+python -m quench check-cert docs/jobs/dns_batch_v51.json --anchor
+```
+
+### Original V5 DNS settlement
+
+[Batch 0](docs/jobs/dns_batch_v5.md) bonded three existing Rust sources on chain 945.
+Two validators rechecked each function and two breakers submitted six signed replies.
+All three withdrawals succeeded. The nine escrow transactions used 7,582,619 gas.
+Per function, that was 55.2% more than the single V4 DNS reference job. The staking
+debit was zero. V4 remains the default for new jobs.
+
+```sh
+python -m quench check-cert docs/jobs/dns_batch_v5.json --anchor
+```
+
+### One honest example
+
+**[V4 job 0](docs/jobs/redis_crc16_v4.md), Redis 7.2.4 CRC16.** The paid Rust survived 400 checks and the audit. A breaker
+caught the job's deliberately wrong byte-order control in 10 signed rounds, proving it searched, and withdrew 20% of the
+0.03 test TAO fee. Quench operated both validators and every miner; Redis did not commission it. Replay it:
+
+```sh
+python -m quench check-cert docs/jobs/redis_crc16_v4.json --anchor
+```
+
+[Local v5 settlement benchmark](docs/settlement-gas.md) · Five functions
+settled at 87% less gas per function than separate local v4 jobs. One
+function saved 36.6%. The [testnet DNS trial](docs/jobs/dns_batch_v5.md) did not reproduce those savings.
+
+</details>
 
 <details>
 <summary><b>Redis CRC16: v4 job 0 and the earlier v3 job 3</b></summary>
@@ -531,6 +561,7 @@ Full escrow run: [`docs/escrow-run.md`](docs/escrow-run.md).
 | Validator and miner neurons on testnet (signed HTTP, commit-reveal of translations, weights via commit-reveal) | real, running |
 | Miner incentives paid by Yuma consensus (epoch 8616298: translator 58.6%, breaker 41.4%) | real |
 | Translator miner: LLM (any OpenAI-compatible API) + compile/fuzz repair loop | real |
+| Prover and proof checker ([`prover/`](prover), no external crates): breakers' paid proofs, the audit's first tier, the CLI and the browser check ([`docs/proofs.md`](docs/proofs.md)) | real, tested locally. **Scoring version 2 and paid proofs are not on testnet yet** |
 | Breaker miner: loop-following symbolic executor (Z3; 368/368 held-out backdoors over all 23 staged families on the current executor, 320/320 over the first 20, [`docs/breaker-tiers.md`](docs/breaker-tiers.md)), then differential fuzzing with family seeds and a constant dictionary. Run apart on 241 live targets, neither catches all: symbolic 152/152 backdoors and 9/89 mutants, fuzzing 89/89 mutants and 119/152 backdoors ([`docs/breaker-split.md`](docs/breaker-split.md)) | real |
 | [QuenchEscrow v3](docs/escrow-deployments.md) | Deployed on chain 945. Four quorum-2 jobs settled with live miners and two validator accounts under one owner. |
 | Request-bound responses, UID participation checks, pre-assignment WASM deduplication and separate C fuel verdicts | Deployed to six miners and both validators on testnet 692 in [ae2bcd8](https://github.com/fexx301/quench/commit/ae2bcd8f9a032930439907ad7d0e3868b4f001a7). All six miners returned request-bound replies. |
@@ -555,10 +586,10 @@ Quench was designed independently. After choosing the idea, we ran a prior-art s
 | | Probus (per its README; repo unchanged since Sep 12, 2026, rechecked Dec 8) | Quench |
 |---|---|---|
 | Bittensor layer | mocked in-process, not registered on testnet | testnet subnet NetUID 692; miners paid by Yuma consensus since epoch 8616298 |
-| Breaker reward | 50% of the broken translator's score | emission rounds: break window (translator paid only after W unbroken rounds; a kill pays the breaker). Escrow jobs: the translator's bond, in an on-chain escrow |
+| Breaker reward | 50% of the broken translator's score | emission rounds: exactly what the translator loses, plus pay for proven lengths. Escrow jobs: the translator's bond, in an on-chain escrow |
 | Verification | native binaries, stdout compared | import-free WASM, fuel-metered, deterministic; UBSan traps rule out undefined-behaviour inputs |
 | Tasks | 8 whole C programs (stdin/stdout) | 23 families (12 whole programs, 3 taken verbatim from musl libc and SipHash), all re-parameterised every round (buffer in, buffer out) |
-| Hiding a found bug | pays in every case simulated (`scripts/withholding.py`, row Probus) | loses at every discovery rate once the validator's pre-payout audit catches the bug a third of the time; for a bug that also escapes the audit, breaks even at 2% of rounds and loses above that (rows Q-audit, Q-emission) |
+| Hiding a found bug | pays in every case simulated (`scripts/withholding.py`, row Probus) | loses at every discovery rate, even for a bug the audit misses (row One price) |
 | Audit trail | Merkle-chained ledger, offline verify | hash-chained round log; `quench verify` also re-judges logged rounds from scratch |
 | Economics | none | `QuenchEscrow` on the Bittensor EVM: bonds, quorum-attested kills with on-chain witnesses, 10% of each fee staked to the subnet via 0x805 |
 

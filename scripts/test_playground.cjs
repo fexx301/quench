@@ -1,6 +1,6 @@
 const {compile, check, compare} = require('../dashboard/play/runner.js');
 const assert = require('node:assert/strict');
-for (const name of ['ns_parse','dns_parse','fnmatch-v3','dn_comp-q2']) {
+for (const name of ['ns_parse','dns_parse','fnmatch-v3','dn_comp-q2','redis_crc16']) {
   const bundle = require('../dashboard/play/'+name+'.json');
   const mods = compile(bundle.modules);
   const result = check(bundle, mods);

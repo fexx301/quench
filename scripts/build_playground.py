@@ -1,7 +1,9 @@
-"""Produce fixed browser fixtures. The public HTTP service never compiles user input."""
+"""Produce fixed browser fixtures, and the proof checker for the browser. The public HTTP service never compiles user input."""
 import base64
 import hashlib
 import json
+import shutil
+import subprocess
 import sys
 from pathlib import Path
 
@@ -9,7 +11,7 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
 from quench import build, job, judge
 
-NAMES = ("dns_parse", "ns_parse", "dn_comp-q2", "fnmatch-v3")
+NAMES = ("dns_parse", "ns_parse", "dn_comp-q2", "fnmatch-v3", "redis_crc16")
 
 
 def pack(name):
@@ -31,7 +33,17 @@ def pack(name):
             "modules": [base64.b64encode(m).decode() for m in modules]}
 
 
+def checker():
+    """The same Rust checker that validators run, as WebAssembly."""
+    subprocess.run(["cargo", "build", "--release", "--offline", "--lib", "--target", "wasm32-unknown-unknown",
+                    "--manifest-path", str(ROOT / "prover/Cargo.toml")], check=True)
+    out = ROOT / "dashboard/play/prover.wasm"
+    shutil.copyfile(ROOT / "prover/target/wasm32-unknown-unknown/release/quench_prove.wasm", out)
+    print("prover.wasm", out.stat().st_size)
+
+
 if __name__ == "__main__":
+    checker()
     for name in NAMES:
         path = ROOT / "dashboard/play" / (name + ".json")
         path.write_text(json.dumps(pack(name), separators=(",", ":")) + "\n")

@@ -1,0 +1,19 @@
+[package]
+name = "quench-prove"
+version = "0.1.0"
+edition = "2021"
+license = "MIT"
+description = "Breaks a C-to-Rust translation or proves it correct for every input up to a length, with a proof anyone can replay"
+
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
+strip = true
+
+[profile.test]
+opt-level = 2

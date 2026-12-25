@@ -84,27 +84,21 @@ def test_symbolic_audit_catches_block_comment_match_while_and_helper_bypasses():
         assert "1:1" in found, f"symbolic audit missed {name}"
 
 
-def test_invalid_witnesses_penalize_breaker_and_sybil_translators_deduplicated():
-    # Invalid witnesses penalize spamming breaker in settle()
-    s, _, _ = rnd.settle([], {rnd.CANARY_ID: (2, "00")}, [2], invalid={2: 2})
-    # Canary value 0.25 - 2 * 0.1 = 0.05 > 0 -> still gets share when alone;
-    # with 3 invalid witnesses, tally hits 0.0 -> score drops to 0!
-    s_zero, _, _ = rnd.settle([], {rnd.CANARY_ID: (2, "00")}, [2], invalid={2: 3})
-    assert s[2] > 0 and s_zero[2] == 0.0
+def test_invalid_claims_cost_a_breaker_its_canary_pay():
+    canary = {rnd.CANARY_ID: (2, "00")}
+    paid = [rnd.settle([], canary, [2], invalid={2: n})[0][2] for n in range(4)]
+    assert paid == pytest.approx([0.04, 0.02, 0, 0])  # floored: a bad round never takes from the next one
 
-    # Sybil translators submitting identical WASM share ONE cluster slot instead of diluting honest uid 1
-    W = rnd.BREAK_WINDOW
-    pending = [
-        {"id": "1:1", "uid": 1, "age": W, "wasm_sha256": "honest_wasm", "mean_fuel": 1000},
-        {"id": "1:10", "uid": 10, "age": W, "wasm_sha256": "sybil_wasm", "mean_fuel": 1000},
-        {"id": "1:11", "uid": 11, "age": W, "wasm_sha256": "sybil_wasm", "mean_fuel": 1000},
-        {"id": "1:12", "uid": 12, "age": W, "wasm_sha256": "sybil_wasm", "mean_fuel": 1000},
-    ]
-    scores, _, matured = rnd.settle(pending, {}, [2])
-    assert len(matured) == 4
-    # Honest cluster gets 50% of TRANSLATOR_SHARE (0.30); 3 Sybils split the other 50% (0.10 each)!
-    assert scores[1] == pytest.approx(rnd.TRANSLATOR_SHARE / 2)
-    assert scores[10] == pytest.approx(rnd.TRANSLATOR_SHARE / 6)
+
+def test_copies_get_one_place_and_dilute_nobody():
+    # uids 10 to 12 submit one module between them, so two distinct translations enter and each is half of the round
+    digests = {1: "honest", 10: "copy", 11: "copy", 12: "copy"}
+    owners = rnd.representatives(digests, "salt")
+    fresh = [u for u in digests if owners[u] == u]
+    assert len(fresh) == 2 and 1 in fresh
+    pending = [{"id": f"1:{u}", "uid": u, "age": rnd.BREAK_WINDOW, "part": 1 / len(fresh)} for u in fresh]
+    scores, _, _ = rnd.settle(pending, {}, [2])
+    assert scores[1] == pytest.approx(rnd.TRANSLATOR_SHARE / 2) == pytest.approx(sum(scores.values()) / 2)
 
 
 def test_validator_parse_witnesses_and_ema_decay_and_uid_recycling():

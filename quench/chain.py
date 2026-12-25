@@ -42,7 +42,8 @@ def neurons(sub: bt.Subtensor, netuid: int) -> list[dict]:
         if ax["ip"]:
             ip = str(ipaddress.IPv4Address(ax["ip"]) if ax["ip_type"] == 4 else ipaddress.IPv6Address(ax["ip"]))
         out.append({"uid": uid, "hotkey": hk, "ip": ip, "port": ax["port"], "role": ax["protocol"],
-                    "permit": bool(m["validator_permit"][uid]), "stake": m["total_stake"][uid]})
+                    "permit": bool(m["validator_permit"][uid]), "stake": m["total_stake"][uid],
+                    "owner": hk == m.get("owner_hotkey")})
     return out
 
 

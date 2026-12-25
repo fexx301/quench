@@ -74,3 +74,9 @@ jobs:
         with:
           certificate: docs/jobs/dns_batch_v51.json
           anchor: ${{ inputs.anchor == true }}
+      - name: Check a proof the way a customer's CI would
+        uses: ./
+        with:
+          proof: docs/proofs/dns_parse/proof.qp.z
+          c: docs/proofs/dns_parse/job.c
+          rust: docs/proofs/dns_parse/job.rs

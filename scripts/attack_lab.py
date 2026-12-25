@@ -15,7 +15,7 @@ ROOT = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(ROOT))
 from bittensor_core import Keypair  # noqa: E402
 
-from quench import build, judge, protocol, round as rnd  # noqa: E402
+from quench import build, judge, protocol, prove, round as rnd  # noqa: E402
 from quench.tasks import FAMILIES, make_task  # noqa: E402
 
 RESULTS = []
@@ -88,6 +88,35 @@ def main():
     kills, invalid = rnd.judge_witnesses(task, {"t": naive_wasm}, [(5, "t", None, 64)])
     show("claiming a kill without revealing the input", judge.WITNESS_NOT_REVEALED if not kills and invalid.get(5) else "KILLED",
          judge.WITNESS_NOT_REVEALED)
+
+    # Proofs. Each claim goes through the code the validator uses, with a real proof as raw material.
+    ref_wasm = judge.admit_translation(ref)[1]
+    proof = prove.search(c_wasm, ref_wasm, 4, seconds=60)["proof"]
+    name = hashlib.sha256(proof).hexdigest()
+    damaged = bytearray(proof)
+    damaged[len(proof) * 2 // 3] ^= 4
+    for attack, target, claim, sent in (
+            ("claiming a proof for 64 bytes and sending one for 4", ref_wasm, (64, name), proof),
+            ("sending a correct translation's proof for a wrong one", naive_wasm, (4, name), proof),
+            ("sending a proof with one bit changed", ref_wasm, (4, hashlib.sha256(damaged).hexdigest()), bytes(damaged)),
+            ("claiming a proof and never sending it", ref_wasm, (4, "0" * 64), None)):
+        held, bad = rnd.judge_proofs({"t": c_wasm}, {"t": target}, {}, [(5, "t", *claim)], lambda *_: sent, "lab")
+        show(attack, "PROOF_ACCEPTED" if held else judge.PROOF_REJECTED if bad.get(5) else "IGNORED", judge.PROOF_REJECTED)
+    held, bad = rnd.judge_proofs({"t": c_wasm}, {"t": ref_wasm}, {"t": 4}, [(5, "t", 4, name)], lambda *_: proof, "lab")
+    show("claiming a length somebody has already proven", "PAID" if rnd.settle(
+        [{"id": "t", "uid": 1, "age": 0, "proven": 4}], {}, [5], proofs=held)[0][5] else judge.ALREADY_PROVEN, judge.ALREADY_PROVEN)
+
+    # Money. One entry worth the same to whoever ends up with it.
+    entry = {"id": "t", "uid": 1, "age": rnd.BREAK_WINDOW, "part": .25, "quality": .8}
+    honest = sum(rnd.settle([entry], {}, [5])[0].values())
+    planted = sum(rnd.settle([entry], {"t": (5, "00")}, [5])[0].values())
+    show("planting a bug and reporting it with your own breaker", judge.NO_GAIN if planted <= honest else f"GAIN {planted - honest:.3f}", judge.NO_GAIN)
+    at = ref.index("{", ref.index("pub fn target")) + 1
+    arg = ref[ref.index("pub fn target"):].split("(")[1].split(":")[0].strip()
+    hidden = ref[:at] + f" if {arg}.len() == 7 && {arg}[1] ^ {arg}[5] == 90 && {arg}[3] > 200 {{ return 41; }}" + ref[at:]
+    found = rnd.audit([{"id": "1:1", "task_id": "t", "rust": hidden}], {"t": task}, "lab")
+    show("hiding a bug for the whole window, for the validator's own audit to miss",
+         judge.SEMANTIC_DIVERGENCE_CAUGHT if "1:1" in found else "PAID", judge.SEMANTIC_DIVERGENCE_CAUGHT)
 
     body = b'{"task_id": "1"}'
     hdr = protocol.sign_headers(mallory, body, "/commit")

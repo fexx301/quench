@@ -11,6 +11,11 @@ jobs:
         run: rustup show  # installs the pinned toolchain from rust-toolchain.toml (C uses the pinned clang from the ziglang wheel)
       - name: Native differential fuzzer (zero-dependency offline Rust build)
         run: cargo build --manifest-path engine/Cargo.toml --release --offline
+      - name: Prover and proof checker (zero-dependency), with the checker for the browser
+        run: |
+          cargo test --manifest-path prover/Cargo.toml --offline
+          cargo build --manifest-path prover/Cargo.toml --release --offline
+          cargo build --manifest-path prover/Cargo.toml --release --offline --lib --target wasm32-unknown-unknown
       - uses: foundry-rs/foundry-toolchain@v1
       - name: forge-std
         run: git clone --depth 1 https://github.com/foundry-rs/forge-std contracts/lib/forge-std
@@ -26,6 +31,10 @@ jobs:
           python scripts/http_migration.py
           cargo test --locked --offline --manifest-path migrations/quench-http/Cargo.toml
           cargo run --locked --offline --manifest-path migrations/quench-http/Cargo.toml --example loopback
+      - name: Every published proof holds for sources compiled on this machine
+        run: |
+          for job in docs/proofs/*/; do python -m quench check-proof "$job/job.c" "$job/job.rs" "$job/proof.qp.z"; done
+          node scripts/test_proof.cjs
       - name: Solidity tests
         run: cd contracts && forge test
       - name: Python tests (includes the attack lab and the two-validator determinism check)

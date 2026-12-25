@@ -1,9 +1,13 @@
 """One scoring round, as pure functions so every validator computes the same result.
 
 Flow: translators commit then reveal Rust -> safe-Rust gate -> hidden tests (inputs seeded by a
-block hash that did not exist at commit time) -> survivors plus a canary go to breakers ->
-witnesses checked in priority order (shortest first, then a salt lottery), first valid break per
-target wins -> scores.
+block hash that did not exist at commit time) -> survivors plus a canary go to breakers, who break them
+or prove them -> witnesses checked in priority order (shortest first, then a salt lottery), then proofs
+(longest first) -> scores.
+
+Every fact has one price and is paid once: a translation, to its translator if it survives or to whoever
+breaks it; a proven length, to the first valid proof. So owning several UIDs, planting a bug to "find" it,
+or hiding a found one never raises the total. What nobody earns is burned, not shared out.
 
 Emission rounds only: the bonded bounty (translator bond paid to the breaker) settles in
 QuenchEscrow for customer jobs, not here.
@@ -18,21 +22,26 @@ import hashlib
 import os
 import random
 import re
+import time
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass, field
 
-from . import backdoors, build, fuzz, harvest, judge, quality, sandbox
+from . import backdoors, build, fuzz, harvest, judge, prove, quality, sandbox
 from .tasks import FAMILIES, Task, hidden_inputs
 
+SCORING = 2                  # 2: one price per fact, paid proofs, the rest burned. Rounds without it used 1
 HIDDEN_TESTS = 120
-TRANSLATOR_SHARE = 0.6
-BREAKER_SHARE = 0.4
-CANARY_VALUE = 0.25          # a canary kill is worth a quarter of a real kill
-INVALID_WITNESS_PENALTY = 0.1  # per UB/malformed witness submitted by a breaker
+TRANSLATOR_SHARE = 0.6   # the price of one round's translations, split over the distinct ones as they enter
+BREAKER_SHARE = 0.4      # the price of what breakers can establish about them
+CANARY_PART = 0.1        # of the breaker share: finding the canary. The rest is for proofs
+RUNGS = (1, 2, 4, 8, 12, 16, 24, 32, 48, 64)  # proven input lengths that pay, each worth the same
+INVALID_COST = 0.02      # taken off a breaker's round per UB, malformed or false claim: half of what the canary pays
 CANARY_ID = "canary"
 BREAK_WINDOW = 20            # rounds a survivor stays open before it pays; scripts/withholding.py row Q-emission: W=3 lets hiding pay up to q≈0.1, W=20 only below q≈0.02
 AUDIT_RLIMIT = 20_000_000    # z3 resource units per solve in the pre-payout audit (92/92 held-out backdoors at 2M)
 AUDIT_EXECS = 3000           # seeded fuzz executions per audited translation, as in scripts/determinism.py
+AUDIT_EFFORT = 100           # millions of prover steps per rung in the audit, about a second. Steps, not time, so validators agree
+AUDIT_GATES = 1_000_000      # and the largest circuit, which bounds its memory to about 400 MB
 
 
 @dataclass
@@ -273,7 +282,9 @@ def _audit_one(e: dict, task: Task, salt: str, corpus: list[tuple[bytes, int]] |
     r_run = sandbox.Runner(wasm)
     seeds = corpus if corpus is not None else hidden_inputs(task, 64, salt=f"audit:{salt}:{e['id']}")
     seed = int(hashlib.sha256(f"{salt}|audit|{e['id']}".encode()).hexdigest()[:8], 16)
-    hit = None
+    hit = prove.climb(c, wasm, RUNGS, examples=seeds, seconds=600, effort=AUDIT_EFFORT, gates=AUDIT_GATES)[1]
+    if hit:
+        return e["id"], (hit[0].hex(), hit[1])
     # Lazy symbolic search in isolated z3.Context(): exits immediately on first witness!
     for d, cap in harvest.iter_candidates(e["rust"], seeds, rlimit=AUDIT_RLIMIT):
         if judge.check_witness_runners(c_run, r_run, d, cap).code == judge.SEMANTIC_DIVERGENCE_CAUGHT:
@@ -289,8 +300,9 @@ def _audit_one(e: dict, task: Task, salt: str, corpus: list[tuple[bytes, int]] |
 def audit(entries: list[dict], tasks: dict[str, Task], salt: str,
           corpus: list[tuple[bytes, int]] | None = None) -> dict[str, tuple[str, int]]:
     """Pre-payout audit. Breakers have had the whole window; before a survivor pays, the validator runs
-    the symbolic tier and a seeded fuzz on it itself. Budgets are counts (z3 rlimit, fuzz executions)
-    and the fuzz seed comes from the round salt, so every validator reaches the same verdict.
+    the prover, the symbolic tier and a seeded fuzz on it itself. A bug that some input within the audit's
+    proven length triggers can never be paid for. Budgets are counts (prover steps, z3 rlimit, fuzz
+    executions) and the fuzz seed comes from the round salt, so every validator reaches the same verdict.
     `corpus` replaces the family generator's seeds (a customer job has no family: its examples).
     Due entries are audited in parallel; each owns its z3.Context, so the result equals auditing them
     one at a time. Returns {entry id: (witness hex, cap)}; a translation broken here pays nobody."""
@@ -309,57 +321,98 @@ def audit(entries: list[dict], tasks: dict[str, Task], salt: str,
     return out
 
 
+def new_rungs(before: int, now: int) -> int:
+    """How many paying lengths a proof up to `now` bytes adds to one up to `before`."""
+    return sum(before < r <= now for r in RUNGS)
+
+
+def judge_proofs(c_wasm: dict[str, bytes], targets: dict[str, bytes], proven: dict[str, int],
+                 claims: list[tuple[int, str, int, str]], fetch, salt: str,
+                 seconds: float = 300) -> tuple[dict[str, dict], dict[int, int]]:
+    """Check breakers' claims that no input of up to N bytes tells a target from its C.
+
+    `claims` = [(breaker_uid, target_id, bytes, sha256)]. For each target the longest claim is fetched and checked
+    first, and the first that holds takes every rung not yet proven. Ties go by a salt lottery, like witnesses.
+    A false or undelivered claim costs its breaker and ends their proofs for the round, so it can waste one check.
+    After `seconds` the rest wait for the next round, at no cost to anyone, so a crowd of them cannot stall a validator.
+    Returns ({target: {"uid", "bytes", "sha256", "proof"}}, {uid: invalid count})."""
+    accepted: dict[str, dict] = {}
+    invalid: dict[int, int] = {}
+    end = time.monotonic() + seconds
+    for uid, target, n, digest in sorted(claims, key=lambda c: (-c[2], hashlib.sha256(f"{salt}|proof|{c[0]}".encode()).digest())):
+        if uid in invalid or target in accepted or not targets.get(target) or not new_rungs(proven.get(target, 0), n):
+            continue
+        if time.monotonic() > end:
+            break
+        try:
+            proof = fetch(uid, digest)
+            if hashlib.sha256(proof).hexdigest() != digest or prove.check(c_wasm[target], targets[target], proof)["bytes"] != n:
+                raise ValueError("not the proof that was claimed")
+        except Exception:  # whatever an untrusted reply does wrong, the claim did not hold
+            invalid[uid] = 1
+            continue
+        accepted[target] = {"uid": uid, "bytes": n, "sha256": digest, "proof": proof}
+    return accepted, invalid
+
+
+def price(entry: dict) -> float:
+    """What one translation is worth, whoever ends up with it. `part` is its share of its round's slot, fixed on entry."""
+    return TRANSLATOR_SHARE * entry.get("part", 1.0) * entry.get("quality", 1.0)
+
+
 def settle(pending: list[dict], kills: dict[str, tuple[int, str]], breakers: list[int],
            window: int = BREAK_WINDOW, live: bool = True,
            audited: frozenset[str] | set[str] = frozenset(),
-           invalid: dict[int, int] | None = None) -> tuple[dict[int, float], list[dict], list[dict]]:
-    """Break-window settlement (design C in emission form).
+           invalid: dict[int, int] | None = None,
+           proofs: dict[str, dict] | None = None) -> tuple[dict[int, float], list[dict], list[dict]]:
+    """Break-window settlement.
 
-    `pending` holds surviving translations, each {"id", "uid", "age", ...}, already including this
-    round's new survivors at age 0. A survivor that lasts `window` rounds unbroken matures and pays
-    its translator. A kill inside the window pays the breaker instead: the translator's pending reward
-    moves to the killer, so hiding a bug you found forfeits it. Canary kills pay CANARY_VALUE, which
-    keeps breakers working when real bugs are rare.
-    A round is `live` only if some breaker found its canary, which proves the break market was
-    working; a round that isn't live ages nothing, so knocking breakers offline (or running only lazy
-    ones) can't run out a backdoor's window.
-    `audited` holds due survivors the validator's own audit broke: they leave the pool unpaid and still
-    count in the maturity split, so a co-maturing translator doesn't collect their share.
+    `pending` holds surviving translations, each {"id", "uid", "age", "part", "quality", ...}, already
+    including this round's new survivors. One that lasts `window` rounds unbroken matures and pays its
+    translator price(entry). A kill inside the window pays the breaker that same amount instead, so a
+    coalition gains nothing by planting a bug and reporting it, and loses by hiding one it found.
+    `audited` holds due survivors the validator's own audit broke: they leave unpaid.
 
-    The translator share is split per distinct compiled translation: entries with the same
-    `wasm_sha256` (copies) share one slot instead of each taking one. Each slot is an equal split times
-    the entry's `quality` (0.4 to 1, quality.py). What poor code loses goes to nobody, so a rival's
-    quality never changes your pay and no slot exceeds an equal split. Entries from before quality was
-    recorded count as 1. `invalid` counts a breaker's malformed or
-    out-of-domain witnesses; each costs INVALID_WITNESS_PENALTY of its kill tally (floored at 0).
+    `proofs` = {id: {"uid", "bytes"}} from judge_proofs. Each new rung pays its breaker once. A target killed
+    in the same round pays no proof. Finding the canary pays CANARY_PART of the breaker share.
+    A round is `live` only if some breaker found its canary, which shows that breakers were reachable and
+    able; a round that isn't live ages nothing, so knocking breakers offline can't run out a backdoor's window.
+    `invalid` counts a breaker's bad witnesses and proofs; each costs INVALID_COST (floored at 0).
+
+    Scores are absolute: nobody's depends on what others earned, and burn() accounts for the rest. Only if a
+    round owes more than 1 in total is everyone scaled down together.
     Returns (scores, still_pending, matured)."""
-    killed = {e["id"] for e in pending if e["id"] in kills}
-    ripe = due(pending, kills, live, window)
-    matured = [e for e in ripe if e["id"] not in audited]
-    if live:
-        still = [{**e, "age": e["age"] + 1} for e in pending if e["id"] not in killed and e["age"] < window]
-    else:
-        still = [e for e in pending if e["id"] not in killed]
-    tally: dict[int, float] = {b: 0.0 for b in breakers}
-    for target, (b, _) in kills.items():
-        tally[b] = tally.get(b, 0.0) + (CANARY_VALUE if target == CANARY_ID else 1.0)
-    if invalid:
-        for b, cnt in invalid.items():
-            if cnt > 0 and b in tally:
-                tally[b] = max(0.0, tally[b] - INVALID_WITNESS_PENALTY * cnt)
-    scores: dict[int, float] = {e["uid"]: 0.0 for e in pending} | {b: 0.0 for b in breakers}
-    if ripe:
-        # Cluster ripe entries by compiled WASM digest (when recorded) to prevent identical-copy Sybil dilution
-        clusters: dict[str, list[dict]] = {}
-        for e in ripe:
-            key = e.get("wasm_sha256") or e["id"]
-            clusters.setdefault(key, []).append(e)
-        for cs in clusters.values():
-            for e in cs:
-                if e["id"] not in audited:
-                    scores[e["uid"]] += TRANSLATOR_SHARE / len(clusters) / len(cs) * e.get("quality", 1.0)
-    total = sum(tally.values())
-    for b, k in tally.items():
-        if total:
-            scores[b] += BREAKER_SHARE * k / total
-    return scores, still, matured
+    proofs = proofs or {}
+    ripe = {e["id"] for e in due(pending, kills, live, window)}
+    matured = [e for e in pending if e["id"] in ripe and e["id"] not in audited]
+    earned: dict[int, float] = {b: 0.0 for b in breakers}
+    still = []
+    for e in pending:
+        if e["id"] in kills:
+            b = kills[e["id"]][0]
+            earned[b] = earned.get(b, 0.0) + price(e)
+            continue
+        got = proofs.get(e["id"])
+        if got:
+            rung = BREAKER_SHARE * (1 - CANARY_PART) / len(RUNGS) * e.get("part", 1.0)
+            earned[got["uid"]] = earned.get(got["uid"], 0.0) + rung * new_rungs(e.get("proven", 0), got["bytes"])
+            e = {**e, "proven": max(e.get("proven", 0), got["bytes"])}
+        if e["id"] not in ripe:
+            still.append({**e, "age": e["age"] + 1} if live else e)
+    if CANARY_ID in kills:
+        b = kills[CANARY_ID][0]
+        earned[b] = earned.get(b, 0.0) + BREAKER_SHARE * CANARY_PART
+    for b, count in (invalid or {}).items():
+        if b in earned:
+            earned[b] = max(0.0, earned[b] - INVALID_COST * count)
+    scores: dict[int, float] = {e["uid"]: 0.0 for e in pending} | earned
+    for e in matured:
+        scores[e["uid"]] += price(e)
+    total = sum(scores.values())
+    return {u: v / max(1.0, total) for u, v in scores.items()}, still, matured
+
+
+def burn(scores: dict[int, float], owner_uid: int) -> dict[int, float]:
+    """Give what nobody earned to the subnet owner's key. The chain burns weight set there."""
+    rest = max(0.0, 1.0 - sum(scores.values()))
+    return {**scores, owner_uid: scores.get(owner_uid, 0.0) + rest}

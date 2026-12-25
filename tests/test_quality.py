@@ -34,22 +34,20 @@ def test_reference_outscores_mechanical_output(family):
     assert good > 0.9 and poor < 0.75
 
 
-def entry(uid, q, wasm=None):
-    return {"id": f"1:{uid}", "uid": uid, "age": W, "wasm_sha256": wasm or f"w{uid}", "quality": q}
+def entry(uid, q, part=1.0):
+    return {"id": f"1:{uid}", "uid": uid, "age": W, "quality": q, "part": part}
 
 
 def test_pay_scales_with_own_quality_only():
     alone, _, _ = rnd.settle([entry(1, 0.5)], {}, [])
-    assert alone[1] == pytest.approx(rnd.TRANSLATOR_SHARE * 0.5)  # a lone poor translation no longer takes everything
+    assert alone[1] == pytest.approx(rnd.TRANSLATOR_SHARE * 0.5)  # a lone poor translation does not take everything
     for rival in (0.4, 1.0):
-        scores, _, _ = rnd.settle([entry(1, 0.8), entry(2, rival)], {}, [])
+        scores, _, _ = rnd.settle([entry(1, 0.8, .5), entry(2, rival, .5)], {}, [])
         assert scores[1] == pytest.approx(rnd.TRANSLATOR_SHARE / 2 * 0.8)
         assert scores[2] <= rnd.TRANSLATOR_SHARE / 2
 
 
-def test_copies_share_a_slot_and_old_entries_count_in_full():
-    scores, _, _ = rnd.settle([entry(1, 1.0, "same"), entry(2, 1.0, "same"), entry(3, 1.0)], {}, [])
-    assert scores[1] == scores[2] == pytest.approx(rnd.TRANSLATOR_SHARE / 4) and scores[3] == pytest.approx(rnd.TRANSLATOR_SHARE / 2)
+def test_entries_from_before_quality_was_recorded_count_in_full():
     old = {"id": "1:4", "uid": 4, "age": W, "mean_fuel": 5}
     assert rnd.settle([old], {}, [])[0][4] == pytest.approx(rnd.TRANSLATOR_SHARE)
 

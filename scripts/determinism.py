@@ -4,7 +4,8 @@ Runs the validator's scoring pipeline (hidden tests, canary, blinding, witness j
 audit, break-window settlement) offline for N rounds in two separate Python processes with different hash seeds, then
 compares the SHA-256 of every round's scored record. Translators are the family reference and naive
 fixtures, plus uid 3, a backdoored reference whose breaker hides the bug (so only the audit can catch
-it); the breaker is the real miner logic (symbolic tier + fuzzing) with a fixed seed.
+it); the breaker is the real miner logic (symbolic tier + fuzzing) with a fixed seed. It also proves uid 1's
+translation, and the hash of that proof is part of the record.
 
   python scripts/determinism.py [rounds]       # exit 1 on any difference
 """
@@ -21,7 +22,7 @@ sys.path.insert(0, str(ROOT))
 
 def rounds(n: int) -> list[str]:
     import random
-    from quench import backdoors, fuzz, harvest, judge, round as rnd
+    from quench import backdoors, fuzz, harvest, judge, prove, round as rnd
     from quench.tasks import FAMILIES, hidden_inputs, make_task
     fams, pending, out = sorted(FAMILIES), [], []
     for r in range(n):
@@ -34,7 +35,7 @@ def rounds(n: int) -> list[str]:
         for u, t in res.items():
             if t.survived_hidden:
                 pending.append({"id": f"{r}:{u}", "uid": u, "age": 0, "task_id": str(r), "family": task.family,
-                                "seed": task.seed, "rust": subs[u], "quality": t.quality["quality"]})
+                                "seed": task.seed, "rust": subs[u], "quality": t.quality["quality"], "part": .5, "proven": 0})
         sources = {p["id"]: p["rust"] for p in pending if p["task_id"] == str(r)}
         canary_src, _ = rnd.canary(task, salt, base_src=subs[1])
         sources[rnd.CANARY_ID] = canary_src
@@ -52,12 +53,20 @@ def rounds(n: int) -> list[str]:
                 wits.append((9, back[pid], hit[0].hex(), hit[1]))
         wasm = {k: judge.admit_translation(s)[1] for k, s in sources.items()}
         kills, invalid = rnd.judge_witnesses(task, wasm, wits)
+        best = prove.climb(c, res[1].wasm, rnd.RUNGS, examples=corpus, seconds=600, effort=30, gates=rnd.AUDIT_GATES)[0]
+        digest = hashlib.sha256(best["proof"]).hexdigest() if best else ""
+        proofs, false = rnd.judge_proofs({f"{r}:1": c}, {f"{r}:1": res[1].wasm}, {}, [(9, f"{r}:1", best["bytes"], digest)] if best else [],
+                                         lambda *_: best["proof"], salt)
+        for p in proofs.values():
+            del p["proof"]
         ripe = rnd.due(pending, kills, True, window=2)
         audited = rnd.audit(ripe, {e["task_id"]: make_task(e["family"], e["seed"]) for e in ripe}, salt)
-        scores, pending[:], matured = rnd.settle(pending, kills, [9], window=2, audited=set(audited))
+        scores, pending[:], matured = rnd.settle(pending, kills, [9], window=2, audited=set(audited), proofs=proofs)
+        scores = rnd.burn(scores, 0)
         rec = {"round": r, "family": task.family, "verdicts": {u: [t.verdict, t.survived_hidden] for u, t in res.items()},
                "canary": hashlib.sha256(canary_src.encode()).hexdigest(), "witnesses": wits, "kills": kills,
-               "invalid": invalid, "scores": scores, "matured": [m["id"] for m in matured], "audited": audited}
+               "invalid": invalid, "scores": scores, "matured": [m["id"] for m in matured], "audited": audited,
+               "proofs": proofs, "false_proofs": false}
         if os.environ.get("QUENCH_DET_DUMP"):
             print(json.dumps(rec, sort_keys=True), file=sys.stderr)
         out.append([hashlib.sha256(json.dumps(rec, sort_keys=True).encode()).hexdigest(), len(kills), len(matured),

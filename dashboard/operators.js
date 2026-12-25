@@ -9,7 +9,8 @@ const INSTALL = [
   'python3 -m venv .venv && source .venv/bin/activate',
   'python -m pip install -e ".[dev]"',
   'rustup show   # installs the pinned toolchain',
-  'cargo build --manifest-path engine/Cargo.toml --release --locked --offline'
+  'cargo build --manifest-path engine/Cargo.toml --release --locked --offline',
+  'cargo build --manifest-path prover/Cargo.toml --release --locked --offline'
 ].join('\n');
 const BASE = [
   ['OS', 'Linux or macOS to develop. An isolated Linux host for live work, because it compiles code from strangers.'],
@@ -40,7 +41,7 @@ const ROLES = {
   breaker: {
     glance: {
       does: 'Searches for one input where the Rust candidate and the original C disagree.',
-      earns: 'A kill inside the window pays you the translator’s bond. On a surviving job, breakers who caught the planted control split 20% of the fee.',
+      earns: 'A kill inside the window pays you the translator’s bond. On a surviving job, breakers who caught the planted control split 20% of the fee. In emission rounds a break pays exactly what its translator loses, and each input length you prove first pays once.',
       risks: 'No bond. Gas only: about 0.0006 test TAO reserved per job.',
       needs: 'A registered UID, a linked test EVM address and spare CPU. No model.'
     },

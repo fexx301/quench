@@ -5,6 +5,13 @@
       Translates to safe Rust (LLM + compile/symbolic/fuzz repair), then attacks the result with the
       breaker's symbolic + coverage/dictionary fuzzer for --break-seconds and reports what survived.
 
+  python -m quench prove file.c file.rs [--fn NAME] [--bytes N] [--examples FILE] [-o out.qp]
+      Proves that the Rust does what the C does on every input of up to N bytes, or prints an input where it
+      does not. Without --bytes it goes as far as it gets in --seconds.
+
+  python -m quench check-proof file.c file.rs out.qp
+      Compiles both sides here and replays the proof. No search and no trust in whoever made it.
+
   python -m quench verify [rounds/] [--rejudge 3]
       Walks the validator's hash-chained round log from HEAD, re-judges the latest rounds from
       scratch (hidden tests, recorded kills, and audit kills), checks seed commitments, and reads
@@ -16,9 +23,10 @@ import argparse
 import hashlib
 import json
 import sys
+import zlib
 from pathlib import Path
 
-from . import build, fuzz, harvest, judge, round as rnd, translate
+from . import build, fuzz, harvest, judge, prove, round as rnd, translate
 from .tasks import make_task
 
 
@@ -61,7 +69,66 @@ def cmd_translate(a) -> int:
         return 1
     print(f"survived {a.break_seconds:g} s of symbolic + differential fuzzing (a local check; the subnet's break window is the real one)",
           file=sys.stderr)
+    try:
+        best, hit = prove.climb(c_wasm, wasm, rnd.RUNGS, seconds=a.break_seconds)
+    except FileNotFoundError as e:
+        print(f"no proof attempted: {e}", file=sys.stderr)
+        return 0
+    if hit:
+        print(f"BROKEN: input {hit[0].hex()} (cap {hit[1]})", file=sys.stderr)
+        return 1
+    print(f"proven to match the C on every input of up to {best['bytes']} bytes" if best else "no length could be proven in that time", file=sys.stderr)
     return 0
+
+
+def _pair(a) -> tuple[bytes, bytes]:
+    """Both sides compiled here. The C may be the target ABI or any function c_adapter can wrap."""
+    from .c_adapter import adapt
+    v, wasm = judge.admit_translation(a.rust.read_text())
+    if wasm is None:
+        raise ValueError(f"the Rust was refused: {v.code}")
+    return build.compile_c(adapt(a.c.read_text(), a.fn)), wasm
+
+
+def cmd_prove(a) -> int:
+    examples = []
+    for line in a.examples.read_text().splitlines() if a.examples else []:
+        if line.strip() and not line.startswith("#"):
+            hx, *cap = line.split()
+            examples.append((bytes.fromhex("" if hx == "-" else hx), int(cap[0]) if cap else 4096))
+    try:
+        c_wasm, rust_wasm = _pair(a)
+        best, hit = prove.climb(c_wasm, rust_wasm, (a.bytes,) if a.bytes else rnd.RUNGS, examples=examples, seconds=a.seconds)
+    except (ValueError, OSError, build.CompileError) as e:
+        print(f"cannot prove: {e}", file=sys.stderr)
+        return 2
+    if best:
+        print(f"proven: the Rust matches the C on every input of up to {best['bytes']} bytes, at every output capacity"
+              f" ({best['lemmas']:,} steps, {len(best['proof']):,} bytes)")
+        if a.output:
+            a.output.write_bytes(best["proof"])
+    if hit:
+        v = judge.check_witness(c_wasm, rust_wasm, *hit)
+        print(f"BROKEN: input {hit[0].hex() or '(empty)'} cap {hit[1]}: {v.detail}")
+        return 1
+    if not best:
+        print("nothing proven: too hard for the time given")
+    return 0 if best else 1
+
+
+def cmd_check_proof(a) -> int:
+    try:
+        raw = a.proof.read_bytes()
+        raw = zlib.decompress(raw) if a.proof.suffix == ".z" else raw
+        rows = prove.check_all(*_pair(a), raw)
+    except (ValueError, OSError, zlib.error, build.CompileError) as e:
+        print(f"REFUSED: {e}")
+        return 1
+    for r in rows:
+        what = (f"every input of up to {r['bytes']} bytes, at every output capacity" if "bytes" in r else
+                f"every input that equals {r['around'][:48]}{'…' if len(r['around']) > 48 else ''} outside bytes {r['from']} to {r['to'] - 1}")
+        print(f"valid: the Rust matches the C on {what} ({r['lemmas']:,} steps checked in {r['ms']} ms)")
+    return 0 if rows else 1
 
 
 def _kill_cap(rec: dict, target: str, entry) -> int:
@@ -156,6 +223,27 @@ def cmd_verify(a) -> int:
                 print(f"  {name}: audit kill {tid} does not reproduce MISMATCH")
     bad += audit_bad
     print(f"  audit kills: {audits} replayed, {audits - audit_bad} reproduce")
+    # Accepted proofs: files are kept for a while, their hashes for good
+    checked = proof_bad = gone = 0
+    for name, rec in chain:
+        for tid, p in (rec.get("proofs") or {}).items():
+            file, src = d / "proofs" / f"{p['sha256']}.qp.z", by_task.get(tid.rsplit(":", 1)[0])
+            if not file.exists() or not src:
+                gone += 1
+                continue
+            try:
+                raw = zlib.decompress(file.read_bytes())
+                task = make_task(src["family"], int(src["seed"]), staged=src.get("staged", False))
+                got = prove.check_source(task.c_src, src["translations"][tid.rsplit(":", 1)[1]]["rust"], raw)
+                ok = hashlib.sha256(raw).hexdigest() == p["sha256"] and got["bytes"] == p["bytes"]
+            except (ValueError, KeyError, zlib.error):
+                ok = False
+            checked += 1
+            proof_bad += not ok
+            if not ok:
+                print(f"  {name}: the proof about {tid} does not hold MISMATCH")
+    bad += proof_bad
+    print(f"  proofs: {checked} checked, {checked - proof_bad} hold, {gone} no longer stored")
     # Re-judge the latest N rounds: hidden tests + recorded breaker kills (including canary)
     kills_replayed = kills_bad = 0
     for name, rec in chain[:a.rejudge]:
@@ -236,6 +324,17 @@ def main():
     t.add_argument("--candidate", type=Path, help="verify supplied Rust offline without contacting a model")
     t.add_argument("-o", "--output")
     t.add_argument("--break-seconds", type=float, default=30)
+    pr = sp.add_parser("prove", help="prove a translation for every input up to a length, or break it")
+    ck = sp.add_parser("check-proof", help="replay a proof against freshly compiled sources")
+    for x in (pr, ck):
+        x.add_argument("c", type=Path)
+        x.add_argument("rust", type=Path)
+        x.add_argument("--fn", default="target", help="C function to expose through the byte-buffer ABI")
+    pr.add_argument("--bytes", type=int, help="exactly this length (default: as far as it gets)")
+    pr.add_argument("--seconds", type=float, default=60)
+    pr.add_argument("--examples", type=Path, help="lines of HEX CAP; they only speed up the search")
+    pr.add_argument("-o", "--output", type=Path)
+    ck.add_argument("proof", type=Path)
     plan = sp.add_parser("v4-plan", help="plan a v4 job without a wallet or transactions")
     plan.add_argument("c", type=Path)
     plan.add_argument("examples", type=Path)
@@ -303,7 +402,8 @@ def main():
             sys.exit(observer.main(a))
         except (ValueError, KeyError, OSError, TypeError):
             ap.error("check the mailbox, operator material, testnet RPC and isolated role configuration")
-    sys.exit({"replay": cmd_replay, "translate": cmd_translate, "verify": cmd_verify, "certify": cmd_certify, "check-cert": cmd_check_cert}[a.cmd](a))
+    sys.exit({"replay": cmd_replay, "translate": cmd_translate, "verify": cmd_verify, "certify": cmd_certify, "check-cert": cmd_check_cert, "prove": cmd_prove,
+              "check-proof": cmd_check_proof}[a.cmd](a))
 
 
 if __name__ == "__main__":

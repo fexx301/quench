@@ -33,6 +33,7 @@ cd /opt/quench
 ~/.cargo/bin/rustup toolchain install "$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)" \
   --profile minimal --target wasm32-unknown-unknown
 ~/.cargo/bin/cargo build --manifest-path engine/Cargo.toml --release --offline
+~/.cargo/bin/cargo build --manifest-path prover/Cargo.toml --release --offline
 ~/.local/bin/uv venv --python 3.13 --allow-existing .venv
 ~/.local/bin/uv pip install --python .venv/bin/python -e '.[dev]'
 USER

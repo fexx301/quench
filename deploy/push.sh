@@ -11,7 +11,7 @@ cd "$(dirname "$0")/.."
 
 $SSH "$HOST" 'install -d /opt/quench'
 rsync -az --delete -e "$SSH" --exclude .venv --exclude .cache --exclude logs --exclude rounds --exclude rounds-b \
-  --exclude recordings --exclude __pycache__ --exclude 'engine/target' --exclude 'contracts/out' --exclude 'contracts/cache' ./ "$HOST:/opt/quench/"
+  --exclude recordings --exclude __pycache__ --exclude 'engine/target' --exclude 'prover/target' --exclude 'contracts/out' --exclude 'contracts/cache' ./ "$HOST:/opt/quench/"
 # recordings only ever grow: the live translator records replies on the server that this copy lacks
 # The production spend database and active request locks belong to this host.
 rsync -az -e "$SSH" --exclude '*.sqlite*' --exclude '*.tmp' recordings/ "$HOST:/opt/quench/recordings/"

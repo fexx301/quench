@@ -249,14 +249,16 @@ def compile_c(src: str) -> bytes:
                       *UBSAN, "-c", str(d / "ref.c"), "-o", str(d / "ref.o")], d)
             if r.returncode:
                 raise CompileError(False, r.stderr[-2000:])
-            r = _run([_rust_lld(), "-flavor", "wasm", "--no-entry", "--export-dynamic",
+            # Strip debug data: it names this temporary folder, so one source would give different bytes every time.
+            # Not -g0 above, which changes the code clang generates for some programs.
+            r = _run([_rust_lld(), "-flavor", "wasm", "--no-entry", "--export-dynamic", "--strip-all",
                       f"-zstack-size={WASM_STACK_BYTES}",
                       str(d / "ref.o"), "-o", str(d / "ref.wasm")], d)
             if r.returncode:
                 raise RuntimeError(f"wasm link failed: {r.stderr[-2000:]}")
             return (d / "ref.wasm").read_bytes()
 
-    return _cached(f"c-zig{ZIG}-stk{WASM_STACK_BYTES}-{' '.join(UBSAN)}", full, make)
+    return _cached(f"c-zig{ZIG}-strip-stk{WASM_STACK_BYTES}-{' '.join(UBSAN)}", full, make)
 
 
 def compile_rust(src: str) -> bytes:

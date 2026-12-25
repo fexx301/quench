@@ -12,16 +12,18 @@ import argparse
 import hashlib
 import json
 import os
+import re
 import secrets
 import subprocess
 import sys
 import time
+import zlib
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from quench import anchor, chain, protocol, round as rnd  # noqa: E402
+from quench import anchor, build, chain, protocol, prove, round as rnd  # noqa: E402
 from quench.tasks import FAMILIES, make_task, pick_task, seed_commit  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -29,6 +31,7 @@ ROUNDS = ROOT / "rounds"
 STATE = ROOT / "rounds" / "state.json"
 ANCHORS = ROOT / "rounds" / "anchors.json"
 SECRET = ROOT / "rounds" / "seed_secret"  # next round's secret: never published until that round's record
+KEEP_PROOFS = 200            # newest proof files kept for anyone to check. Records keep every hash
 EMA = 0.3
 WEIGHTS_EVERY_BLOCKS = 101   # subnet weights_rate_limit is 100
 
@@ -90,6 +93,25 @@ def parse_witnesses(uid: int, resp, back: dict[str, str]) -> list[tuple[int, str
     return out
 
 
+def parse_claims(uid: int, resp, back: dict[str, str]) -> list[tuple[int, str, int, str]]:
+    """Proof claims from an untrusted breaker response, as (uid, target id, bytes, sha256). Never raises."""
+    raw = resp.get("proofs") if isinstance(resp, dict) else None
+    out = []
+    for c in (raw if isinstance(raw, list) else [])[:64]:
+        if (isinstance(c, dict) and str(c.get("target")) in back and type(c.get("bytes")) is int and 0 < c["bytes"] <= 4096
+                and isinstance(c.get("sha256"), str) and re.fullmatch(r"[0-9a-f]{64}", c["sha256"])):
+            out.append((uid, back[str(c["target"])], c["bytes"], c["sha256"]))
+    return out
+
+
+def save_proof(digest: str, proof: bytes, folder: Path) -> None:
+    """Publish an accepted proof, and drop the oldest once there are many."""
+    folder.mkdir(parents=True, exist_ok=True)
+    (folder / f"{digest}.qp.z").write_bytes(zlib.compress(proof, 9))
+    for old in sorted(folder.glob("*.qp.z"), key=lambda f: f.stat().st_mtime)[:-KEEP_PROOFS]:
+        old.unlink(missing_ok=True)
+
+
 def update_ema(state: dict, scores: dict[int, float], nodes: list[dict]) -> None:
     """Update EMA weights across ALL tracked UIDs so offline miners decay to 0 and recycled UIDs
     never inherit a previous occupant's weight."""
@@ -117,6 +139,8 @@ def run_round(sub, w, netuid, timeout_s, break_budget_s, log, pending: list[dict
     # Pending scores belong to the submitting hotkey, even across UID churn.
     current = {n["uid"]: n["hotkey"] for n in nodes}
     pending[:] = [p for p in pending if p.get("hotkey") == current.get(p["uid"]) and p["uid"] in current]
+    for p in pending:  # entries from before prices were fixed on entry
+        p.setdefault("part", 1 / sum(q["task_id"] == p["task_id"] for q in pending))
     locked = {p["uid"] for p in pending}
     translators = [n for n in nodes if n["role"] == chain.ROLE_TRANSLATOR and n["ip"]]
     breakers = [n for n in nodes if n["role"] == chain.ROLE_BREAKER and n["ip"] and n["uid"] not in locked]
@@ -157,19 +181,25 @@ def run_round(sub, w, netuid, timeout_s, break_budget_s, log, pending: list[dict
 
     owners = rnd.representatives({u: t.wasm_sha256 for u, t in results.items() if t.survived_hidden}, salt)
     # survivors join the break window; every pending target (this round's and older) goes to breakers
-    for u, t in results.items():
-        if t.survived_hidden and owners[u] == u:
-            pending.append({"hotkey": current[u], "id": f"{task_id}:{u}", "uid": u, "age": 0, "task_id": task_id,
-                            "family": task.family, "seed": task.seed, "staged": True, "rust": subs[u],
-                            "wasm_sha256": t.wasm_sha256, "mean_fuel": t.mean_fuel, "quality": t.quality["quality"]})
+    fresh = [u for u in results if owners.get(u) == u]
+    # The canary is one of them with a small change. Shown together, one line's difference would give it away, so its
+    # original waits a round, unless it is the only one: then a breaker can tell which new target is the canary anyway.
+    twin = min(fresh, key=lambda u: hashlib.sha256(f"{salt}|twin|{u}".encode()).digest(), default=None)
+    held = f"{task_id}:{twin}" if len(fresh) > 1 else None
+    for u in fresh:
+        pending.append({"hotkey": current[u], "id": f"{task_id}:{u}", "uid": u, "age": -1 if u == twin and held else 0,
+                        "task_id": task_id, "family": task.family, "seed": task.seed, "staged": True, "rust": subs[u],
+                        "wasm_sha256": results[u].wasm_sha256, "mean_fuel": results[u].mean_fuel,
+                        "quality": results[u].quality["quality"], "part": 1 / len(fresh), "proven": 0})
     by_task: dict[str, list[dict]] = {}
     for p in pending:
         by_task.setdefault(p["task_id"], []).append(p)
     tasks = {tid: make_task(ps[0]["family"], ps[0]["seed"], staged=ps[0].get("staged", False))  # pre-stage targets stay bare
              for tid, ps in by_task.items()}
     tasks[task_id] = task
-    sources = {p["id"]: p["rust"] for p in pending}
-    canary_src, canary_wasm = rnd.canary(task, salt, base_src=next((subs[u] for u, r in results.items() if r.survived_hidden), None))
+    sources = {p["id"]: p["rust"] for p in pending if p["id"] != held}
+    proven = {p["id"]: p.get("proven", 0) for p in pending}
+    canary_src, canary_wasm = rnd.canary(task, salt, base_src=subs.get(twin))
     sources[rnd.CANARY_ID] = canary_src
     public, back = rnd.blind(sources, salt)
     owner = {p["id"]: p["task_id"] for p in pending} | {rnd.CANARY_ID: task_id}
@@ -181,13 +211,17 @@ def run_round(sub, w, netuid, timeout_s, break_budget_s, log, pending: list[dict
         jobs = [{"task_id": tid, "c_src": tk.c_src, "family": tk.family, "seed": tk.seed,
                  "targets": {pid: src for pid, src in public.items() if owner[back[pid]] == tid and pid in slices[uid]}}
                 for tid, tk in tasks.items()]
+        for j in jobs:  # how far each is proven already, so nobody repeats what no longer pays
+            j["proven"] = {pid: proven.get(back[pid], 0) for pid in j["targets"]}
         return {"jobs": [j for j in jobs if j["targets"]], "budget_s": per_target}
-    witnesses, answered = [], []
+    witnesses, claims, answered = [], [], []
     with ThreadPoolExecutor(max(16, len(breakers))) as pool:
         for n, r in pool.map(lambda n: ask(n, "/break", breq(n["uid"]), per_target * len(slices[n["uid"]]) + 60), breakers):
             if isinstance(r, dict):
                 answered.append(n["uid"])
-                witnesses.extend(parse_witnesses(n["uid"], r, {pid: back[pid] for pid in slices[n["uid"]]}))
+                mine = {pid: back[pid] for pid in slices[n["uid"]]}
+                witnesses.extend(parse_witnesses(n["uid"], r, mine))
+                claims.extend(parse_claims(n["uid"], r, mine))
     # Same-round ties: smallest minimized witness wins first; exact byte-length ties break by salt lottery
     witnesses.sort(key=lambda w: (len(w[2]) if isinstance(w[2], str) else 10**9,
                                   hashlib.sha256(f"{salt}|{w[0]}".encode()).digest()))
@@ -207,6 +241,23 @@ def run_round(sub, w, netuid, timeout_s, break_budget_s, log, pending: list[dict
             invalid[b] = invalid.get(b, 0) + 1
     for target, (b, hx) in kills.items():
         log(f"  breaker uid {b} broke {target} with {hx}")
+        if target in proven and len(hx) // 2 <= proven[target]:  # impossible unless the prover is wrong: stop trusting it
+            log(f"  ALARM: {target} was proven for every input of up to {proven[target]} bytes, yet this one breaks it")
+    # proofs: only for real translations that nobody broke. A breaker cannot tell that its proof about the canary was ignored
+    open_claims = [c for c in claims if c[1] in proven and c[1] not in kills]
+    named = {c[1] for c in open_claims}
+    at = {n["uid"]: n for n in breakers}
+    proofs, bad_proofs = rnd.judge_proofs(
+        {t: build.compile_c(tasks[owner[t]].c_src) for t in named},
+        {t: rnd.judge.admit_translation(sources[t])[1] for t in named}, proven, open_claims,
+        lambda uid, digest: prove.unpack(protocol.call(url(at[uid]), "/proof", {"sha256": digest}, kp, at[uid]["hotkey"], timeout=60,
+                                                       max_body=2 * prove.MAX_PROOF_BYTES)["proof"]), salt)
+    for b, c in bad_proofs.items():
+        log(f"  breaker uid {b}: a proof it claimed does not hold")
+        invalid[b] = invalid.get(b, 0) + c
+    for target, p in proofs.items():
+        log(f"  breaker uid {p['uid']} proved {target} for every input of up to {p['bytes']} bytes (was {proven[target]})")
+        save_proof(p["sha256"], p.pop("proof"), ROUNDS / "proofs")
     live = rnd.CANARY_ID in kills  # the canary was found, so breakers were really working this round
     if not live:
         log("  canary not found: this round doesn't count toward any break window")
@@ -214,7 +265,10 @@ def run_round(sub, w, netuid, timeout_s, break_budget_s, log, pending: list[dict
     for target, (hx, _) in audited.items():
         log(f"  audit broke {target} with {hx}: it pays nobody")
     scores, pending[:], matured = rnd.settle(pending, kills, [n["uid"] for n in breakers], live=live,
-                                             audited=set(audited), invalid=invalid)
+                                             audited=set(audited), invalid=invalid, proofs=proofs)
+    owner_uid = next((n["uid"] for n in nodes if n.get("owner")), 0)  # weight on the subnet owner's hotkey is burned
+    scores = rnd.burn(scores, owner_uid)
+    log(f"  {scores[owner_uid]:.0%} of this round was not earned and is burned (uid {owner_uid})")
     for m in matured:
         log(f"  {m['id']} survived the {rnd.BREAK_WINDOW}-round window: pays uid {m['uid']}")
     record = {"task_id": task_id, "block_hash": bh, "family": task.family, "seed": task.seed, "params": task.params, "staged": True,
@@ -226,6 +280,7 @@ def run_round(sub, w, netuid, timeout_s, break_budget_s, log, pending: list[dict
                                    "detail": t.detail, "mean_fuel": t.mean_fuel, "wasm_bytes": t.wasm_bytes, **t.quality}
                                for u, t in results.items()},
               "canary": canary_src, "witnesses": witnesses, "kills": kills, "audit_kills": audited, "invalid_witnesses": invalid,
+              "held_back": held, "proofs": proofs, "burned": scores[owner_uid], "scoring": rnd.SCORING,
               "matured": [m["id"] for m in matured], "pending": [p["id"] for p in pending], "scores": scores}
     return block, record, nodes
 
@@ -272,6 +327,7 @@ def main():
     ROUNDS = Path(a.log_dir)
     STATE, ANCHORS, SECRET = ROUNDS / "state.json", ROUNDS / "anchors.json", ROUNDS / "seed_secret"
 
+    prove.binary()  # fail now, not in the middle of a round, if the prover was never built
     sub, w = chain.connect(a.network), chain.wallet(a.wallet, a.hotkey)
     state = json.loads(STATE.read_text()) if STATE.exists() else {"ema": {}, "last_weights_block": 0}
     done = 0
