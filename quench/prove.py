@@ -18,6 +18,7 @@ import subprocess
 import tempfile
 import time
 import zlib
+from functools import lru_cache
 from pathlib import Path
 
 from . import build
@@ -29,17 +30,24 @@ MEMORY_BYTES = min(3 << 30, _RAM * 2 // 5)  # for one prover. It fails rather th
 GATES = min(1 << 22, _RAM // 2500)          # the largest circuit worth starting here, at about 300 bytes a gate
 
 
+@lru_cache(maxsize=1)
 def binary() -> Path:
+    """The prover, built on first use and again when its source changes. rustup, which every compile here needs, has cargo."""
     path = CRATE / "target" / "release" / "quench-prove"
-    if not (path.is_file() and os.access(path, os.X_OK)):
-        raise FileNotFoundError("build it first: cargo build --release --offline --manifest-path prover/Cargo.toml")
+    newest = max(f.stat().st_mtime for f in (CRATE / "Cargo.toml", CRATE / "Cargo.lock", *(CRATE / "src").glob("*.rs")))
+    if not path.is_file() or path.stat().st_mtime < newest:
+        r = subprocess.run(["cargo", "build", "--release", "--locked", "--offline", "--manifest-path", str(CRATE / "Cargo.toml")],
+                           capture_output=True, text=True, timeout=600)
+        if r.returncode:
+            raise FileNotFoundError(f"could not build the prover: {r.stderr[-500:]}")
+        path.touch()  # cargo leaves an unchanged result alone, and it is current now
     return path
 
 
 def built() -> bool:
     try:
         return bool(binary())
-    except FileNotFoundError:
+    except (OSError, subprocess.SubprocessError):
         return False
 
 

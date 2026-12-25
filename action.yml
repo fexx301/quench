@@ -68,10 +68,7 @@ runs:
         C_SOURCE: ${{ inputs.c }}
         RUST_SOURCE: ${{ inputs.rust }}
         FUNCTION: ${{ inputs.fn }}
-        ACTION: ${{ github.action_path }}
-      run: |
-        (cd "$ACTION" && cargo build --release --locked --offline --manifest-path prover/Cargo.toml)
-        python -m quench check-proof "$C_SOURCE" "$RUST_SOURCE" "$PROOF" --fn "$FUNCTION"
+      run: python -m quench check-proof "$C_SOURCE" "$RUST_SOURCE" "$PROOF" --fn "$FUNCTION"
 
     - name: Run check-cert
       if: inputs.certificate != ''

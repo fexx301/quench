@@ -1,7 +1,9 @@
 """Proofs: the prover never claims what is false, the checker accepts nothing else, and each fact is paid once."""
 import hashlib
+import os
 import random
 import threading
+import time
 import zlib
 from types import SimpleNamespace
 
@@ -104,6 +106,36 @@ def test_climbing_steps_over_one_hard_length(monkeypatch):
         return {"result": "proved" if n in (1, 4, 8) else "stopped", "bytes": n}
     monkeypatch.setattr(prove, "search", search)
     assert prove.climb(b"", b"", rnd.RUNGS)[0]["bytes"] == 8 and tried == [1, 2, 4, 8, 12, 16]
+
+
+def test_the_prover_is_built_when_missing_or_out_of_date(tmp_path, monkeypatch):
+    crate, tools = tmp_path / "prover", tmp_path / "bin"
+    (crate / "src").mkdir(parents=True)
+    tools.mkdir()
+    for f in ("Cargo.toml", "Cargo.lock", "src/lib.rs"):
+        (crate / f).write_text("")
+    cargo = tools / "cargo"
+    cargo.write_text(f'#!/bin/sh\necho built >> {tmp_path}/log\nmkdir -p {crate}/target/release\n: > {crate}/target/release/quench-prove\n')
+    cargo.chmod(0o755)
+    monkeypatch.setattr(prove, "CRATE", crate)
+    monkeypatch.setenv("PATH", f"{tools}:{os.environ['PATH']}")
+
+    def builds():
+        prove.binary.cache_clear()
+        prove.binary()
+        return len((tmp_path / "log").read_text().split())
+    try:
+        assert [builds(), builds()] == [1, 1]
+        later = time.time() + 5
+        os.utime(crate / "src/lib.rs", (later, later))
+        assert builds() == 2
+        cargo.write_text("#!/bin/sh\necho no such toolchain >&2\nexit 1\n")
+        os.utime(crate / "src/lib.rs", (later + 5, later + 5))
+        with pytest.raises(FileNotFoundError, match="no such toolchain"):
+            builds()
+        assert not prove.built()
+    finally:
+        prove.binary.cache_clear()
 
 
 def test_unpack_bounds_what_a_miner_sends():
