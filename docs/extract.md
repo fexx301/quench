@@ -3,29 +3,29 @@
 One command turns a function of a C project into a job: a single C file that compiles alone, and example inputs.
 
 ```bash
-python -m quench extract cJSON/cJSON.c cJSON_ParseWithLengthOpts --example '{"a":[1,2.5]}' -o job
+python -m quench extract cJSON/cJSON.c utf16_literal_to_utf8 --example '\ud83d\ude00' -o job
 ```
 
 ```
-cJSON_ParseWithLengthOpts with 12 functions it calls
-  value                    input
-  buffer_length            length
-  return_parse_end         cursor
-  require_null_terminated  number
-  result                   cJSON *
-  global_error             global that may change
-  not compared             new memory behind json after its first zero byte
-25 examples; 1,000 tests made from them gave 112 different answers
+utf16_literal_to_utf8 with 1 function it calls
+  input_pointer            input
+  input_end                end pointer
+  output_pointer           cursor
+  result                   unsigned char
+  not compared             new memory behind output_pointer after its first zero byte
+25 examples; 1,000 tests made from them gave 682 different answers
 wrote job/job.c and job/examples.txt
 ```
 
-From there it is a job like any other:
+Check Rust that you already have against it, with no wallet, key or model:
 
 ```bash
-python -m quench translate job/job.c --examples job/examples.txt -o job/job.rs   # or write the Rust yourself and pass --candidate
-python -m quench prove job/job.c job/job.rs --examples job/examples.txt
-python neurons/desk.py post job/job.c job/examples.txt --fee 0.003 --key keys.json#customer
+python -m quench translate job/job.c --examples job/examples.txt --candidate yours.rs -o /dev/null   # tests and attacks it
+python -m quench prove job/job.c yours.rs --examples job/examples.txt                                 # proves it, or finds what breaks it
 ```
+
+Without `--candidate`, `translate` asks a language model for the Rust, which needs [a key](operators.md). To have the subnet's miners compete for
+it instead, [post it as a job](desk.md).
 
 ## What it does
 

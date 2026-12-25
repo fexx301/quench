@@ -9,7 +9,8 @@ $ python -m quench check-proof docs/proofs/dns_parse/job.c docs/proofs/dns_parse
 valid: the Rust matches the C on every input of up to 26 bytes, at every output capacity
 ```
 
-Those are more than 10^62 inputs. Nobody will ever test them all. [Check one in your browser](https://quenchai.duckdns.org/playground),
+Those are more than 10^62 inputs. Nobody will ever test them all. That is one of the easier programs, though: on most of the subnet's live
+tasks the included prover stops at [1 to 4 bytes](#why-a-market-needs-this). [Check one in your browser](https://quenchai.duckdns.org/playground),
 or read the [proofs for all six functions the testnet has paid for](proofs/README.md).
 
 ## Why a market needs this
@@ -49,6 +50,7 @@ And what it does not say:
 
 - **Nothing about longer inputs.** A bug that needs 40 bytes to trigger is out of reach of a proof for 16. Breakers search there,
   and the job pages also carry proofs around real, longer examples.
+- **Nothing about floating point.** The prover does not support it and refuses programs that use it. Tests and attacks still cover them.
 - **Nothing where the C is undefined.** There the C traps under UBSan, and no translation could be right or wrong.
 - **It is about the compiled WebAssembly** that Quench judges with pinned compilers, not about a native build made elsewhere.
 
@@ -64,8 +66,9 @@ And what it does not say:
    from the two programs and accepts a merge only if the steps force it. It never searches or guesses. It also does not believe the
    prover about which memory addresses or loop counts can occur: any case left out would itself be an answer to the question.
 
-The [crate](../prover) is about 3,700 lines of Rust with no dependencies. The checker is the part that must be right: it shares the
-circuit builder with the prover, and replaying the steps takes about 150 lines. The same code runs on validators, on miners and, as
+The [crate](../prover) is about 3,700 lines of Rust with no dependencies. What must be right for a proof to mean anything is more than the
+150 lines that replay its steps: it is also the 2,000 or so that read the two programs and turn them into circuits, which the checker shares
+with the prover. A mistake there could fool both, so [we try hard to find one](#have-we-tried-to-catch-it-lying). The same code runs on validators, on miners and, as
 140 KB of WebAssembly, in the browser.
 
 None of the ingredients is new. Symbolic execution, SAT sweeping and replayable proofs come from decades of hardware and compiler

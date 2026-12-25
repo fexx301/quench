@@ -67,7 +67,8 @@ two or more survivors, the one the canary was made from is held back until the n
 by one line. With a single survivor, a breaker can tell that the only new target is the canary. That is why finding it pays little
 and why evidence that a translation was really examined comes from proofs.
 
-**Same-round ties.** All breakers answer the same request. The shortest witness for a target is judged first (a minimal input is the
+**Same-round ties.** Every breaker gets every target while there is time for that. With more targets, each gets an equal share, drawn anew
+every round, and all get the canary. The shortest witness for a target is judged first (a minimal input is the
 clearest proof), as is the longest proof, and ties go by a salt-derived lottery, not uid order.
 
 ### What changed in scoring version 2
@@ -163,7 +164,8 @@ Neither change rewrites historical testnet results.
   translator who plants a bug for another reason, such as an attack on whoever uses the code, still gets paid if the audit and
   every breaker miss it for twenty rounds. A proof rules that out up to its length. Beyond it, those are exactly the bugs breakers
   are paid to out-search the auditor for.
-* **Proofs cover short inputs.** Most live tasks are proven to between 2 and 8 bytes in 20 seconds today. The one real mistake by an honest miner
+* **Proofs cover short inputs.** In 20 seconds the included prover stops at 1 to 4 bytes on 20 of the 23 live families, and reaches 8, 8 and 64
+  on the others. The one real mistake by an honest miner
   so far needed a longer input than the prover reaches on that program, and breakers caught it ([proofs.md](proofs.md#limits-we-know-of)).
 * **The prover itself could be wrong.** Proofs are checked by the code that builds the circuit, so a fault there would affect both
   sides. It is tested against the real sandbox on tens of thousands of runs and by trying every short input after a proof, and any
