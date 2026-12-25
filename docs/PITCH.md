@@ -125,7 +125,7 @@ through a hosted front end that takes card payment and posts the TAO escrow on t
 
 ## Why Bittensor
 
-Quench aims to attract independent breakers by paying for counterexamples, and for proofs that there are none. The current testnet exercises the first with one operator. Paid proofs are built and tested, and not on testnet yet. On the live targets, no one
+Quench aims to attract independent breakers by paying for counterexamples, and for proofs that there are none. The current testnet exercises both with one operator. On the live targets, no one
 method is enough: run alone, the symbolic tier catches every backdoor (152/152) but only 9 of 89 mutants,
 and the fuzzer catches every mutant but misses 33 backdoors ([breaker-split.md](breaker-split.md)).
 

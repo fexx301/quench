@@ -214,6 +214,7 @@ function run(verify=false) {
     worker.postMessage({bundle, verify, hex:$('hex').value.replace(/\s/g,''), cap:$('cap').valueAsNumber});
   } catch(e) { fail(e.message); }
 }
+const packed = {};  // each proof is fetched once
 async function prove({damage=false, uid=1}={}) {
   if (!bundle) return;
   const name = $('job').value, msg = $('proof-status'), row = (await proofs).find(p => p.name === name);
@@ -221,13 +222,14 @@ async function prove({damage=false, uid=1}={}) {
   msg.className = ''; msg.textContent = 'Downloading the proof and replaying it…';
   const end = (cls, text) => { stop(); msg.className = cls; msg.textContent = text; };
   try {
+    packed[name] ??= await fetch(`/play/${name}.qp.z`).then(r => { if (!r.ok) throw Error('Proof unavailable.'); return r.arrayBuffer(); });
     worker = new Worker('/play/proof.js');
     timeout = setTimeout(() => end('bad', 'This took over a minute here. Use the CLI below.'), 60000);
     worker.onerror = () => end('bad', 'Browser worker unavailable. Use the CLI below.');
     worker.onmessage = ({data}) => data.result === 'valid'
       ? end('good', `Valid. ${data.lemmas.toLocaleString('en')} steps replayed on this device in ${Math.max(1, Math.round(data.ms))} ms. On every input of up to ${data.bytes} bytes, UID 1's Rust does exactly what the C does.`)
       : end('bad', `Refused: ${data.why}.` + (damage ? ' One changed bit is enough.' : uid !== 1 ? ' A proof is tied to the exact two programs it speaks about.' : ''));
-    worker.postMessage({c: bundle.modules[0], rust: bundle.modules[uid === 1 ? 1 : 2], url: `/play/${name}.qp.z`, damage});
+    worker.postMessage({c: bundle.modules[0], rust: bundle.modules[uid === 1 ? 1 : 2], packed: packed[name], damage});
   } catch (e) { end('bad', e.message); }
 }
 async function load() {

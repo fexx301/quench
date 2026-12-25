@@ -7,7 +7,7 @@ counts, so any validator re-running the same round gets the same scores.
 
 **Every fact has one price and is paid once. What nobody earns is burned.** Most of the design follows from that line.
 
-These are the rules from scoring version 2, which a round's record names as `"scoring": 2`. Rounds without that field used the
+These are the rules from scoring version 2, live since round 8739630 on December 25, 2026. A round's record names them as `"scoring": 2`. Rounds without that field used the
 [earlier rules](#what-changed-in-scoring-version-2).
 
 ## One round

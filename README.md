@@ -149,10 +149,11 @@ coordinator verifies each signed envelope before relaying it. This is rehearsed 
 | Subnet 692 running since epoch 8616298 with Yuma payouts | An outside operator in any role |
 | 12 individual jobs and two [DNS batches](docs/jobs/dns_batch_v51.md) settled | A customer-selected function or paid demand |
 | Two validator accounts voting with quorum 2 | Independent ownership of those validators (both are Quench's) |
+| Paid proofs and one price per fact ([scoring version 2](docs/MECHANISM.md#what-changed-in-scoring-version-2)) since round 8739630, December 25, 2026 | |
 | Kills with witnesses on chain, 10% subnet staking | An advantage over a centralised fuzzing baseline ([competition.md](docs/competition.md)) |
 | | Mainnet registration, or any production scale |
 
-Built and tested locally, not on testnet yet: paid proofs and scoring version 2 ([what changed](docs/MECHANISM.md#what-changed-in-scoring-version-2)), and the separate-voter protocol, with separate signer processes and directories on one machine and a disposable Anvil chain.
+Rehearsed locally, not on testnet: the separate-voter protocol, with separate signer processes and directories on one machine and a disposable Anvil chain.
 
 Full component list: [what is real and what isn't yet](#what-is-real-and-what-isnt-yet).
 
@@ -561,7 +562,7 @@ Full escrow run: [`docs/escrow-run.md`](docs/escrow-run.md).
 | Validator and miner neurons on testnet (signed HTTP, commit-reveal of translations, weights via commit-reveal) | real, running |
 | Miner incentives paid by Yuma consensus (epoch 8616298: translator 58.6%, breaker 41.4%) | real |
 | Translator miner: LLM (any OpenAI-compatible API) + compile/fuzz repair loop | real |
-| Prover and proof checker ([`prover/`](prover), no external crates): breakers' paid proofs, the audit's first tier, the CLI and the browser check ([`docs/proofs.md`](docs/proofs.md)) | real, tested locally. **Scoring version 2 and paid proofs are not on testnet yet** |
+| Prover and proof checker ([`prover/`](prover), no external crates): breakers' paid proofs, the audit's first tier, the CLI and the browser check ([`docs/proofs.md`](docs/proofs.md)) | real; paid proofs live on testnet since round 8739630 |
 | Breaker miner: loop-following symbolic executor (Z3; 368/368 held-out backdoors over all 23 staged families on the current executor, 320/320 over the first 20, [`docs/breaker-tiers.md`](docs/breaker-tiers.md)), then differential fuzzing with family seeds and a constant dictionary. Run apart on 241 live targets, neither catches all: symbolic 152/152 backdoors and 9/89 mutants, fuzzing 89/89 mutants and 119/152 backdoors ([`docs/breaker-split.md`](docs/breaker-split.md)) | real |
 | [QuenchEscrow v3](docs/escrow-deployments.md) | Deployed on chain 945. Four quorum-2 jobs settled with live miners and two validator accounts under one owner. |
 | Request-bound responses, UID participation checks, pre-assignment WASM deduplication and separate C fuel verdicts | Deployed to six miners and both validators on testnet 692 in [ae2bcd8](https://github.com/fexx301/quench/commit/ae2bcd8f9a032930439907ad7d0e3868b4f001a7). All six miners returned request-bound replies. |

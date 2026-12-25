@@ -3,10 +3,8 @@ async function checker() {
   const {instance} = await WebAssembly.instantiate(await (await fetch('/play/prover.wasm')).arrayBuffer(), {});
   return instance.exports;
 }
-async function unpack(url) {
-  const res = await fetch(url);
-  if (!res.ok) throw Error('Proof unavailable.');
-  return new Uint8Array(await new Response(res.body.pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
+async function unpack(packed) {
+  return new Uint8Array(await new Response(new Blob([packed]).stream().pipeThrough(new DecompressionStream('deflate'))).arrayBuffer());
 }
 // Memory is not given back between calls, so each check gets a fresh instance.
 function check(x, parts) {
@@ -23,7 +21,7 @@ const bytes = s => Uint8Array.from(atob(s), c => c.charCodeAt(0));
 if (typeof module !== 'undefined') module.exports = {check, bytes};
 else self.onmessage = async ({data}) => {
   try {
-    const proof = await unpack(data.url);
+    const proof = await unpack(data.packed);
     if (data.damage) proof[80 + Math.floor(Math.random() * (proof.length - 80))] ^= 1 << Math.floor(Math.random() * 8);
     const x = await checker(), start = performance.now();
     self.postMessage({...check(x, [bytes(data.c), bytes(data.rust), proof]), ms: performance.now() - start, size: proof.length});
