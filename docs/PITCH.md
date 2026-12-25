@@ -1,10 +1,13 @@
 # Quench: go-to-market pitch
 
-**Safe Rust from legacy C, proven right for short inputs, with a bounty on every longer one.**
+**AI can rewrite your C code in Rust. Quench pays miners to catch it when it's wrong, and to prove it when it's right.**
 
-[Run the recorded mismatch in a browser](https://quenchai.duckdns.org/playground).
-Select **Run all three** to see how the original C and both Rust submissions respond to one input, then **Check every step** to
-replay a proof on your own device.
+On December 23, 2026, our AI miner's Rust passed all 120 hidden tests and was still wrong. In the same round another miner found an input
+that shows it, and the translator earned nothing for that answer. A team that trusted the tests would have shipped the bug.
+Judge that round again yourself with `python -m quench replay --block 8722380`.
+
+You don't have to take our word for good Rust either. [Open the playground](https://quenchai.duckdns.org/playground), press **Check every
+step** to replay a proof on your own device, or **Run all three** to watch a faulty translation give the wrong answer.
 
 ## The problem
 
@@ -44,7 +47,7 @@ model that wrote the code. All [six functions paid for on testnet](proofs/README
 
 [The film's round certificate](certificates/8622779-1.json) follows the honest `dn_expand` translation
 through payout. [CI](../.github/workflows/verify-cert.yml) checks both record types offline.
-The [verification guide](../README.md#certificates) explains what the optional chain checks cover.
+The [verification guide](REFERENCE.md#certificates) explains what the optional chain checks cover.
 
 ## How the options compare
 
@@ -58,7 +61,7 @@ The [verification guide](../README.md#certificates) explains what the optional c
 ## How the live subnet handled staged attacks
 
 NetUID 692 on testnet runs honest miners next to **staged cheaters**, all under one test owner key and
-labelled on the [dashboard](../README.md#live-dashboard). After 160 rounds of validator A (Dec 13, 2026):
+labelled on the [dashboard](REFERENCE.md#live-dashboard). After 160 rounds of validator A (Dec 13, 2026):
 
 | Miner | What it does | Result | Earned |
 |---|---|---|---|
