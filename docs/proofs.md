@@ -11,7 +11,7 @@ valid: the Rust matches the C on every input of up to 26 bytes, at every output 
 
 Those are more than 10^62 inputs. Nobody will ever test them all. That is one of the easier programs, though: on most of the subnet's live
 tasks the included prover stops at [1 to 4 bytes](#why-a-market-needs-this). When a function always takes the same number of bytes, a proof can
-leave nothing out: [these two](../examples/trezor) cover every input of the core of Keccak, and every signature that Trezor's wallet can encode. [Check one in your browser](https://quenchai.duckdns.org/playground),
+leave nothing out: [these four](../examples/trezor) cover every input of the hash functions that Bittensor, Bitcoin and Ethereum are built on, one step each, and every signature that Trezor's wallet can encode. [Check one in your browser](https://quenchai.duckdns.org/playground),
 or read the [proofs for all six functions the testnet has paid for](proofs/README.md).
 
 ## Why a market needs this
@@ -62,15 +62,16 @@ And what it does not say:
    inputs.
 2. **One question.** Is there an input on which the C is defined and the Rust traps, returns something else or writes a different
    byte? The prover rebuilds the circuit from the inputs up. Wherever it can prove that a new wire equals an earlier one, it keeps
-   only the earlier one, so the two programs grow together until little is left to ask. If the answer is yes, it is a real input.
+   only the earlier one, so the two programs grow together until little is left to ask. Sums get a rule of their own, because two compilers
+   rarely add in the same order: once their parts are equal, [so are they](../prover/src/sums.rs). If the answer is yes, it is a real input.
 3. **A file that needs no trust.** Each step in a proof lists the earlier steps that force it. The checker does the same rebuilding
    from the two programs and accepts a merge only if the steps force it. It never searches or guesses. It also does not believe the
    prover about which memory addresses or loop counts can occur: any case left out would itself be an answer to the question.
 
-The [crate](../prover) is about 3,700 lines of Rust with no dependencies. What must be right for a proof to mean anything is more than the
-150 lines that replay its steps: it is also the 2,000 or so that read the two programs and turn them into circuits, which the checker shares
+The [crate](../prover) is about 4,000 lines of Rust with no dependencies. What must be right for a proof to mean anything is more than the
+150 lines that replay its steps: it is also the 2,200 or so that read the two programs and turn them into circuits, which the checker shares
 with the prover. A mistake there could fool both, so [we try hard to find one](#have-we-tried-to-catch-it-lying). The same code runs on validators, on miners and, as
-140 KB of WebAssembly, in the browser.
+177 KB of WebAssembly, in the browser. Proofs made before December 26, 2026, without the rule for sums, are still accepted.
 
 None of the ingredients is new. Symbolic execution, SAT sweeping and replayable proofs come from decades of hardware and compiler
 verification, and [VERT](https://arxiv.org/abs/2404.18852) used model checking on Rust written by language models.

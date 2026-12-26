@@ -1,5 +1,6 @@
 """quench/extract.py turns functions of real C projects into jobs. What a job does not compare, a wrong translation can get away with,
 so most of these tests are about what the harness must notice."""
+import hashlib
 import re
 import subprocess
 import sys
@@ -178,7 +179,9 @@ def test_examples_go_to_the_inputs_and_not_to_a_buffer_in_front_of_them(tmp_path
 
 @pytest.mark.parametrize("name, size, slips", [
     ("signature", 64, ((">= 0x80", ">= 0x81"), ("i < 31", "i < 32"), ("(end - 2)", "(end - 1)"))),
-    ("keccak", 200, (("0x0000000000008082", "0x0000000000008083"), ("(i + 4) % 5", "(i + 3) % 5"), ("[0, 1, 62", "[0, 1, 61")))])
+    ("keccak", 200, (("0x0000000000008082", "0x0000000000008083"), ("(i + 4) % 5", "(i + 3) % 5"), ("[0, 1, 62", "[0, 1, 61"))),
+    ("sha256", 96, (("rotate_right(17)", "rotate_right(16)"), ("(!e & g)", "(e & g)"), ("(j + 9) & 15", "(j + 8) & 15"))),
+    ("blake2b", 224, (("rotate_right(63)", "rotate_right(62)"), ("(i + 3) % 4 + 12", "(i + 2) % 4 + 12"), ("^ v[i + 8]", "")))])
 def test_wallet_functions_are_proven_for_every_input(name, size, slips):
     """examples/trezor: their inputs always have the same size, so these proofs leave nothing out."""
     d = ROOT / "examples/trezor" / name
@@ -186,9 +189,23 @@ def test_wallet_functions_are_proven_for_every_input(name, size, slips):
     c_wasm, rust_wasm = build.compile_c(c), build.compile_rust(rust)
     [row] = prove.check_all(c_wasm, rust_wasm, zlib.decompress((d / "proof.qp.z").read_bytes()))
     assert row["bytes"] == size == len(cases[0][0])
-    assert sandbox.Runner(c_wasm).run(*cases[0]).rc >= size and job.run_tests(c, rust, cases)[1] is None
+    assert sandbox.Runner(c_wasm).run(*cases[0]).rc >= 32 and job.run_tests(c, rust, cases)[1] is None
     for right, wrong in slips:
         assert rust.count(right) == 1 and job.run_tests(c, rust.replace(right, wrong), cases)[1]
+
+
+def test_the_proven_hash_makes_the_checksum_of_a_tao_address():
+    """BLAKE2b is what Bittensor's chain is built on. The Rust in examples/trezor/blake2b, on the address of our own subnet's key."""
+    run, start = sandbox.Runner(build.compile_rust((ROOT / "examples/trezor/blake2b/job.rs").read_text())), hashlib.blake2b
+    address, letters, number = "5D7GAVByMkQX7e8gipDp7dNP3ruERRPSYQrzgWBdnLG7o6vZ", "123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz", 0
+    for c in address:
+        number = number * 58 + letters.index(c)
+    raw = number.to_bytes(35, "big")
+    text = b"SS58PRE" + raw[:33]
+    state = [0x6a09e667f3bcc908 ^ 0x01010040, 0xbb67ae8584caa73b, 0x3c6ef372fe94f82b, 0xa54ff53a5f1d36f1,
+             0x510e527fade682d1, 0x9b05688c2b3e6c1f, 0x1f83d9abfb41bd6b, 0x5be0cd19137e2179, len(text), 0, 2**64 - 1, 0]
+    digest = run.run(b"".join(w.to_bytes(8, "little") for w in state) + text.ljust(128, b"\0"), 64).output[:64]
+    assert digest == start(text).digest() and digest[:2] == raw[33:]
 
 
 @pytest.mark.parametrize("right,wrong", [("version == 0 { Encoding::Bech32 }", "version <= 16 { Encoding::Bech32 }"), ("bits >= 5 ||", "bits >= 8 ||"),

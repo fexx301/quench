@@ -167,11 +167,16 @@ td[data-label]::before{content:attr(data-label) " ";color:var(--ink-2);font:13px
 .proof [data-verdict] em{color:var(--steel)}
 .proof[data-state=bad] [data-verdict],.proof[data-state=bad] [data-verdict] em{color:var(--ember)}
 .proof [data-detail]{min-height:4.8em;font-size:15px;margin:0 0 16px}
+.proof .chips{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 16px}
+.proof .chips button{cursor:pointer;font:500 13px/1.4 var(--sans);padding:6px 12px;border-radius:99px;border:1px solid var(--line);background:none;color:var(--ink-2)}
+.proof .chips button:hover{color:var(--ink);border-color:var(--steel)}
+.proof .chips button[aria-pressed=true]{color:var(--ink);border-color:var(--ember);background:var(--ember-glow)}
+.proof .chips button:disabled{cursor:wait}
 .proof canvas{display:block;width:100%;height:196px}
 .proof .pair{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);border:1px solid var(--line);border-radius:var(--r-sm);overflow:hidden;margin:0 0 16px}
 .proof .pair div{background:var(--bg-2);padding:10px 12px;min-width:0}
 .proof .pair b{display:block;font:500 12px/1.5 var(--mono);color:var(--ink-2);margin-bottom:4px}
-.proof .pair code{display:block;white-space:pre;overflow:hidden;text-overflow:ellipsis;font:400 12px/1.6 var(--mono);color:var(--ink)}
+.proof .pair code{display:block;min-height:3.2em;white-space:pre;overflow:hidden;text-overflow:ellipsis;font:400 12px/1.6 var(--mono);color:var(--ink)}
 .proof .press{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
 .proof .press button{cursor:pointer;font-weight:500;border-radius:var(--r-sm);padding:12px 18px;border:1px solid var(--line);background:var(--panel-2);color:var(--ink)}
 .proof .press button:hover{border-color:var(--steel)}
@@ -211,15 +216,14 @@ select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='ht
     <div class="links"><a class="primary" href="/studio">Run a live contest →</a><a href="https://youtu.be/4alrvOXZxxM">Watch the demo ↗</a></div>
     <small id="health" role="status">Checking the latest validator round…</small>
   </div>
-  <article class="card proof" id="wallet" data-steps="191178">
+  <article class="card proof" id="wallet">
       <div class="tag">Try it now · nothing to install</div>
+      <div class="chips" role="group" aria-label="Which hash function"><button type="button" data-proof="blake2b" aria-pressed="true">Bittensor · BLAKE2b</button><button type="button" data-proof="sha256" aria-pressed="false">Bitcoin · SHA-256</button><button type="button" data-proof="keccak" aria-pressed="false">Ethereum · Keccak</button></div>
       <div class="ask" data-verdict role="status">Right for <em>every</em> input?</div>
-      <p data-detail>This C is in Trezor's hardware wallets, and Ethereum addresses are built on it. We wrote it again in safe Rust. This is the proof that both always do the same.</p>
+      <p data-detail>Every Bittensor block and address goes through this function. Its C is in Trezor's hardware wallets. We wrote it again in safe Rust, and this is the proof that both always do the same.</p>
       <div class="pair" aria-hidden="true">
-        <div><b>C</b><code>A[0 + i] ^= ~A1 &amp; A[2 + i];
-A[1 + i] ^= ~A[2 + i] &amp; A[3 + i];</code></div>
-        <div><b>Safe Rust</b><code>a[row + x] = b[row + x]
-  ^ (!b[row + (x + 1) % 5] &amp; …</code></div>
+        <div><b>C</b><code data-c-line></code></div>
+        <div><b>Safe Rust</b><code data-rust-line></code></div>
       </div>
       <canvas data-wall aria-hidden="true"></canvas>
       <div class="press"><button data-check>Check every step →</button><button data-damage>Change one bit first</button></div>
@@ -255,7 +259,7 @@ A[1 + i] ^= ~A[2 + i] &amp; A[3 + i];</code></div>
   <h2>By judging criterion</h2>
   <div class="grid">
     <article><h3>Incentive design · 30%</h3><p>Whoever breaks a translation gets exactly what its author loses, so planting a bug gains nothing. Ten disguised copies earn about what one does. What nobody earns is burned.</p><a href="https://github.com/fexx301/quench/blob/main/docs/MECHANISM.md">How miners are paid ↗</a></article>
-    <article><h3>Technical execution · 25%</h3><p>Our own prover, proof checker and fuzzer, with no outside libraries. And a complete HTTP library in safe Rust that passes its original tests.</p><a href="/studio">Get the library →</a></article>
+    <article><h3>Technical execution · 25%</h3><p>Our own prover, proof checker and fuzzer, with no outside libraries. They proved the hash functions of Bittensor, Bitcoin and Ethereum for every input. And a complete HTTP library in safe Rust passes its original tests.</p><a href="/studio">Get the library →</a></article>
     <article><h3>Commercial potential · 15%</h3><p>First, teams whose C guards keys or money. We can take half of the crypto library in Trezor's wallets today. Nobody outside has paid yet.</p><a href="https://github.com/fexx301/quench/blob/main/docs/PITCH.md#who-buys-first">Who buys first ↗</a></article>
     <article><h3>Suitability for Bittensor · 10%</h3><p>A company that translates, tests and signs has every reason to stop looking. Here, whoever finds the mistake takes the author's pay. So far every miner is ours.</p><a href="/operators">Try a role →</a></article>
     <article><h3>Scalability and economics · 10%</h3><p>See how workload, miners and hosting costs move the break-even point. The inputs are assumptions.</p><a href="/studio#economics">Change them →</a></article>

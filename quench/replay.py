@@ -57,7 +57,7 @@ def fetch_proof(digest):
     """A published proof by its hash, or None once the server has dropped it."""
     try:
         with urllib.request.urlopen(f"{DASHBOARD}/api/proof/{digest}", timeout=30) as response:
-            return zlib.decompressobj().decompress(response.read(MAX_BYTES), prove.MAX_PROOF_BYTES)
+            return zlib.decompressobj().decompress(response.read(prove.MAX_PROOF_BYTES + 2**16), prove.MAX_PROOF_BYTES)  # packing may add a little
     except urllib.error.HTTPError as e:
         if e.code == 404:
             return None

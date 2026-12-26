@@ -5,6 +5,7 @@
 //! "lemma", a clause with the list of earlier clauses that force it. Replaying that list needs no search.
 
 use crate::aig::{Aig, Lit, FALSE, TRUE};
+use crate::sums::again;
 use std::collections::HashMap;
 use std::time::Instant;
 
@@ -663,6 +664,7 @@ impl Solver {
 /// groups are formed again.
 pub const ACTIVE: usize = 16;
 const SPARE: usize = 8;
+const EASE: u64 = 8;
 
 /// One rebuilding of a circuit, without wires that were proven equal to earlier ones.
 #[derive(Default)]
@@ -683,41 +685,30 @@ pub enum Outcome {
     GaveUp,
 }
 
-/// The gates `root` depends on, without inputs, in order.
-pub fn cone(g: &Aig, root: Lit) -> Vec<u32> {
-    let mut seen = vec![false; g.len()];
-    let mut stack = vec![root >> 1];
-    while let Some(v) = stack.pop() {
-        if g.is_gate(v) && !std::mem::replace(&mut seen[v as usize], true) {
-            stack.push(g.a[v as usize] >> 1);
-            stack.push(g.b[v as usize] >> 1);
-        }
-    }
-    (0..g.len() as u32).filter(|&v| seen[v as usize]).collect()
-}
-
 /// Rebuild the circuit from the inputs up. Each new gate is compared with those that agreed with it on every simulated
 /// input. If it can be proven equal to one, that one is used in its place from then on, so the C and the Rust grow
-/// together and the last question is small. A checker repeats the rebuilding by itself and only needs the proofs.
+/// together and the last question is small. Sums need no proof once their parts are equal (sums.rs). A checker repeats the rebuilding
+/// by itself and only needs the proofs.
 pub fn reduce(solver: &mut Solver, old: &Aig, root: Lit, budget: u64) -> Outcome {
     solver.restart();
-    let mut g = Aig::new(old.limit, ACTIVE + SPARE);
-    let mut map = vec![FALSE; old.len()];
+    let words = ACTIVE + SPARE;
+    let mut g = if old.sums.is_some() { Aig::with_sums(old.limit, words) } else { Aig::new(old.limit, words) };
     for &i in &old.inputs {
         let from = i as usize * old.words;
         let mut columns = old.sim[from..from + ACTIVE].to_vec();
         columns.resize(ACTIVE + SPARE, 0);
-        map[i as usize] = g.input(&columns);
+        g.input(&columns);
     }
-    let mut same: Vec<Lit> = (0..g.len() as u32).map(|v| v << 1).collect(); // by new gate: itself, or the wire it equals
     let mut leaders: Vec<u32> = g.inputs.clone();
     let mut groups: HashMap<u64, Vec<u32>> = HashMap::new();
     leaders.iter().for_each(|&u| groups.entry(signature(&g, u).0).or_default().push(u));
     let (mut fresh, mut slot, mut dice) = (0, 0, 0x2545_f491_4f6c_dd1du64);
     let mut pass = Pass::default();
-    for (at, &v) in cone(old, root).iter().enumerate() {
+    // Wires can agree on every input without a short reason, by chance. Each failure leaves less patience for the next.
+    let mut failures = 0;
+    let built = again(old, root, &mut g, |g, at, w| {
         if at % 64 == 0 && solver.late() {
-            return Outcome::GaveUp;
+            return Err(());
         }
         if fresh == SPARE {
             fresh = 0;
@@ -729,29 +720,17 @@ pub fn reduce(solver: &mut Solver, old: &Aig, root: Lit, budget: u64) -> Outcome
             }
             groups.clear();
             solver.steps += (leaders.len() * ACTIVE + SPARE * g.len()) as u64;
-            leaders.iter().for_each(|&u| groups.entry(signature(&g, u).0).or_default().push(u));
+            leaders.iter().for_each(|&u| groups.entry(signature(g, u).0).or_default().push(u));
         }
-        let old_len = g.len();
-        let wire = |l: Lit| map[(l >> 1) as usize] ^ (l & 1);
-        let w = g.and(wire(old.a[v as usize]), wire(old.b[v as usize]));
-        if g.full {
-            return Outcome::GaveUp;
-        }
-        if g.len() == old_len {
-            map[v as usize] = same[(w >> 1) as usize] ^ (w & 1); // simplified, or built before
-            continue;
-        }
-        same.push(w);
-        map[v as usize] = w;
         let new = w >> 1;
-        let (key, inv, constant) = signature(&g, new);
+        let (key, inv, constant) = signature(g, new);
         let x = w ^ inv; // looks false on pattern 0
         let agree = |g: &Aig, y: Lit, fresh: usize| (ACTIVE..ACTIVE + fresh).all(|k| g.sim_word(x, k) == g.sim_word(y, k));
         let candidates = if constant { vec![0] } else { groups.get(&key).cloned().unwrap_or_default() };
         let mut equal = None;
         for u in candidates.into_iter().take(4) {
-            let y = u << 1 | if constant { 0 } else { signature(&g, u).1 };
-            if !agree(&g, y, fresh) {
+            let y = u << 1 | if constant { 0 } else { signature(g, u).1 };
+            if !agree(g, y, fresh) {
                 continue;
             }
             let mut lemmas = [NONE; 2]; // x -> y, y -> x
@@ -761,9 +740,12 @@ pub fn reduce(solver: &mut Solver, old: &Aig, root: Lit, budget: u64) -> Outcome
                     continue; // nothing follows from false
                 }
                 let question = if y == FALSE { &pair[..1] } else { &pair[..] };
-                match solver.ask(&g, question, budget) {
+                match solver.ask(g, question, budget * EASE / (EASE + failures)) {
                     Answer::Impossible(id) => lemmas[k] = id,
-                    Answer::GaveUp => open = true,
+                    Answer::GaveUp => {
+                        failures += 1;
+                        open = true;
+                    }
                     Answer::Possible(model) => {
                         // Keep it with 63 variations. One counterexample then rules out many wrong guesses.
                         open = true;
@@ -794,17 +776,23 @@ pub fn reduce(solver: &mut Solver, old: &Aig, root: Lit, budget: u64) -> Outcome
                 break;
             }
         }
-        if let Some((to, lemmas)) = equal {
-            pass.merges.push((at as u32, w, to, lemmas));
-            same[new as usize] = to;
-            map[v as usize] = to;
-            solver.retire_newest(&g);
-        } else {
-            leaders.push(new);
-            groups.entry(key).or_default().push(new);
-        }
+        Ok(match equal {
+            Some((to, lemmas)) => {
+                pass.merges.push((at as u32, w, to, lemmas));
+                solver.retire_newest(g);
+                Some(to)
+            }
+            None => {
+                leaders.push(new);
+                groups.entry(key).or_default().push(new);
+                None
+            }
+        })
+    });
+    let Ok(mut root) = built else { return Outcome::GaveUp };
+    if g.full {
+        return Outcome::GaveUp;
     }
-    let mut root = map[(root >> 1) as usize] ^ (root & 1);
     if root != FALSE {
         match solver.ask(&g, &[root], budget * 100) {
             Answer::Possible(model) => return Outcome::Possible(g.inputs.iter().map(|&i| model[i as usize]).collect()),

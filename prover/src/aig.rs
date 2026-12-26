@@ -23,6 +23,8 @@ pub struct Aig {
     /// Gate requests so far, including repeats. Running out also sets `full`.
     pub work: u64,
     pub allowed: u64,
+    /// Sums built so far. None for proofs of the first version, which speak about circuits without it.
+    pub sums: Option<crate::sums::Sums>,
 }
 
 /// Several times what the hardest circuit within the gate limit has needed.
@@ -30,7 +32,12 @@ const MAX_WORK: u64 = 1 << 29;
 
 impl Aig {
     pub fn new(limit: usize, words: usize) -> Self {
-        Aig { a: vec![FALSE], b: vec![FALSE], inputs: vec![], limit, full: false, table: vec![0; 1 << 16], used: 0, words, sim: vec![0; words], work: 0, allowed: MAX_WORK }
+        Aig { a: vec![FALSE], b: vec![FALSE], inputs: vec![], limit, full: false, table: vec![0; 1 << 16], used: 0, words, sim: vec![0; words], work: 0, allowed: MAX_WORK, sums: None }
+    }
+
+    /// A circuit in which a sum that was built before, in any order, is not built again.
+    pub fn with_sums(limit: usize, words: usize) -> Self {
+        Aig { sums: Some(Default::default()), ..Self::new(limit, words) }
     }
 
     pub fn len(&self) -> usize {

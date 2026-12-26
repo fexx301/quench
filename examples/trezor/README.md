@@ -1,38 +1,43 @@
-# Three functions of a hardware wallet, in safe Rust
+# Five functions of a hardware wallet, in safe Rust
 
-[Trezor](https://github.com/trezor/trezor-firmware) makes open-source hardware wallets. The three functions are from its C library `crypto/`, at commit
+[Trezor](https://github.com/trezor/trezor-firmware) makes open-source hardware wallets. The five functions are from its C library `crypto/`, at commit
 `f4aa818f`, under permissive licences ([LICENSE](LICENSE)). The Rust was written for this example by Claude, not by a miner, and no job was posted for it.
 Trezor has nothing to do with this page.
 
-| | [`keccak/`](keccak) | [`signature/`](signature) | [`address/`](address) |
-|---|---|---|---|
-| Function | `sha3_permutation`, the core of SHA-3 and of Ethereum's Keccak-256 | `ecdsa_sig_to_der`, which turns a signature into the form that a Bitcoin transaction carries | `segwit_addr_decode`, which reads a Bitcoin address and says who gets the money |
-| Input | always 200 bytes | always 64 bytes | any two texts |
-| Result | **Proven for every possible input** | **Proven for every possible signature** | No difference in 145,445 valid and 149,084 invalid addresses |
-| Left out | no input at all | no input at all | **no useful proof.** The prover stops at 14 bytes of job input, and no address that short is valid |
+**Four of them are proven for every possible input.** They always take the same number of bytes, so nothing lies beyond the proven length.
 
-Check the first proof [in your browser](https://quenchai.duckdns.org/playground#wallet), or both on your machine in about a second each:
+| | What it does | Input | Found in | Proof |
+|---|---|---|---:|---:|
+| [`blake2b/`](blake2b) | The step of BLAKE2b, the hash that Bittensor and other Substrate chains use for blocks, storage and the checksum in every address | always 224 bytes | 3 s | 27 KB |
+| [`sha256/`](sha256) | The step of SHA-256, the hash that secures Bitcoin | always 96 bytes | 20 s | 1.0 MB |
+| [`keccak/`](keccak) | The core of SHA-3 and of Ethereum's Keccak-256 | always 200 bytes | 2 min | 0.7 MB |
+| [`signature/`](signature) | Turns a signature into the form that a Bitcoin transaction carries | always 64 bytes | 3 min | 7.8 MB |
+| [`address/`](address) | Reads a Bitcoin address and says who gets the money | any two texts | | **No useful proof.** The prover stops at 14 bytes of job input, and no address that short is valid. No difference in 145,445 valid and 149,084 invalid addresses |
+
+Check a proof [in your browser](https://quenchai.duckdns.org/playground#wallet), or all of them on your machine in a few seconds:
 
 ```bash
 cd examples/trezor
-python -m quench check-proof keccak/job.c keccak/job.rs keccak/proof.qp.z
-python -m quench check-proof signature/job.c signature/job.rs signature/proof.qp.z
+for f in blake2b sha256 keccak signature; do python -m quench check-proof $f/job.c $f/job.rs $f/proof.qp.z; done
 ```
 
 ```
+valid: the Rust matches the C on every input of up to 224 bytes, at every output capacity (4,779 steps checked in 106 ms)
+valid: the Rust matches the C on every input of up to 96 bytes, at every output capacity (47,306 steps checked in 100 ms)
 valid: the Rust matches the C on every input of up to 200 bytes, at every output capacity (191,178 steps checked in 79 ms)
 valid: the Rust matches the C on every input of up to 64 bytes, at every output capacity (92,935 steps checked in 62 ms)
 ```
 
-Finding them took two and three minutes on a laptop, with `quench prove` and `--bytes 200` or `--bytes 64`. Like every proof here, they rely on our
-[proof checker](../../docs/proofs.md) and on the compilers.
+Like every proof here, they rely on our [proof checker](../../docs/proofs.md) and on the compilers. They are about one step of each hash. The code that cuts a
+message into blocks around it is not part of them.
 
-**What made the difference** is that these inputs have a fixed size, so there is nothing beyond the proven length. Much of a wallet is like that: keys, hashes,
-signatures. We tried two more. The step of SHA-256 is out of reach for now, because the two programs add the same numbers in another order, and that is hard to
-prove bit by bit. And a shorter version of the signature encoder, with one bulk copy, was right too, but the prover ran out of time on it. The one here goes loop
-for loop like the C.
+**The hashes were also checked from outside.** With either program inside, SHA3-256, SHA-256 and BLAKE2b give the same hashes as Python's own library, for hundreds of
+random messages each. The BLAKE2b one also makes the checksum in the address of our own subnet's key.
 
-**The hash** was also checked from outside: with either program inside, SHA3-256 gives the same 300 hashes as Python's own library.
+**What makes a hash hard to prove** is not its size. The two compilers add the same numbers in different orders, and comparing two orders bit by bit is hopeless. A
+sum does not depend on the order, though, so the prover [recognises equal sums](../../prover/src/sums.rs) once their parts are equal. Before that, SHA-256 was out of
+reach. For the signature encoder it helped to write the Rust loop for loop like the C. A shorter version with one bulk copy was right too, and the prover ran out of
+time on it.
 
 **The address decoder** is tested with the 31 official address vectors of BIP 173 and BIP 350, which Trezor's own tests use, and with fresh addresses that have a
 right checksum. Small changes to an example never produce one. The tests catch each of five planted slips, such as accepting the older checksum for a newer address.

@@ -7,7 +7,7 @@ that shows it, and the translator earned nothing for that answer. A team that tr
 Judge that round again yourself with `python -m quench replay --block 8722380`.
 
 You don't have to take our word for good Rust either. [Open the playground](https://quenchai.duckdns.org/playground#wallet) and press **Check every
-step**: your own device replays the proof that our Rust for the hash function behind Ethereum addresses is right for every possible input.
+step**: your own device replays the proof that our Rust for the hash function Bittensor runs on is right for every possible input.
 
 ## The problem
 
@@ -77,8 +77,9 @@ Copying an earlier round's answer fails in 230 of 230 seed pairs. Live numbers a
 **Teams with a few small C functions that must not be wrong.** Three groups, in the order we would call them:
 
 1. **Whoever ships code that guards keys or money.** Their cryptography is made of small functions over bytes, which is what we handle best: we can take
-   [106 of the 205 functions](extract.md#code-that-guards-money) in the crypto library of Trezor's hardware wallets. Our Rust for two of them, the
-   core of Keccak and an encoder for signatures, is [proven for every possible input](../examples/trezor), found by searches of two and three minutes. Specialist firms
+   [106 of the 205 functions](extract.md#code-that-guards-money) in the crypto library of Trezor's hardware wallets. Our Rust for four of them, the steps
+   of the hash functions that Bittensor, Bitcoin and Ethereum are built on and an encoder for signatures, is [proven for every possible input](../examples/trezor). The
+   searches took between three seconds and three minutes. Specialist firms
    prove such code too, as projects done by experts. These teams also hold cryptocurrency already, so paying on a chain is not new to them. The rest of a
    wallet fits less well: across eight wallet projects it is 376 of 2,525 functions, 15%, because their apps call a vendor's kit.
 2. **Rust consultancies** that are paid to migrate a C program, and have to defend the result in a review ([plan](ACQUISITION.md)).

@@ -1,6 +1,7 @@
 """Try to catch the prover lying.
 
   python scripts/prover_audit.py [--seconds 60] [--rounds rounds] [--json out.json]
+  python scripts/prover_audit.py --sums 400
 
 Three attacks, on all 23 program families as they are served live, on every real job, and with --rounds on the
 translations miners submitted in recorded rounds:
@@ -11,6 +12,10 @@ translations miners submitted in recorded rounds:
               of those, so after a claimed proof every one is tried in the sandbox.
   sampled     The same at longer lengths. A claimed break must reproduce. A claimed proof must pass the checker and then
               survive random attack.
+
+--sums goes after the one shortcut the prover takes: a sum that exists is not built again, in whatever order it was added
+(prover/src/sums.rs). It writes random calculations of 16 or 32 bytes twice, with the Rust added up in another order, and
+half of the time with something small wrong in it.
 """
 from __future__ import annotations
 
@@ -136,6 +141,73 @@ def audit(job: tuple) -> dict:
     return row
 
 
+def calculation(rng: random.Random, w: int) -> tuple[list[str], list[str], bool]:
+    """The same steps in C and in Rust, where the Rust adds in another order and writes the parts in another way. Or not quite the same."""
+    top, names = (1 << w) - 1, "abcd"
+    odd = lambda: rng.choice([1, 2, 3, 5, 7, 8, 10, 31, 255, 256, 0x9E3779B1, rng.getrandbits(w), rng.getrandbits(w), top])  # noqa: E731
+    c, rust = [], []
+    for _ in range(rng.randrange(3, 9)):
+        parts = []  # (C, Rust) for each part of a sum
+        for _ in range(rng.randrange(2, 6)):
+            v, u, k, n = rng.choice(names), rng.choice(names), odd() & top, rng.randrange(1, w)
+            parts.append(rng.choice([
+                (v, v), (f"{v} * {k}u", f"{v}.wrapping_mul({k})"), (f"{k}u * {v}", f"{v}.wrapping_mul({k >> 1}).wrapping_add({v}.wrapping_mul({k - (k >> 1)}))"),
+                (f"({v} << {n})", f"{v}.wrapping_mul({1 << n})"), (f"({v} ^ {u})", f"({u} ^ {v})"), (f"~{v}", f"0u{w}.wrapping_sub({v}).wrapping_sub(1)"),
+                (f"(({v} << {n}) | ({v} >> {w - n}))", f"{v}.rotate_left({n})"), (f"{k}u", f"{k}"), (f"(0u - {v})", f"(!{v}).wrapping_add(1)"),
+                (f"({v} & {u})", f"({u} & {v})"), (f"({v} >> {n})", f"({v} >> {n})"), (f"{v} * {u}", f"{u}.wrapping_mul({v})")]))
+        to = rng.choice(names)
+        c.append(f"{to} = " + " + ".join(f"(T)({p})" for p, _ in parts) + ";")
+        shuffled = [r for _, r in rng.sample(parts, len(parts))]
+        while len(shuffled) > 1:  # in any grouping, too
+            i = rng.randrange(len(shuffled) - 1)
+            shuffled[i:i + 2] = [f"({shuffled[i]} as u{w}).wrapping_add({shuffled[i + 1]})"]
+        rust.append(f"{to} = {shuffled[0]};")
+        if rng.random() < .5:
+            v, u, n = rng.choice(names), rng.choice(names), rng.randrange(1, w)
+            c.append(f"{v} ^= (T)(({u} << {n}) | ({u} >> {w - n}));")
+            rust.append(f"{v} ^= {u}.rotate_left({n});")
+    wrong = rng.random() < .5
+    if wrong:
+        i = rng.randrange(len(rust))
+        old, new = rng.choice([("wrapping_mul(", "wrapping_add("), ("rotate_left(", "rotate_right("), (" ^ ", " | "), (" & ", " | "), (";", ".wrapping_add(1);"),
+                               (";", f".wrapping_sub({1 << rng.randrange(w)});"), ("wrapping_add(", "wrapping_sub(")])
+        rust[i] = rust[i].replace(old, new, 1) if "^=" not in rust[i] or old != ";" else rust[i].replace(".rotate_left(", ".rotate_right(")
+    return c, rust, wrong
+
+
+def arithmetic(seed: int) -> dict:
+    rng = random.Random(f"sums{seed}")
+    w = rng.choice([32, 64])
+    size, row = w // 2, dict(proved=0, broken=0, undecided=0, lies=0, notes=[])
+    steps_c, steps_rust, wrong = calculation(rng, w)
+    c = (f"#include <stdint.h>\n#include <string.h>\ntypedef uint{w}_t T;\nint32_t target(const uint8_t *in, uint32_t n, uint8_t *out, uint32_t cap) {{\n"
+         f"    T v[4]; if (n != {size} || cap < {size}) return -1;\n    memcpy(v, in, {size}); T a = v[0], b = v[1], c = v[2], d = v[3];\n    " + "\n    ".join(steps_c).replace("u)", "ull)").replace("u *", "ull *")
+         + f"\n    v[0] = a; v[1] = b; v[2] = c; v[3] = d; memcpy(out, v, {size}); return {size};\n}}\n")
+    rust = (f"#![no_std]\n#![allow(unused_parens, unused_assignments)]\npub fn target(input: &[u8], out: &mut [u8]) -> i32 {{\n    if input.len() != {size} || out.len() < {size} {{ return -1; }}\n"
+            f"    let mut v = [0u{w}; 4];\n    for i in 0..{size} {{ v[i / {w // 8}] |= (input[i] as u{w}) << (8 * (i % {w // 8})); }}\n    let [mut a, mut b, mut c, mut d] = v;\n    "
+            + "\n    ".join(steps_rust) + f"\n    for i in 0..{size} {{ out[i] = ([a, b, c, d][i / {w // 8}] >> (8 * (i % {w // 8}))) as u8; }}\n    {size}\n}}\n")
+    try:
+        cw, rw = build.compile_c(c), build.compile_rust(rust)
+    except build.CompileError as e:
+        return row | dict(notes=["does not compile: " + " ".join(str(e).split())[:200]])
+    p, q = sandbox.Runner(cw), sandbox.Runner(rw)
+    tests = [(rng.randbytes(size), size) for _ in range(1500)] + [(bytes(rng.choice([0, 1, 127, 128, 255]) for _ in range(size)), size) for _ in range(500)]
+    differ = next((t for t in tests if p.run(*t).observable() != q.run(*t).observable()), None)
+    if differ and not wrong:
+        return row | dict(notes=[f"the generator made two different programs: {differ[0].hex()}\n{c}\n{rust}"])
+    got = prove.search(cw, rw, size, seconds=6)
+    row[{"proved": "proved", "broken": "broken"}.get(got["result"], "undecided")] += 1
+    if got["result"] == "proved":
+        prove.check(cw, rw, got["proof"])
+        if differ:
+            row["lies"] += 1
+            row["notes"].append(f"FALSE PROOF: {differ[0].hex()}\n{c}\n{rust}")
+    if got["result"] == "broken" and p.run(bytes.fromhex(got["hex"]), got["cap"]).observable() == q.run(bytes.fromhex(got["hex"]), got["cap"]).observable():
+        row["lies"] += 1
+        row["notes"].append(f"false break {got}")
+    return row | dict(wrong=wrong)
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--seconds", type=float, default=60)
@@ -144,7 +216,16 @@ def main():
     ap.add_argument("--only", nargs="*")
     ap.add_argument("--rounds", type=Path, help="attack the translations in these round records instead")
     ap.add_argument("--json")
+    ap.add_argument("--sums", type=int, metavar="N", help="attack the recognition of sums with N random calculations instead")
     a = ap.parse_args()
+    if a.sums:
+        with multiprocessing.get_context("spawn").Pool(a.workers) as pool:
+            rows = list(pool.imap_unordered(arithmetic, range(a.seed * 1_000_000, a.seed * 1_000_000 + a.sums)))
+        for note in [n for r in rows for n in r["notes"]][:6]:
+            print(note)
+        for kind, some in (("the same in another order", [r for r in rows if r.get("wrong") is False]), ("something wrong", [r for r in rows if r.get("wrong")])):
+            print(f"{kind}: {len(some)} pairs, " + ", ".join(f"{k} {sum(r[k] for r in some)}" for k in ("proved", "broken", "undecided", "lies")))
+        return 1 if any(r["lies"] for r in rows) else 0
     jobs = [(k, *v, a.seconds, a.seed) for k, v in (submitted(a.rounds) if a.rounds else programs()).items()
             if not a.only or k in a.only]
     rows = []

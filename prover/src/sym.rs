@@ -7,6 +7,7 @@
 //! input it missed, and a proof must show that `cut` is false on all of them.
 
 use crate::aig::{Aig, Lit, FALSE, TRUE};
+use crate::sums::Found;
 use crate::wasm::{Module, Op, Res};
 use std::collections::BTreeMap;
 use std::rc::Rc;
@@ -53,6 +54,22 @@ fn mask(w: u8) -> u64 {
 }
 fn signed(v: u64, w: u8) -> i64 {
     if w == 64 { v as i64 } else { ((v << (64 - w)) as i64) >> (64 - w) }
+}
+
+/// The sum of word * factor over `parts`, plus `constant`. `build` makes its wires if no equal sum exists.
+fn linear(g: &mut Aig, w: usize, parts: &[(&Word, u64)], constant: u64, build: impl FnOnce(&mut Aig) -> Vec<Lit>) -> Word {
+    let Some(sums) = g.sums.as_mut() else { return Word::from_bits(build(g)) };
+    let parts: Vec<(Vec<Lit>, u64)> = parts.iter().map(|(word, f)| (word.bits(), *f)).collect();
+    Word::from_bits(match sums.find(w, &parts, constant) {
+        Found::Wires(wires) => wires,
+        Found::New(terms) => {
+            let wires = build(g);
+            if let Some(sums) = g.sums.as_mut() {
+                sums.add(terms, &wires);
+            }
+            wires
+        }
+    })
 }
 
 const PAGE: u32 = 64;
@@ -659,6 +676,21 @@ fn divide(g: &mut Aig, a: &[Lit], b: &[Lit]) -> (Vec<Lit>, Vec<Lit>) {
     (q, r)
 }
 
+/// Shift and add along the factor with fewer unknown bits.
+fn product(g: &mut Aig, x: &[Lit], y: &[Lit]) -> Vec<Lit> {
+    let unknown = |v: &[Lit]| v.iter().filter(|&&l| l > TRUE).count();
+    let (x, y) = if unknown(x) < unknown(y) { (y, x) } else { (x, y) };
+    let w = x.len();
+    let mut acc = vec![FALSE; w];
+    for (i, &bit) in y.iter().enumerate() {
+        if bit != FALSE {
+            let row: Vec<Lit> = (0..w).map(|j| if j < i { FALSE } else { g.and(bit, x[j - i]) }).collect();
+            acc = sum(g, &acc, &row, FALSE).0;
+        }
+    }
+    acc
+}
+
 fn width_of(code: u8) -> u8 {
     match code {
         0x46..=0x4f | 0x6a..=0x78 => 32,
@@ -717,7 +749,14 @@ fn unary(g: &mut Aig, code: u8, a: &Word) -> Word {
             }
             Word::from_bits(out)
         }
-        0xa7 => resize(32, 32, false),
+        0xa7 => match g.sums.as_mut().map(|sums| sums.halves(&bits)) {
+            // The low half of a sum is the sum of the low halves.
+            Some(Some((parts, constant))) => {
+                let parts: Vec<(Word, u64)> = parts.into_iter().map(|(b, f)| (Word::from_bits(b), f)).collect();
+                linear(g, 32, &parts.iter().map(|(b, f)| (b, *f)).collect::<Vec<_>>(), constant, |_| bits[..32].to_vec())
+            }
+            _ => resize(32, 32, false),
+        },
         0xac => resize(32, 64, true),
         0xad => resize(32, 64, false),
         0xc0 => resize(8, 32, true),
@@ -804,22 +843,31 @@ fn binary(g: &mut Aig, code: u8, a: &Word, b: &Word) -> Word {
         });
     }
     let w = w as usize;
+    let known = |v: &Word| if let Known(v, _) = v { Some(*v) } else { None };
+    if g.sums.is_some() {
+        let apart = || x.iter().zip(&y).all(|(&p, &q)| p == FALSE || q == FALSE);
+        match (k, known(a), known(b)) {
+            (0, ..) => return linear(g, w, &[(a, 1), (b, 1)], 0, |g| sum(g, &x, &y, FALSE).0),
+            (1, ..) => return linear(g, w, &[(a, 1), (b, u64::MAX)], 0, |g| sum(g, &x, &not(&y), TRUE).0),
+            (2, Some(c), _) => return linear(g, w, &[(b, c)], 0, |g| product(g, &y, &x)),
+            (2, _, Some(c)) => return linear(g, w, &[(a, c)], 0, |g| product(g, &x, &y)),
+            (10, _, Some(n)) => {
+                let n = n as usize % w;
+                return linear(g, w, &[(a, 1 << n)], 0, |_| (0..w).map(|j| if j < n { FALSE } else { x[j - n] }).collect());
+            }
+            // Flipping every bit is -x - 1, and words with no bit in common can as well be added.
+            (9, Some(c), _) if c == mask(w as u8) => return linear(g, w, &[(b, u64::MAX)], u64::MAX, |_| not(&y)),
+            (9, _, Some(c)) if c == mask(w as u8) => return linear(g, w, &[(a, u64::MAX)], u64::MAX, |_| not(&x)),
+            (8 | 9, ..) if apart() => return linear(g, w, &[(a, 1), (b, 1)], 0, |g| x.iter().zip(&y).map(|(&p, &q)| g.or(p, q)).collect()),
+            _ => {}
+        }
+    }
     Word::from_bits(match k {
         0 => sum(g, &x, &y, FALSE).0,
         1 => sum(g, &x, &not(&y), TRUE).0,
-        2 => {
-            // Shift and add along the operand with fewer unknown bits.
-            let unknown = |v: &[Lit]| v.iter().filter(|&&l| l > TRUE).count();
-            let (x, y) = if unknown(&x) < unknown(&y) { (y, x) } else { (x, y) };
-            let mut acc = vec![FALSE; w];
-            for (i, &bit) in y.iter().enumerate() {
-                if bit != FALSE {
-                    let row: Vec<Lit> = (0..w).map(|j| if j < i { FALSE } else { g.and(bit, x[j - i]) }).collect();
-                    acc = sum(g, &acc, &row, FALSE).0;
-                }
-            }
-            acc
-        }
+        // The order of two factors must not matter either.
+        2 if g.sums.is_some() && y > x => product(g, &y, &x),
+        2 => product(g, &x, &y),
         4 => divide(g, &x, &y).0,
         6 => divide(g, &x, &y).1,
         3 | 5 => {
@@ -931,6 +979,88 @@ mod tests {
                 assert_eq!(unary(&mut g, code, &Known(x, w)).bits().iter().enumerate().fold(0u64, |t, (i, &l)| t | (l as u64) << i), want);
             }
         }
+    }
+
+    /// Long random calculations in a circuit that recognises sums, against the same calculation on numbers.
+    #[test]
+    fn recognised_sums_are_equal() {
+        let mut seed = 0x9e37_79b9_7f4a_7c15u64;
+        let mut rnd = move |n: u64| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed >> 11) % n
+        };
+        let mut reused = 0;
+        for _ in 0..400 {
+            let mut g = Aig::with_sums(1 << 22, 0);
+            let inputs: Vec<u64> = (0..4).map(|_| rnd(u64::MAX) >> rnd(64)).collect();
+            // Two words of 32 wires and two of 64, each with its value.
+            let mut pool: Vec<(Word, u64)> = vec![];
+            for (i, w) in [(0, 32u8), (1, 32), (2, 64), (3, 64)] {
+                pool.push((Wires((0..w).map(|_| g.input(&[])).collect::<Vec<_>>().into()), inputs[i] & mask(w)));
+            }
+            let wires: Vec<bool> = [(0, 32), (1, 32), (2, 64), (3, 64)].iter().flat_map(|&(i, w)| (0..w).map(move |b| (i, b))).map(|(i, b): (usize, u32)| inputs[i] >> b & 1 == 1).collect();
+            for _ in 0..40 {
+                let (a, x) = pool[rnd(pool.len() as u64) as usize].clone();
+                let w = a.width() as u8;
+                let same: Vec<_> = pool.iter().filter(|p| p.0.width() == w as usize).cloned().collect();
+                let (b, y) = match rnd(3) {
+                    0 => {
+                        let v = [1, 2, 3, 8, 31, 0xffff_ffff, u64::MAX, rnd(u64::MAX)][rnd(8) as usize] & mask(w);
+                        (Known(v, w), v)
+                    }
+                    _ => same[rnd(same.len() as u64) as usize].clone(),
+                };
+                if rnd(12) == 0 {
+                    let code = if w == 64 { 0xa7 } else { [0xac, 0xad][rnd(2) as usize] };
+                    let Known(v, _) = unary(&mut g, code, &Known(x, w)) else { unreachable!() };
+                    pool.push((unary(&mut g, code, &a), v));
+                    continue;
+                }
+                // add and subtract most, then multiply, and, or, xor, shift left, shift right, rotate
+                let k = [0, 0, 0, 1, 1, 2, 7, 8, 9, 9, 10, 10, 12, 13][rnd(14) as usize] + if w == 32 { 0x6a } else { 0x7c };
+                let Known(v, _) = binary(&mut g, k, &Known(x, w), &Known(y, w)) else { unreachable!() };
+                let before = g.len();
+                let (one, other) = (binary(&mut g, k, &a, &b), if matches!((k - 0x6a) % 0x12, 0 | 2) { binary(&mut g, k, &b, &a) } else { binary(&mut g, k, &a, &b) });
+                assert_eq!(one.bits(), other.bits(), "the order of two operands matters in {k:#x}");
+                reused += (g.len() == before) as u32;
+                pool.push((one, v));
+            }
+            let v = g.eval(|i| wires[i]);
+            for (word, want) in &pool {
+                let got = word.bits().iter().enumerate().fold(0u64, |t, (i, &l)| t | ((v[(l >> 1) as usize] ^ (l & 1 == 1)) as u64) << i);
+                assert_eq!(got, *want);
+            }
+        }
+        assert!(reused > 1000);
+    }
+
+    /// Five numbers in any order and grouping, by hand or through a product, are one word.
+    #[test]
+    fn the_order_of_a_sum_does_not_matter() {
+        let mut g = Aig::with_sums(1 << 20, 0);
+        let v: Vec<Word> = (0..5).map(|_| Wires((0..32).map(|_| g.input(&[])).collect::<Vec<_>>().into())).collect();
+        let mut add = |a: &Word, b: &Word| binary(&mut g, 0x6a, a, b);
+        let ab = add(&v[0], &v[1]);
+        let abc = add(&ab, &v[2]);
+        let abcd = add(&abc, &v[3]);
+        let one = add(&abcd, &v[4]);
+        let ed = add(&v[4], &v[3]);
+        let ca = add(&v[2], &v[0]);
+        let edb = add(&ed, &v[1]);
+        let other = add(&edb, &ca);
+        assert_eq!(one.bits(), other.bits());
+        let size = g.len();
+        // (a + b) * 7 + b  is  a * 8 - a + (b << 3)
+        let left = binary(&mut g, 0x6c, &ab, &Known(7, 32));
+        let left = binary(&mut g, 0x6a, &left, &v[1]);
+        let a8 = binary(&mut g, 0x74, &v[0], &Known(3, 32));
+        let a7 = binary(&mut g, 0x6b, &a8, &v[0]);
+        let b8 = binary(&mut g, 0x74, &v[1], &Known(3, 32));
+        let right = binary(&mut g, 0x6a, &b8, &a7);
+        assert_eq!(left.bits(), right.bits());
+        assert!(g.len() > size);
     }
 
     trait Tap: Sized {

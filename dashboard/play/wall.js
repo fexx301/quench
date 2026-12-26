@@ -1,13 +1,23 @@
 'use strict';
 // A proof, checked on the visitor's own device and shown as a wall. Each square is a stretch of its steps, lit as far as the checker got.
-(() => {
+const PROOFS = {
+  blake2b: {steps: 4779, inputs: '10⁵³⁹', text: 'Every Bittensor block and address goes through this function. Its C is in Trezor\'s hardware wallets. We wrote it again in safe Rust, and this is the proof that both always do the same.',
+    c: '*(a) = *(a) + *(b) + m[…];\n*(d) = rotr64(*(d) ^ *(a), 32);', rust: 'v[a] = v[a].wrapping_add(v[b]) …;\nv[d] = (v[d] ^ v[a]).rotate_right(32);'},
+  sha256: {steps: 47306, inputs: '10²³¹', text: 'Bitcoin\'s miners do little else than run this function. Its C is in Trezor\'s hardware wallets. We wrote it again in safe Rust, and this is the proof that both always do the same.',
+    c: 'T1 = h + Sigma1_256(e) + …;\nT2 = Sigma0_256(a) + Maj(a, b, c);', rust: 'let t1 = h.wrapping_add(sum1) …;\nlet t2 = sum0.wrapping_add(…);'},
+  keccak: {steps: 191178, inputs: '10⁴⁸¹', text: 'Every Ethereum address comes out of this function. Its C is in Trezor\'s hardware wallets. We wrote it again in safe Rust, and this is the proof that both always do the same.',
+    c: 'A[0 + i] ^= ~A1 & A[2 + i];\nA[1 + i] ^= ~A[2 + i] & A[3 + i];', rust: 'a[row + x] = b[row + x]\n  ^ (!b[row + (x + 1) % 5] & …'},
+};
+if (typeof module !== 'undefined') module.exports = {PROOFS};
+else (() => {
   const root = document.getElementById('wallet');
   if (!root) return;
   const part = name => root.querySelector(`[data-${name}]`);
   const canvas = part('wall'), verdict = part('verdict'), detail = part('detail'), buttons = root.querySelectorAll('button');
-  const STEPS = Number(root.dataset.steps), EACH = 192, SQUARES = Math.ceil(STEPS / EACH), SIZE = 6, GAP = 3;
+  const SQUARES = 996, SIZE = 6, GAP = 3;
   const still = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let packed, frame, view = {lit: 0, broken: -1, scan: -1};
+  const packed = {}, programs = {};
+  let name = 'blake2b', frame, view = {lit: 0, broken: -1, scan: -1};
 
   function draw() {
     const width = canvas.clientWidth, scale = devicePixelRatio || 1, style = getComputedStyle(root);
@@ -61,15 +71,15 @@
     const scan = async () => { while (busy) { await animate(900, t => { view.scan = t; }); if (still) break; } };
     scan();
     try {
-      const [c, rust] = (await programs).modules;
-      packed ??= await fetch('/play/wallet.qp.z').then(r => { if (!r.ok) throw Error('the proof did not load'); return r.arrayBuffer(); });
-      const [data] = await Promise.all([ask({c, rust, packed, damage}), new Promise(r => setTimeout(r, still ? 0 : 700))]);
+      const [c, rust] = (await load(name)).modules, {steps, inputs} = PROOFS[name];
+      packed[name] ??= await fetch(`/play/${name}.qp.z`).then(r => { if (!r.ok) throw Error('the proof did not load'); return r.arrayBuffer(); });
+      const [data] = await Promise.all([ask({c, rust, packed: packed[name], damage}), new Promise(r => setTimeout(r, still ? 0 : 700))]);
       busy = false;
-      const step = data.result === 'valid' ? STEPS : Number(/step (\d+)/.exec(data.why)?.[1] ?? 0), upto = Math.min(SQUARES, Math.ceil(step / EACH));
+      const step = data.result === 'valid' ? steps : Number(/step (\d+)/.exec(data.why)?.[1] ?? 0), upto = Math.min(SQUARES, Math.ceil(step / steps * SQUARES));
       view = {lit: 0, broken: -1, scan: -1};
       await animate(850, t => { view.lit = Math.round(upto * (1 - (1 - t) ** 3)); });
       if (data.result === 'valid') {
-        say('good', 'Right for <em>every</em> input.', `${number(data.lemmas)} steps replayed on this device in ${number(Math.max(1, Math.round(data.ms)))} ms. That covers about 10⁴⁸¹ inputs, more than anyone could ever test.`);
+        say('good', 'Right for <em>every</em> input.', `${number(data.lemmas)} steps replayed on this device in ${number(Math.max(1, Math.round(data.ms)))} ms. That covers about ${inputs} inputs, more than anyone could ever test.`);
       } else {
         view = {lit: Math.max(0, upto - 1), broken: Math.max(0, upto - 1), scan: -1};
         draw();
@@ -80,12 +90,26 @@
       view.scan = -1;
       cancelAnimationFrame(frame);
       draw();
-      say('bad', 'No answer.', `Sorry, ${e.message}. The same check runs from the command line.`);
+      say('bad', 'No answer.', `Sorry, ${e.message}. Try again, or run the same check from the command line.`);
     }
     buttons.forEach(b => b.disabled = false);
   }
-  const programs = fetch('/play/wallet.json').then(r => r.json());
-  programs.then(p => { part('c').textContent = p.sources[0]; part('rust').textContent = p.sources[1]; }).catch(() => {});
+  const load = which => programs[which] ??= fetch(`/play/${which}.json`).then(r => { if (!r.ok) throw Error('the programs did not load'); return r.json(); })
+    .catch(e => { delete programs[which]; throw e; });  // so that the next press tries again
+  function show(which) {
+    name = which;
+    root.querySelectorAll('[data-proof]').forEach(b => b.setAttribute('aria-pressed', b.dataset.proof === which));
+    const {text, c, rust} = PROOFS[which];
+    cancelAnimationFrame(frame);
+    view = {lit: 0, broken: -1, scan: -1};
+    say('ready', 'Right for <em>every</em> input?', text);
+    part('c-line').textContent = c;
+    part('rust-line').textContent = rust;
+    draw();
+    load(which).then(p => { if (name === which) { part('c').textContent = p.sources[0]; part('rust').textContent = p.sources[1]; } }).catch(() => {});
+  }
+  root.querySelectorAll('[data-proof]').forEach(b => { b.onclick = () => show(b.dataset.proof); });
+  show(name);
   part('check').onclick = () => check(false);
   part('damage').onclick = () => check(true);
   new ResizeObserver(draw).observe(canvas);

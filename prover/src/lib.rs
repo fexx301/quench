@@ -4,6 +4,7 @@
 pub mod aig;
 pub mod prove;
 pub mod sat;
+pub mod sums;
 pub mod sym;
 pub mod wasm;
 

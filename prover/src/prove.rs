@@ -3,7 +3,8 @@
 //! modules and replays the proof, with no search at all.
 
 use crate::aig::{Aig, Lit, FALSE, TRUE};
-use crate::sat::{self, cone, reduce, Answer, Checker, Pass, Proof, Solver, ACTIVE, LEMMA, NONE};
+use crate::sat::{self, reduce, Answer, Checker, Pass, Proof, Solver, ACTIVE, LEMMA, NONE};
+use crate::sums::again;
 use crate::sym::{below, below_signed, Oracle, Run, State, Word};
 use crate::wasm::{decode, essence, Module, Res};
 use std::collections::BTreeSet;
@@ -80,7 +81,8 @@ const BUFFER: u32 = 4096;
 const CAPACITY: usize = 13;
 /// The largest circuit a checker accepts. Proving one this size takes over a gigabyte, checking it a tenth of that.
 pub const MAX_GATES: usize = 1 << 22;
-const MAGIC: &[u8; 8] = b"QUENCHP1"; // change it whenever sym.rs could build a different circuit
+const MAGIC: &[u8; 8] = b"QUENCHP2"; // change it whenever sym.rs could build a different circuit
+const FIRST: &[u8; 8] = b"QUENCHP1"; // before sums were recognised: these proofs still count
 
 fn number(v: u32) -> Vec<Lit> {
     (0..32).map(|i| v >> i & 1).collect()
@@ -443,7 +445,7 @@ pub fn prove(c_wasm: &[u8], rust_wasm: &[u8], domain: &Domain, examples: &[Input
     }
     let seen = samples(domain, 64 * words, examples);
     let mut search = Search { solver: Solver::new(Some(end), effort), notes: vec![], open: 0, queue: vec![], slot: 0, budget: 200_000 };
-    let mut g = Aig::new(gates.min(MAX_GATES), words);
+    let mut g = Aig::with_sums(gates.min(MAX_GATES), words);
     g.allowed = g.allowed.min(effort);
     let q = match question(&c, &rust, domain, g, &mut search, &seen) {
         Ok(q) => q,
@@ -501,7 +503,10 @@ pub struct Report {
 
 /// Accepts only if the proof shows, for these exact two modules, that no input in the domain it names tells them apart.
 pub fn check(c_wasm: &[u8], rust_wasm: &[u8], cert: &[u8]) -> Res<Report> {
-    let mut r = cert.strip_prefix(MAGIC).ok_or("not a Quench proof")?;
+    let (mut r, g) = match cert.strip_prefix(FIRST) {
+        Some(r) => (r, Aig::new(MAX_GATES, 0)),
+        None => (cert.strip_prefix(MAGIC).ok_or("not a Quench proof")?, Aig::with_sums(MAX_GATES, 0)),
+    };
     for m in [c_wasm, rust_wasm] {
         r = r.strip_prefix(&sha256(&essence(m)?)).ok_or("the proof is about different programs")?;
     }
@@ -520,7 +525,7 @@ pub fn check(c_wasm: &[u8], rust_wasm: &[u8], cert: &[u8]) -> Res<Report> {
     }
     let notes: Vec<u32> = (0..count).map(|_| varint(r)).collect::<Res<_>>()?;
     let mut replay = Replay { notes: &notes, at: 0, left: 0 };
-    let q = question(&decode(c_wasm)?, &decode(rust_wasm)?, &domain, Aig::new(MAX_GATES, 0), &mut replay, &[])?;
+    let q = question(&decode(c_wasm)?, &decode(rust_wasm)?, &domain, g, &mut replay, &[])?;
     if replay.at != notes.len() {
         return Err("unused notes".into());
     }
@@ -543,46 +548,35 @@ pub fn check(c_wasm: &[u8], rust_wasm: &[u8], cert: &[u8]) -> Res<Report> {
 /// Repeat one pass of `reduce`: build the circuit again, and where the proof says that a new gate equals an older wire,
 /// check that and use the older one.
 fn rebuild(old: &Aig, root: Lit, r: &mut &[u8]) -> Res<(Aig, Lit, u32)> {
-    let mut g = Aig::new(MAX_GATES, 0);
-    let mut map = vec![FALSE; old.len()];
-    for &i in &old.inputs {
-        map[i as usize] = g.input(&[]);
-    }
-    let mut same: Vec<Lit> = (0..g.len() as u32).map(|v| v << 1).collect();
+    let mut g = if old.sums.is_some() { Aig::with_sums(MAX_GATES, 0) } else { Aig::new(MAX_GATES, 0) };
+    old.inputs.iter().for_each(|_| {
+        g.input(&[]);
+    });
     let (mut checker, mut near) = (Checker::default(), 0);
     let mut merges = varint(r)?;
     let mut next = if merges > 0 { varint(r)? } else { 0 };
-    for (at, v) in cone(old, root).into_iter().enumerate() {
-        let wire = |l: Lit| map[(l >> 1) as usize] ^ (l & 1);
-        let before = g.len();
-        let w = g.and(wire(old.a[v as usize]), wire(old.b[v as usize]));
-        if g.full {
-            return Err("too large".into());
+    let mut root = again(old, root, &mut g, |g, at, w| -> Res<Option<Lit>> {
+        if merges == 0 || next != at as u32 {
+            return Ok(None);
         }
-        if g.len() == before {
-            map[v as usize] = same[(w >> 1) as usize] ^ (w & 1);
-            continue;
+        read_lemmas(g, &mut checker, &mut near, r)?;
+        let now = unsigned_from(varint(r)?, w);
+        let (to, back) = (read_name(&checker, r)?, read_name(&checker, r)?);
+        if now >= w || !checker.implies(to, w, now) || !checker.implies(back, now, w) {
+            return Err(format!("gate {at} is not shown to equal another"));
         }
-        let mut now = w;
-        if merges > 0 && next == at as u32 {
-            read_lemmas(&g, &mut checker, &mut near, r)?;
-            now = unsigned_from(varint(r)?, w);
-            let (to, back) = (read_name(&checker, r)?, read_name(&checker, r)?);
-            if now >= w || !checker.implies(to, w, now) || !checker.implies(back, now, w) {
-                return Err(format!("gate {at} is not shown to equal another"));
-            }
-            merges -= 1;
-            if merges > 0 {
-                next = next.checked_add(varint(r)?).ok_or("bad position")?;
-            }
+        merges -= 1;
+        if merges > 0 {
+            next = next.checked_add(varint(r)?).ok_or("bad position")?;
         }
-        same.push(now);
-        map[v as usize] = now;
+        Ok(Some(now))
+    })?;
+    if g.full {
+        return Err("too large".into());
     }
     if merges > 0 {
         return Err("a merge at a gate that is not there".into());
     }
-    let mut root = map[(root >> 1) as usize] ^ (root & 1);
     if varint(r)? != 0 {
         read_lemmas(&g, &mut checker, &mut near, r)?;
         if !checker.implies(read_name(&checker, r)?, root, FALSE) {
@@ -729,7 +723,7 @@ pub fn build(c_wasm: &[u8], rust_wasm: &[u8], domain: &Domain, examples: &[Input
     let seen = samples(domain, 64 * words, examples);
     let mut search =
         Search { solver: Solver::new(Some(Instant::now() + limit), u64::MAX), notes: vec![], open: 0, queue: vec![], slot: 0, budget: 200_000 };
-    question(&decode(c_wasm)?, &decode(rust_wasm)?, domain, Aig::new(MAX_GATES, words), &mut search, &seen)
+    question(&decode(c_wasm)?, &decode(rust_wasm)?, domain, Aig::with_sums(MAX_GATES, words), &mut search, &seen)
 }
 
 pub fn sha256(data: &[u8]) -> [u8; 32] {

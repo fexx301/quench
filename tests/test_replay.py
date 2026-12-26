@@ -1,11 +1,14 @@
 import hashlib
+import io
 import json
+import random
+import zlib
 from pathlib import Path
 
 import pytest
 
 from neurons.dashboard import Log
-from quench import replay
+from quench import prove, replay
 
 
 @pytest.fixture
@@ -65,3 +68,10 @@ def test_replay_rejects_false_claim_even_in_signed_record(log, mutation):
     body = data["records"][-1] = json.dumps(rec)
     with pytest.raises(ValueError, match="verdict mismatch|no recorded witness|seed commitment"):
         replay.check(data, read_anchor=lambda *a, **kw: hashlib.sha256(body.encode()).hexdigest())
+
+
+def test_a_large_proof_arrives_whole(monkeypatch):
+    """Round 8743380 was refused because its valid proof of 12.8 MB was cut off on the way."""
+    proof = random.Random(1).randbytes(prove.MAX_PROOF_BYTES)  # does not get smaller
+    monkeypatch.setattr(replay.urllib.request, "urlopen", lambda *a, **k: io.BytesIO(zlib.compress(proof)))
+    assert replay.fetch_proof("00" * 32) == proof
