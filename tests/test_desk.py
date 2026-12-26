@@ -108,6 +108,12 @@ def test_a_job_settles_with_nobody_in_charge(world):
     assert {k: int(world.rpc("eth_getBalance", [getattr(world, k).address, "latest"]), 16) for k in before} == before  # validators spent nothing
     assert world.board.get(f"{batch}/0/rust")["sources"] == [crc_rust, dns_rust]
     assert len({v["proof"]["block"] for v in world.board.get(f"{batch}/0/votes") if v["proof"]}) >= 2  # searched more than once
+    said = []                                                                        # and a stranger without a key finds the same
+    assert desk.recheck(world.view(), world.board, lambda: world.breakers, batch, said.append), said
+    assert any("repeat the review: 2 of 2 pass" in x for x in said) and "settled: the chain has closed 2 of 2" in said[-1]
+    path = world.board.path(f"{batch}/0/rust")
+    path.write_bytes(desk.canonical({"sources": [crc_rust + "// one more remark", dns_rust]}))
+    assert not desk.recheck(world.view(), world.board, lambda: world.breakers, batch, said.append)
 
 
 def test_a_wrong_translation_loses_its_bond_to_a_breaker(world):
@@ -123,6 +129,7 @@ def test_a_wrong_translation_loses_its_bond_to_a_breaker(world):
     gained = [int(world.rpc("eth_getBalance", [getattr(world, k).address, "latest"]), 16) - start[k] for k in ("b1", "b2")]
     assert max(gained) > 5 * 10**15                                                 # a bond of 0.01 less gas
     assert world.view().read("claimable(address)", world.customer.address) == FEE   # nothing survived: the whole fee goes back
+    assert desk.recheck(world.view(), world.board, lambda: world.breakers, batch, print)
 
 
 def test_the_second_validator_steps_in_and_covers_for_a_silent_breaker(world):

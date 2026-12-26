@@ -690,6 +690,48 @@ def post(escrow: Escrow, board, items: list, fee_each: int, *, ttl: int = 60, wi
     return batch
 
 
+def recheck(escrow: Escrow, board, breakers, number: int, say=print) -> bool:
+    """Judge a job again as a stranger: what the chain and the board hold, and what follows from it. Reads only, and needs no key.
+    It trusts the chain and the list of registered breakers."""
+    me, fine = Validator(escrow, board, breakers, None, log=lambda m: None), []
+
+    def note(ok, text: str):
+        fine.append(bool(ok))
+        say(f"  {'ok  ' if ok else 'FAIL'} {text}")
+    batch, doc = escrow.batch(number), board.get(f"{number}/job")
+    check_job(doc, batch)
+    items = doc["items"]
+    note(True, f"the board holds what {batch.customer} posted: {batch.count} function(s), fee {batch.fee / 1e18:g} TAO each")
+    for idx in range(batch.bonds):
+        bond, who = escrow.bond(number, idx), f"bond {idx}"
+        if not bond.disclosed:
+            say(f"       {who}: {bond.owner} never published its Rust")
+            continue
+        sources, votes = board.get(f"{number}/{idx}/rust"), board.get(f"{number}/{idx}/votes")
+        note(check_sources(sources, batch) == bond.root, f"{who}: the board holds the Rust that {bond.owner} committed to")
+        sources, signers = sources["sources"], {}
+        for v in votes:
+            signers.setdefault(v["action"], set()).add(check_vote(escrow, number, idx, v)[0])
+        note(votes, f"{who}: {len(votes)} votes, every one signed by a registered validator")
+        _, mine, _ = next(me.review(batch, SimpleNamespace(idx=idx, root=bond.root, reviewed=False), items, sources, [], batch.review))
+        passed = [i for i, m in enumerate(mine["modules"]) if m != "00" * 32]
+        same = [v for v in votes if v["stage"] == "review" and v["args"] == mine]
+        note(len({v["signer"] for v in same}) >= 2, f"{who}: 400 hidden tests, drawn from a block after the Rust was public, repeat the review: {len(passed)} of {batch.count} pass")
+        salt = escrow.block_hash(batch.review)
+        broken = [i for i in passed if rnd.audit([dict(id="x", task_id="t", rust=sources[i])], {"t": SimpleNamespace(c_src=items[i]["c"])}, salt, corpus=examples_of(items[i]))]
+        killed = {v["args"]["item"] for v in votes if v["stage"] == "kill"}
+        note(set(broken) <= killed, f"{who}: our own search breaks {len(broken)} of them")
+        searches = {v["proof"]["block"]: v for v in votes if v["proof"]}
+        held = [v for v in votes if v["proof"] and me.holds(batch, bond, items, sources, v)]
+        note(len(held) == sum(bool(v["proof"]) for v in votes), f"{who}: {len(searches)} searches of the breakers, and their signed answers support every vote about them")
+        for v in votes:
+            if v["stage"] == "coverage" and len(signers[v["action"]]) >= 2 and v["args"]["mask"]:
+                say(f"       {who}: the validators agreed to pay {', '.join(v['args']['payees'])} for checking")
+                break
+    say(f"  {'settled' if batch.closed == batch.mask else 'not settled yet'}: the chain has closed {bin(batch.closed).count('1')} of {batch.count} function(s)")
+    return all(fine)
+
+
 def run(agent: Agent, block: float = 12) -> None:
     """`block` is the time between blocks. The public endpoint of the chain refuses those who ask too much, so sleep while nothing
     can be due."""
