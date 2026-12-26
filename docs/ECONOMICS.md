@@ -125,7 +125,7 @@ yet to be tested with buyers.
 ## What is not proven yet
 
 * No buyer has paid. Pricing is a proposal.
-* Twelve individual jobs and two [DNS batches](jobs/dns_batch_v51.md) settled across [six testnet deployments](escrow-deployments.md).
+* Twelve individual jobs, two [DNS batches](jobs/dns_batch_v51.md) and one [job that ran by itself](desk.md#the-first-one-on-testnet) settled across [six testnet deployments](escrow-deployments.md).
   V2 ran the scripted example, fnmatch and dn_comp. Quorum-1 v3 ran fnmatch again.
   Quorum-2 v3 settled [dn_comp](jobs/dn_comp-q2.md), [dns_parse](jobs/dns_parse.md),
   [ns_parse](jobs/ns_parse.md) and [Redis CRC16](jobs/redis_crc16.md).

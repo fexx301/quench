@@ -1,6 +1,6 @@
 """Run one role of the escrow jobs, or post a job. See quench/desk.py for who does what.
 
-  python neurons/desk.py check 0          # judge a finished job again, without a key
+  python neurons/desk.py check 1          # judge a finished job again, without a key
   python neurons/desk.py post job.c examples.txt [more.c more.txt ...] --fee 0.003 --key keys.json#customer
   python neurons/desk.py translator --key keys.json#translator
   python neurons/desk.py breaker    --key keys.json#breaker
@@ -68,7 +68,7 @@ def main():
     ap.add_argument("files", nargs="*", type=Path, help="post: C and examples files in pairs. check: the number of the job")
     ap.add_argument("--key", help="FILE#NAME of the account that signs. Only `check` needs none")
     ap.add_argument("--escrow", default=POOLED.escrow)
-    ap.add_argument("--board", default=BOARD)
+    ap.add_argument("--board", default=BOARD, help="a web address, or a folder such as docs/jobs/desk")
     ap.add_argument("--rpc", default=anchor.RPC)
     ap.add_argument("--fee", type=float, default=0.003, help="post: TAO for each function")
     ap.add_argument("--min-fee", type=float, default=0, help="translator: ignore jobs that pay less for each function")
@@ -83,11 +83,11 @@ def main():
         ap.error("--key is needed for this role")
     me = account(a.key) if a.key else None
     escrow = desk.Escrow(lambda method, params: anchor._rpc(method, params, a.rpc), a.escrow, me)
-    board = desk.RemoteBoard(a.board)
+    board = desk.Board(Path(a.board), escrow) if Path(a.board).is_dir() else desk.RemoteBoard(a.board)
     log = lambda m: print(time.strftime("%H:%M:%S"), a.role, m, flush=True)  # noqa: E731
     if a.role == "check":
         if len(a.files) != 1 or not str(a.files[0]).isdigit():
-            ap.error("say which job, as in: check 0")
+            ap.error("say which job, as in: check 1")
         raise SystemExit(0 if desk.recheck(escrow, board, breakers_on(a.network, a.netuid), int(str(a.files[0]))) else 1)
     if a.role == "post":
         if not a.files or len(a.files) % 2:

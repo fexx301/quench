@@ -101,7 +101,7 @@ The next ones (`inet_aton.c`, `inet_ntop.c`, `ether.c`, `strverscmp.c`) are name
 
 ## How it makes money
 
-Twelve individual jobs and two [DNS batches](jobs/dns_batch_v51.md) settled across [six testnet deployments](escrow-deployments.md).
+Twelve individual jobs, two [DNS batches](jobs/dns_batch_v51.md) and one [job with nobody in charge](desk.md#the-first-one-on-testnet) settled across [six testnet deployments](escrow-deployments.md).
 Eleven individual jobs involved live miners. The last three V4 trials ([jobs 1 and 2](jobs/v4-migration.md), [job 5](jobs/picohttpparser_chunked_v4_run3.md)) paid two breakers each for checking a translation that survived. One operator controlled both
 validator accounts and the participating miners.
 

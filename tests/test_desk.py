@@ -298,3 +298,15 @@ def test_a_refused_request_waits_and_asks_again(monkeypatch):
     answers[:] = [500]
     with pytest.raises(HTTPError):
         anchor._rpc("eth_blockNumber", [])
+
+
+def test_the_evidence_of_the_first_testnet_job_is_complete():
+    """docs/jobs/desk: what `check 1 --board docs/jobs/desk` needs besides the chain."""
+    folder = ROOT / "docs/jobs/desk"
+    item = json.loads((folder / "1-job.json").read_text())["items"][0]
+    [rust] = json.loads((folder / "1-0-rust.json").read_text())["sources"]
+    assert item["c"] == (ROOT / "examples/cjson/escape/job.c").read_text()
+    assert job.run_tests(item["c"], rust, job.hidden_tests(item["c"], desk.examples_of(item), "any other seed"))[1] is None
+    votes = [json.loads(f.read_text()) for f in folder.glob("1-0-votes-*.json")]
+    assert sorted(v["stage"] for v in votes) == ["coverage"] * 5 + ["review"] * 2 and len({v["signer"] for v in votes}) == 2
+    assert len({v["proof"]["block"] for v in votes if v["proof"]}) == desk.PASSES

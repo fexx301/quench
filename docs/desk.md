@@ -26,6 +26,29 @@ Each visitor may write 40 times a minute, so nobody can use up the board for the
 made-up evidence is skipped. Tests play both ([`tests/test_desk.py`](../tests/test_desk.py)). Money still needs two validators that agree, so
 two that collude, or one that stays away when there are only two, can still stop a payout.
 
+## The first one on testnet
+
+On December 26, 2026, we posted [one function of cJSON](../examples/cjson) as [batch 1](jobs/desk) on V5.1, with a fee of 0.003 test TAO. Then nobody touched it. 43
+minutes later it was settled.
+
+| UTC | What happened by itself |
+|---|---|
+| 02:15 | [Posted](https://evm-testscan.dev.opentensor.ai/tx/0x1ea4e3b1a797ab2c81f2e93fda031a56cf82d9a29524799de8e75bec8031291b) by the customer, the only step that a person started |
+| 02:17 | The translator's model needed three attempts. It then checked its own Rust and [put down a bond](https://evm-testscan.dev.opentensor.ai/tx/0x1335b3a36dcc6a6bc4b1b3b5b9e8cc03f9f954a1ea5b45a639065352aad53eff) |
+| 02:27 | It [published the Rust](https://evm-testscan.dev.opentensor.ai/tx/0x9be60c605baa35796f88b62596fd3b59713f94f6f58709fe6a34ed5e9bd31355) |
+| 02:34 | Both validators had run 400 hidden tests and signed. The [review](https://evm-testscan.dev.opentensor.ai/tx/0x6a54bc57297d3795cd53dc7698a98af4c30713bfcf6ecde2b54b48a268e8b22f) went to the chain |
+| 02:40 to 02:50 | Four searches by both breakers. They caught the control each time, and found nothing in the Rust |
+| 02:52 | The validators' own search found nothing either, and the breakers were [paid for checking](https://evm-testscan.dev.opentensor.ai/tx/0xfc44817943ce474b5e7fd81668c212588506c6dd025342d56cd50961e7373cf1) |
+| 02:58 | [Closed](https://evm-testscan.dev.opentensor.ai/tx/0x0fece961fc87d871e6c7204e59604bc4f587c4ee38b7abe99b19d8c1b0b8ae15). The translator got its bond back and 70% of the fee |
+
+Judge it again yourself. This needs no key, only the chain and the evidence in this repository:
+
+```bash
+python neurons/desk.py check 1 --board docs/jobs/desk
+```
+
+Every role was ours, and the customer too. It shows that the machinery runs without a script, not that anybody wants to pay for it.
+
 ## Run it
 
 ```bash
@@ -47,10 +70,11 @@ python -m pytest -q tests/test_desk.py
 
 It settles on [QuenchEscrow V5.1](v51-staking.md), which takes up to 32 functions in one batch and pays them with one closing transaction.
 
-| Local rehearsal, real contract code | Gas per function | At 10 gwei and $171 per TAO |
+| | Gas per function | At 10 gwei and $171 per TAO |
 |---|---:|---:|
-| One function in the batch | 1,043,363 | $1.78 |
-| Three functions in the batch | 371,205 | $0.63 |
+| Local rehearsal, one function in the batch | 1,043,363 | $1.78 |
+| Local rehearsal, three functions in the batch | 371,205 | $0.63 |
+| **One function, on testnet** (batch 1, without the breakers' withdrawals) | 919,349 | $1.57 |
 | For comparison: the driver script on V4, on testnet | about 1,630,000 | $2.79 |
 
 **The fee has to be higher than that.** The 0.003 TAO in the examples is about $0.51, enough to try it on a testnet and not to pay anyone for real. A
@@ -58,7 +82,7 @@ fee of 0.03 TAO, about $5, covers the gas of a single function. The subnet's ten
 
 ## Limits
 
-- Everything on this page has run on a local chain only, with every role on one machine. It has not settled a testnet job yet.
+- One batch has settled on testnet, and we ran every role on one server. Batches of several functions have only run on a local chain.
 - The board is one server, run by Quench. If it is down, jobs wait. A role can be pointed at another board with `--board`.
 - A validator that signs without searching is not caught by the contract. The other validator's search and the breakers' coverage are what
   protects the customer.

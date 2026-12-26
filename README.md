@@ -96,7 +96,7 @@ Have the Rust already? `quench check` compares it with your C on your own machin
 | Works today | Not yet |
 |---|---|
 | **A live testnet subnet.** A round every half hour, pay through Yuma consensus, and unearned pay burned | **Anyone but us.** We run every miner and validator. [Be the first](docs/join.md) |
-| **Money on chain.** 12 jobs and two batches settled through our escrow contract, with bonds and two-validator votes | **A paying customer.** Those fees were ours |
+| **Money on chain.** 12 jobs and three batches settled through our escrow contracts, with bonds and two-validator votes. [The last one ran by itself](docs/desk.md#the-first-one-on-testnet) | **A paying customer.** Those fees were ours |
 | **Proofs** for all [six functions paid for on testnet](docs/proofs/README.md), and complete ones for [code from a hardware wallet](examples/trezor) | **Proofs for long inputs.** They reach 5 to 64 bytes so far, without floating point. Beyond that, surviving attack is evidence, not proof |
 
 ## For judges
