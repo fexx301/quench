@@ -664,7 +664,7 @@ impl Solver {
 /// groups are formed again.
 pub const ACTIVE: usize = 16;
 const SPARE: usize = 8;
-const EASE: u64 = 8;
+const EASE: u64 = 64;
 
 /// One rebuilding of a circuit, without wires that were proven equal to earlier ones.
 #[derive(Default)]

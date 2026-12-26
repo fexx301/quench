@@ -31,8 +31,8 @@ const LONGEST: usize = 64;
 const NONE: u32 = u32::MAX;
 
 impl Sums {
-    /// The sum of word * factor over `parts`, plus `constant`, if it exists.
-    pub fn find(&mut self, width: usize, parts: &[(Vec<Lit>, u64)], mut constant: u64) -> Found {
+    /// The sum of word * factor over `parts`, plus `constant`, down to the parts that are not sums themselves.
+    fn terms(&mut self, width: usize, parts: &[(Vec<Lit>, u64)], mut constant: u64) -> Terms {
         let mask = if width == 64 { u64::MAX } else { (1 << width) - 1 };
         let mut all: BTreeMap<Rc<[Lit]>, u64> = BTreeMap::new();
         for (word, factor) in parts {
@@ -51,17 +51,19 @@ impl Sums {
                 *total = total.wrapping_add(f.wrapping_mul(*factor));
             }
         }
-        constant &= mask;
-        let terms: Vec<_> = all.into_iter().map(|(part, f)| (part, f & mask)).filter(|t| t.1 != 0).collect();
-        match &terms[..] {
-            [] => return Found::Wires((0..width).map(|i| (constant >> i & 1) as Lit).collect()),
-            [(part, 1)] if constant == 0 => return Found::Wires(part.to_vec()),
-            _ => {}
-        }
-        let terms = Rc::new((terms, constant));
-        match self.built.get(&terms) {
-            Some(wires) => Found::Wires(wires.to_vec()),
-            None => Found::New(terms),
+        (all.into_iter().map(|(part, f)| (part, f & mask)).filter(|t| t.1 != 0).collect(), constant & mask)
+    }
+
+    /// The same sum's wires, if it exists.
+    pub fn find(&mut self, width: usize, parts: &[(Vec<Lit>, u64)], constant: u64) -> Found {
+        let terms = self.terms(width, parts, constant);
+        match (&terms.0[..], terms.1) {
+            ([], constant) => Found::Wires((0..width).map(|i| (constant >> i & 1) as Lit).collect()),
+            ([(part, 1)], 0) => Found::Wires(part.to_vec()),
+            _ => match self.built.get(&terms) {
+                Some(wires) => Found::Wires(wires.to_vec()),
+                None => Found::New(Rc::new(terms)),
+            },
         }
     }
 
@@ -90,17 +92,8 @@ impl Sums {
 pub fn again<E>(old: &Aig, root: Lit, g: &mut Aig, mut settle: impl FnMut(&mut Aig, usize, Lit) -> Result<Option<Lit>, E>) -> Result<Lit, E> {
     let words = old.sums.as_ref().map_or(&[][..], |s| &s.words);
     let last = |bits: &[Lit]| bits.iter().map(|l| l >> 1).max().unwrap_or(0);
-    // From where on a sum could exist (its parts do), and the sum that a gate is a bit of.
-    let ready: Vec<u32> = words.iter().map(|(_, terms)| terms.0.iter().map(|(part, _)| last(part)).max().unwrap_or(0)).collect();
-    let mut owner = vec![NONE; if words.is_empty() { 0 } else { old.len() }];
-    for (u, (bits, _)) in words.iter().enumerate() {
-        bits.iter().map(|l| l >> 1).filter(|&v| v > ready[u]).for_each(|v| owner[v as usize] = u as u32);
-    }
-    // What is needed: gates by gates and the root, and a sum with all its bits and all its parts by any of its bits.
     let mut uses = vec![0u32; old.len()];
-    let mut needed = vec![false; words.len()];
     let mut seen = vec![false; old.len()];
-    let mut events: Vec<(u32, bool, usize)> = vec![]; // after which gate, whether the sum is complete then, which sum
     let mut stack = vec![root >> 1];
     while let Some(v) = stack.pop() {
         uses[v as usize] += 1;
@@ -108,11 +101,14 @@ pub fn again<E>(old: &Aig, root: Lit, g: &mut Aig, mut settle: impl FnMut(&mut A
             continue;
         }
         stack.extend([old.a[v as usize] >> 1, old.b[v as usize] >> 1]);
-        let u = owner.get(v as usize).map_or(usize::MAX, |&u| if u == NONE { usize::MAX } else { u as usize });
-        if u != usize::MAX && !std::mem::replace(&mut needed[u], true) {
-            let (bits, terms) = &words[u];
-            stack.extend(bits.iter().chain(terms.0.iter().flat_map(|(part, _)| part.iter())).map(|l| l >> 1));
-            events.extend([(ready[u], false, u), (last(bits).max(ready[u]), true, u)]);
+    }
+    // A sum only counts if the root needs all of its bits and parts anyway. Building the rest of it would make easy questions hard.
+    let mut events: Vec<(u32, usize, bool)> = vec![]; // after which gate, which sum, whether it is complete then
+    for (u, (bits, terms)) in words.iter().enumerate() {
+        let parts = || terms.0.iter().flat_map(|(part, _)| part.iter());
+        if bits.iter().chain(parts()).all(|l| !old.is_gate(l >> 1) || seen[(l >> 1) as usize]) {
+            let ready = terms.0.iter().map(|(part, _)| last(part)).max().unwrap_or(0); // from where on it could exist: its parts do
+            events.extend([(ready, u, false), (last(bits).max(ready), u, true)]);
         }
     }
     events.sort_unstable();
@@ -126,17 +122,18 @@ pub fn again<E>(old: &Aig, root: Lit, g: &mut Aig, mut settle: impl FnMut(&mut A
     let mut events = events.into_iter().peekable();
     for at in 0..=gates.len() {
         let v = gates.get(at).copied().unwrap_or(NONE);
-        while let Some((_, complete, u)) = events.next_if(|e| e.0 < v) {
-            let wire = |l: Lit| map[(l >> 1) as usize] ^ (l & 1);
+        while let Some((_, u, complete)) = events.next_if(|e| e.0 < v) {
+            // None for a wire that was not built because the sum it was for exists.
+            let wires = |word: &[Lit]| word.iter().map(|&l| Some(map[(l >> 1) as usize]).filter(|&w| w != NONE).map(|w| w ^ (l & 1))).collect::<Option<Vec<Lit>>>();
             let (bits, terms) = &words[u];
             let sums = g.sums.as_mut().expect("a circuit with sums is built again with them");
             if complete {
-                if let Some(terms) = waiting.remove(&u) {
-                    sums.add(terms, &bits.iter().map(|&l| wire(l)).collect::<Vec<_>>());
+                if let (Some(terms), Some(bits)) = (waiting.remove(&u), wires(bits)) {
+                    sums.add(terms, &bits);
                 }
                 continue;
             }
-            let parts: Vec<(Vec<Lit>, u64)> = terms.0.iter().map(|(part, f)| (part.iter().map(|&l| wire(l)).collect(), *f)).collect();
+            let Some(parts) = terms.0.iter().map(|(part, f)| wires(part).map(|part| (part, *f))).collect::<Option<Vec<_>>>() else { continue };
             match sums.find(bits.len(), &parts, terms.1) {
                 Found::New(terms) => {
                     waiting.insert(u, terms);
@@ -148,6 +145,9 @@ pub fn again<E>(old: &Aig, root: Lit, g: &mut Aig, mut settle: impl FnMut(&mut A
                             continue;
                         }
                         map[b] = now ^ (l & 1);
+                        if uses[b] == 0 {
+                            continue; // a sum around this one existed, so what only this one needs was let go already
+                        }
                         let mut free = vec![old.a[b] >> 1, old.b[b] >> 1];
                         while let Some(f) = free.pop() {
                             uses[f as usize] -= 1;
@@ -177,4 +177,103 @@ pub fn again<E>(old: &Aig, root: Lit, g: &mut Aig, mut settle: impl FnMut(&mut A
         }
     }
     Ok(map[(root >> 1) as usize] ^ (root & 1))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// x + y or x - y, built gate by gate and written down, but without asking whether it exists.
+    fn add(g: &mut Aig, x: &[Lit], y: &[Lit], minus: Lit) -> Vec<Lit> {
+        let (mut carry, mut out) = (minus, vec![]);
+        for (&p, &q) in x.iter().zip(y) {
+            let q = q ^ minus;
+            let half = g.xor(p, q);
+            out.push(g.xor(half, carry));
+            let (both, through) = (g.and(p, q), g.and(half, carry));
+            carry = g.or(both, through);
+        }
+        let sums = g.sums.as_mut().unwrap();
+        let terms = sums.terms(x.len(), &[(x.to_vec(), 1), (y.to_vec(), if minus == TRUE { u64::MAX } else { 1 })], 0);
+        sums.add(Rc::new(terms), &out);
+        out
+    }
+
+    fn gates_below(g: &Aig, root: Lit) -> usize {
+        let (mut stack, mut seen) = (vec![root >> 1], std::collections::HashSet::new());
+        while let Some(v) = stack.pop() {
+            if g.is_gate(v) && seen.insert(v) {
+                stack.extend([g.a[v as usize] >> 1, g.b[v as usize] >> 1]);
+            }
+        }
+        seen.len()
+    }
+
+    /// Twelve inputs, and every gate knows its value for all 4096 of them.
+    fn twelve(limit: usize) -> Aig {
+        let mut g = Aig::with_sums(limit, 64);
+        for i in 0..12 {
+            let column: Vec<u64> = (0..64).map(|k| (0..64).fold(0, |c, b| c | ((k * 64 + b) >> i & 1) << b)).collect();
+            g.input(&column);
+        }
+        g
+    }
+
+    fn values(g: &Aig, l: Lit) -> Vec<u64> {
+        (0..64).map(|k| g.sim_word(l, k)).collect()
+    }
+
+    /// Building a random circuit again, with the equal wires merged, changes no output on any input. With sums there is less to merge.
+    #[test]
+    fn building_again_changes_nothing() {
+        let mut seed = 0x9e37_79b9_7f4a_7c15u64;
+        let mut rnd = move |n: usize| {
+            seed ^= seed << 13;
+            seed ^= seed >> 7;
+            seed ^= seed << 17;
+            (seed >> 11) as usize % n
+        };
+        let mut asked = [0; 2];
+        for round in 0..10_000 {
+            let mut g = twelve(1 << 20);
+            let mut pool: Vec<Vec<Lit>> = (0..3).map(|i| (0..4).map(|b| g.inputs[4 * i + b] << 1).collect()).collect();
+            for _ in 0..4 + rnd(12) {
+                let [x, y] = [0; 2].map(|_| pool[rnd(pool.len())].clone());
+                let bits = x.iter().zip(&y);
+                let word = match rnd(8) {
+                    0..=2 => add(&mut g, &x, &y, FALSE),
+                    3 | 4 => add(&mut g, &x, &y, TRUE),
+                    5 => bits.map(|(&p, &q)| g.and(p, q)).collect(),
+                    // The same word from other gates, as the other program would have it.
+                    _ => bits.map(|(&p, &q)| g.xor(p, q)).collect::<Vec<_>>().iter().zip(&y).map(|(&p, &q)| g.xor(p, q)).collect(),
+                };
+                pool.push(word);
+            }
+            // Of most words the root needs every bit, of others only a few.
+            let mut root = FALSE;
+            for _ in 0..1 + rnd(4) {
+                for l in pool[rnd(pool.len())][..[4, 4, 1 + rnd(4)][rnd(3)]].to_vec() {
+                    root = g.mux(l, root ^ 1, g.inputs[rnd(12)] << 1);
+                }
+            }
+            for sums in [true, false] {
+                if !sums {
+                    g.sums.as_mut().unwrap().words.clear();
+                }
+                let mut h = twelve(1 << 20);
+                let mut known: HashMap<Vec<u64>, Lit> = (0..13).map(|v| (values(&h, v << 1), v << 1)).collect();
+                let built = again(&g, root, &mut h, |h, _, w| {
+                    asked[sums as usize] += 1;
+                    let table = values(h, w);
+                    let not: Vec<u64> = table.iter().map(|v| !v).collect();
+                    let equal = known.get(&table).copied().or(known.get(&not).map(|l| l ^ 1));
+                    known.entry(table).or_insert(w);
+                    Ok::<_, ()>(equal)
+                });
+                assert_eq!(values(&g, root), values(&h, built.unwrap()), "round {round}");
+                assert!(h.len() - 13 <= gates_below(&g, root), "round {round} has more gates");
+            }
+        }
+        assert!(asked[1] < asked[0], "{asked:?}");
+    }
 }

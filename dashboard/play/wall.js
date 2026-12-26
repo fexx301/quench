@@ -3,7 +3,7 @@
 const PROOFS = {
   blake2b: {steps: 4779, inputs: '10⁵³⁹', text: 'Every Bittensor block and address goes through this function. Its C is in Trezor\'s hardware wallets. We wrote it again in safe Rust, and this is the proof that both always do the same.',
     c: '*(a) = *(a) + *(b) + m[…];\n*(d) = rotr64(*(d) ^ *(a), 32);', rust: 'v[a] = v[a].wrapping_add(v[b]) …;\nv[d] = (v[d] ^ v[a]).rotate_right(32);'},
-  sha256: {steps: 47306, inputs: '10²³¹', text: 'Bitcoin\'s miners do little else than run this function. Its C is in Trezor\'s hardware wallets. We wrote it again in safe Rust, and this is the proof that both always do the same.',
+  sha256: {steps: 36418, inputs: '10²³¹', text: 'Bitcoin\'s miners do little else than run this function. Its C is in Trezor\'s hardware wallets. We wrote it again in safe Rust, and this is the proof that both always do the same.',
     c: 'T1 = h + Sigma1_256(e) + …;\nT2 = Sigma0_256(a) + Maj(a, b, c);', rust: 'let t1 = h.wrapping_add(sum1) …;\nlet t2 = sum0.wrapping_add(…);'},
   keccak: {steps: 191178, inputs: '10⁴⁸¹', text: 'Every Ethereum address comes out of this function. Its C is in Trezor\'s hardware wallets. We wrote it again in safe Rust, and this is the proof that both always do the same.',
     c: 'A[0 + i] ^= ~A1 & A[2 + i];\nA[1 + i] ^= ~A[2 + i] & A[3 + i];', rust: 'a[row + x] = b[row + x]\n  ^ (!b[row + (x + 1) % 5] & …'},

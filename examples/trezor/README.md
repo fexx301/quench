@@ -8,8 +8,8 @@ Trezor has nothing to do with this page.
 
 | | What it does | Input | Found in | Proof |
 |---|---|---|---:|---:|
-| [`blake2b/`](blake2b) | The step of BLAKE2b, the hash that Bittensor and other Substrate chains use for blocks, storage and the checksum in every address | always 224 bytes | 3 s | 27 KB |
-| [`sha256/`](sha256) | The step of SHA-256, the hash that secures Bitcoin | always 96 bytes | 20 s | 1.0 MB |
+| [`blake2b/`](blake2b) | The step of BLAKE2b, the hash that Bittensor and other Substrate chains use for blocks, storage and the checksum in every address | always 224 bytes | 5 s | 27 KB |
+| [`sha256/`](sha256) | The step of SHA-256, the hash that secures Bitcoin | always 96 bytes | 3 s | 0.8 MB |
 | [`keccak/`](keccak) | The core of SHA-3 and of Ethereum's Keccak-256 | always 200 bytes | 2 min | 0.7 MB |
 | [`signature/`](signature) | Turns a signature into the form that a Bitcoin transaction carries | always 64 bytes | 3 min | 7.8 MB |
 | [`address/`](address) | Reads a Bitcoin address and says who gets the money | any two texts | | **No useful proof.** The prover stops at 14 bytes of job input, and no address that short is valid. No difference in 145,445 valid and 149,084 invalid addresses |
@@ -23,7 +23,7 @@ for f in blake2b sha256 keccak signature; do python -m quench check-proof $f/job
 
 ```
 valid: the Rust matches the C on every input of up to 224 bytes, at every output capacity (4,779 steps checked in 106 ms)
-valid: the Rust matches the C on every input of up to 96 bytes, at every output capacity (47,306 steps checked in 100 ms)
+valid: the Rust matches the C on every input of up to 96 bytes, at every output capacity (36,418 steps checked in 100 ms)
 valid: the Rust matches the C on every input of up to 200 bytes, at every output capacity (191,178 steps checked in 79 ms)
 valid: the Rust matches the C on every input of up to 64 bytes, at every output capacity (92,935 steps checked in 62 ms)
 ```
