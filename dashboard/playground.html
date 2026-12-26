@@ -14,6 +14,7 @@
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
 <meta name="twitter:card" content="summary_large_image">
+<script src="/theme.js"></script>
 <style>
 @font-face { font-family: "IBM Plex Sans"; font-weight: 400 600; font-display: swap; src: url(/fonts/IBMPlexSans.woff2) format("woff2"); }
 @font-face { font-family: "IBM Plex Mono"; font-weight: 400; font-display: swap; src: url(/fonts/IBMPlexMono-400.woff2) format("woff2"); }
@@ -32,6 +33,7 @@
   --sans: "IBM Plex Sans", ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
   --mono: "IBM Plex Mono", ui-monospace, "SF Mono", Menlo, monospace;
   --r: 14px; --r-sm: 8px;
+  --on-ember: #160a04;
   color-scheme: dark;
 }
 @media (prefers-color-scheme: light) {
@@ -43,7 +45,18 @@
     --steel: #2c5fae; --steel-glow: rgba(44, 95, 174, .14);
     --t0: #dcbb5e; --t1: #c99a3c; --t2: #b5742f; --t3: #94512f; --t4: #7d3f80; --t5: #5a46a5; --t6: #3a5fb8; --t7: #2c5fae;
     color-scheme: light;
+    --on-ember: #fffaf5;
   }
+}
+:root[data-theme="light"] {
+  --bg: #f3efe7; --bg-2: #ece7dd; --panel: #fbf9f4; --panel-2: #f5f1e9; --raise: #ffffff;
+  --line: #ddd5c7; --line-soft: #e8e1d5;
+  --ink: #1c1d1f; --ink-2: #4b5056; --ink-3: #736e66;
+  --ember: #d34410; --ember-2: #c9600a; --ember-glow: rgba(211, 68, 16, .15);
+  --steel: #2c5fae; --steel-glow: rgba(44, 95, 174, .14);
+  --t0: #dcbb5e; --t1: #c99a3c; --t2: #b5742f; --t3: #94512f; --t4: #7d3f80; --t5: #5a46a5; --t6: #3a5fb8; --t7: #2c5fae;
+  color-scheme: light;
+  --on-ember: #fffaf5;
 }
 *, *::before, *::after { box-sizing: border-box; }
 html { -webkit-text-size-adjust: 100%; }
@@ -106,7 +119,7 @@ pre {white-space:pre;overflow:auto;max-height:430px;background:var(--bg-2);paddi
 .pages{display:flex;gap:6px 20px;flex-wrap:wrap}
 .top .pages a{color:var(--ink-2);text-decoration:none;font-weight:500;padding:6px 0}
 .top .pages a:hover{color:var(--ink)}
-.top .pages a[aria-current]{color:var(--ink);box-shadow:0 2px var(--ember)}
+.top .pages a[aria-current]{color:var(--ink);background:linear-gradient(var(--ember),var(--ember)) 0 100%/100% 2px no-repeat}
 @media(max-width:480px){.pages{gap:4px 11px;font-size:13.5px}}
 /* the proof, as a wall of its steps */
 .proof{min-width:0;padding:28px}
@@ -124,7 +137,7 @@ pre {white-space:pre;overflow:auto;max-height:430px;background:var(--bg-2);paddi
 .proof .press{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
 .proof .press button{cursor:pointer;font-weight:500;border-radius:var(--r-sm);padding:12px 18px;border:1px solid var(--line);background:var(--panel-2);color:var(--ink)}
 .proof .press button:hover{border-color:var(--steel)}
-.proof .press [data-check]{background:var(--ember);border-color:var(--ember);color:#160a04;font-weight:600}
+.proof .press [data-check]{background:var(--ember);border-color:var(--ember);color:var(--on-ember);font-weight:600}
 .proof .press [data-check]:hover{background:var(--ember-2);border-color:var(--ember-2)}
 .proof .press button:disabled{opacity:.55;cursor:wait}
 .proof details{margin-top:14px;padding:0}
@@ -132,6 +145,8 @@ pre {white-space:pre;overflow:auto;max-height:430px;background:var(--bg-2);paddi
 @media(max-width:480px){.proof .pair{grid-template-columns:1fr}}
 @media(max-width:760px){.proof{padding:16px}}
 select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%237f8790' stroke-width='1.6'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center;padding-right:38px!important}
+.theme{display:grid;place-items:center;width:36px;height:36px;padding:0;border-radius:50%;border:1px solid var(--line);background:none;color:var(--ink-2);cursor:pointer}
+.theme:hover{color:var(--ink);border-color:var(--ink-3)}
 </style>
 </head>
 <body>
@@ -214,7 +229,7 @@ function stop() {
   clearTimeout(timeout);
   worker?.terminate();
   worker = null;
-  for (const b of document.querySelectorAll('button:not(#wallet button)')) b.disabled = !bundle;
+  for (const b of document.querySelectorAll('main button:not(#wallet button)')) b.disabled = !bundle;
 }
 function clear() {
   stop();
@@ -240,7 +255,7 @@ function run(verify=false) {
   const msg = $(verify ? 'checks' : 'status');
   const fail = text => { stop(); msg.textContent = text; };
   msg.textContent = verify ? 'Checking the archived cases…' : 'Running WebAssembly…';
-  for (const b of document.querySelectorAll('button:not(#wallet button)')) b.disabled = true;
+  for (const b of document.querySelectorAll('main button:not(#wallet button)')) b.disabled = true;
   try {
     worker = new Worker('/play/runner.js');
     timeout = setTimeout(() => fail('Execution timed out. Restore the witness and retry.'), 15000);
@@ -265,7 +280,7 @@ const packed = {};  // each proof is fetched once
 async function prove({damage=false, uid=1}={}) {
   if (!bundle) return;
   const name = $('job').value, msg = $('proof-status'), row = (await proofs).find(p => p.name === name);
-  for (const b of document.querySelectorAll('button:not(#wallet button)')) b.disabled = true;
+  for (const b of document.querySelectorAll('main button:not(#wallet button)')) b.disabled = true;
   msg.className = ''; msg.textContent = 'Downloading the proof and replaying it…';
   const end = (cls, text) => { stop(); msg.className = cls; msg.textContent = text; };
   try {

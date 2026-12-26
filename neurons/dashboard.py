@@ -506,7 +506,7 @@ def handler(log: Log, page: Path, rehearsals=None, board: OpenBoard | None = Non
                 return self._send(404, b"not found", "text/plain")
             if path in ("/quench-dns.zip", "/quench-http.zip"):
                 return self._send(200, (page.parent / path[1:]).read_bytes(), "application/zip")
-            if path in ("/judges", "/judges.js", "/studio", "/studio.js", "/economics.js", "/operators", "/operators.js"):
+            if path in ("/theme.js", "/judges", "/judges.js", "/studio", "/studio.js", "/economics.js", "/operators", "/operators.js"):
                 filename = path[1:] if path.endswith(".js") else path[1:] + ".html"
                 mime = "text/javascript" if path.endswith(".js") else "text/html"
                 return self._send(200, (page.parent / filename).read_bytes(), mime + "; charset=utf-8")

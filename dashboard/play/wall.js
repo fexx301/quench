@@ -90,5 +90,6 @@
   part('damage').onclick = () => check(true);
   new ResizeObserver(draw).observe(canvas);
   matchMedia('(prefers-color-scheme: light)').addEventListener('change', draw);
+  addEventListener('themechange', draw);
   document.fonts?.ready.then(draw);
 })();

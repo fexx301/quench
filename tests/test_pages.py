@@ -33,3 +33,13 @@ def test_a_shared_link_shows_a_picture_and_says_what_the_page_is():
         assert 'content="https://quenchai.duckdns.org/og.png"' in page and f'og:url" content="https://quenchai.duckdns.org{route}"' in page
         titles.add(re.search(r'og:title" content="([^"]+)"', page)[1])
     assert len(titles) == len(ROUTES)
+
+
+def test_every_page_can_be_light_or_dark():
+    script = (PAGES / "theme.js").read_text()
+    assert "localStorage" in script and "themechange" in (PAGES / "play/wall.js").read_text()
+    for name in ROUTES:
+        page = (PAGES / f"{name}.html").read_text()
+        device, chosen = re.search(r':root:not\(\[data-theme="dark"\]\) \{([^}]*)\}', page)[1], re.search(r':root\[data-theme="light"\] \{([^}]*)\}', page)[1]
+        assert device.split() == chosen.split() and len(device.split()) > 40    # the same colours, whoever asked for them
+        assert page.index('src="/theme.js"') < page.index("<style>")            # before anything is drawn
