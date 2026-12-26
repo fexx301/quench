@@ -136,7 +136,7 @@ pre {white-space:pre;overflow:auto;max-height:430px;background:var(--bg-2);paddi
         <article><h3>Rust · UID 4</h3><output>—</output><div class="bytes"></div></article>
       </div>
       <p role="status" id="status">Loading the recorded input…</p>
-      <details><summary>Inspect the three sources</summary>
+      <details id="sources"><summary>Inspect the three sources</summary>
         <h3>Original C with byte harness</h3><pre></pre><h3>Rust · UID 1</h3><pre></pre><h3>Rust · UID 4</h3><pre></pre>
       </details>
     </section>
@@ -147,6 +147,15 @@ pre {white-space:pre;overflow:auto;max-height:430px;background:var(--bg-2);paddi
       <div class="actions"><button id="damage">Change one bit of it first</button>
         <button id="misuse">Use it for UID 4's Rust</button></div>
       <code id="proof-cli"></code>
+    </section>
+    <section id="wallet">
+      <div class="line"><h2>Every signature there is</h2><button class="primary" id="wallet-prove">Check every step →</button></div>
+      <p>An ECDSA signature is 64 bytes, always. The Trezor One, a hardware wallet, runs this C to turn it into the form that a Bitcoin transaction carries.
+        Our safe Rust for it is proven to do the same for <b>every possible signature</b>, and there are more of them than atoms in the universe.</p>
+      <p role="status" id="wallet-status">Your browser downloads the proof, 7.8 MB, and replays it. No server judges it.</p>
+      <div class="actions"><button id="wallet-damage">Change one bit of it first</button></div>
+      <details><summary>Read both programs</summary><h3>C, from trezor-firmware</h3><pre id="wallet-c"></pre><h3>Safe Rust, written for this example</h3><pre id="wallet-rust"></pre></details>
+      <p>Trezor has nothing to do with this page. <a href="https://github.com/fexx301/quench/tree/main/examples/trezor">How the example was made</a></p>
     </section>
     <section>
       <div class="line"><h2>Replay the certificate tests</h2><button id="verify">Replay 400 cases + witness</button></div>
@@ -232,6 +241,25 @@ async function prove({damage=false, uid=1}={}) {
     worker.postMessage({c: bundle.modules[0], rust: bundle.modules[uid === 1 ? 1 : 2], packed: packed[name], damage});
   } catch (e) { end('bad', e.message); }
 }
+const wallet = fetch('/play/wallet.json').then(r => r.json());
+wallet.then(w => { $('wallet-c').textContent = w.sources[0]; $('wallet-rust').textContent = w.sources[1]; })
+  .catch(() => { $('wallet-status').textContent = 'Cannot load this example. Reload to try again.'; });
+async function proveWallet(damage) {
+  const msg = $('wallet-status'), end = (cls, text) => { stop(); msg.className = cls; msg.textContent = text; };
+  for (const b of document.querySelectorAll('button')) b.disabled = true;
+  msg.className = ''; msg.textContent = packed.wallet ? 'Replaying the proof…' : 'Downloading 7.8 MB and replaying it…';
+  try {
+    const [c, rust] = (await wallet).modules;
+    packed.wallet ??= await fetch('/play/wallet.qp.z').then(r => { if (!r.ok) throw Error('Proof unavailable.'); return r.arrayBuffer(); });
+    worker = new Worker('/play/proof.js');
+    timeout = setTimeout(() => end('bad', 'This took over a minute here. Try the command in the README.'), 60000);
+    worker.onerror = () => end('bad', 'Browser worker unavailable. Try the command in the README.');
+    worker.onmessage = ({data}) => data.result === 'valid'
+      ? end('good', `Valid. ${data.lemmas.toLocaleString('en')} steps replayed on this device in ${Math.max(1, Math.round(data.ms))} ms. For every signature there is, this Rust does exactly what the C does.`)
+      : end('bad', `Refused: ${data.why}.` + (damage ? ' One changed bit is enough.' : ''));
+    worker.postMessage({c, rust, packed: packed.wallet, damage});
+  } catch (e) { end('bad', e.message); }
+}
 async function load() {
   const token = ++revision, name = $('job').value;
   bundle = null; example = 0; clear();
@@ -239,7 +267,7 @@ async function load() {
   $('checks').textContent = 'Check the original cases and the recorded witness.';
   for (const id of ['digest','meta','cli','hex','cap']) { $(id).textContent=''; $(id).value=''; }
   for (const id of ['download','tx']) $(id).removeAttribute('href');
-  document.querySelectorAll('pre').forEach(el => el.textContent='');
+  document.querySelectorAll('#sources pre').forEach(el => el.textContent='');
   try {
     const res = await fetch('/play/'+name+'.json');
     if (!res.ok) throw Error('Record unavailable');
@@ -252,7 +280,7 @@ async function load() {
     $('tx').href = 'https://evm-testscan.dev.opentensor.ai/tx/'+r.txs.filter(([s])=>s.startsWith('Breaker uid')).at(-1)[1];
     $('cli').textContent = 'python -m quench check-cert docs/jobs/'+name+'.json --anchor';
     $('digest').textContent = bundle.digest;
-    document.querySelectorAll('pre').forEach((el,i)=>el.textContent=[r.c_src,r.translations['1'],r.translations['4']][i]);
+    document.querySelectorAll('#sources pre').forEach((el,i)=>el.textContent=[r.c_src,r.translations['1'],r.translations['4']][i]);
     const p = (await proofs).find(p => p.name === name);
     $('claim').textContent = !p ? 'No proof is published for this function.' :
       `Claim: UID 1's Rust matches the C on every input of up to ${p.bytes} bytes, whatever the bytes and the output size. That is about 10${String(Math.round(p.bytes * 8 * Math.log10(2))).replace(/\d/g, d => '⁰¹²³⁴⁵⁶⁷⁸⁹'[d])} inputs, far too many to test.`;
@@ -273,6 +301,8 @@ $('verify').onclick = () => run(true);
 $('prove').onclick = () => prove();
 $('damage').onclick = () => prove({damage:true});
 $('misuse').onclick = () => prove({uid:4});
+$('wallet-prove').onclick = () => proveWallet(false);
+$('wallet-damage').onclick = () => proveWallet(true);
 load();
 </script>
 </body>

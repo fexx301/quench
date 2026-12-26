@@ -1,8 +1,9 @@
 # Two functions of a hardware wallet, in safe Rust
 
-[Trezor](https://github.com/trezor/trezor-firmware) is an open-source hardware wallet. Both functions are from its C library `crypto/`, at commit
-`f4aa818f`, MIT licence ([LICENSE](LICENSE)). The Rust was written for this example by Claude, not by a miner, and no job was posted for it.
-Trezor has nothing to do with this page.
+[Trezor](https://github.com/trezor/trezor-firmware) makes open-source hardware wallets. Both functions are from its C library `crypto/`, at commit
+`f4aa818f`, MIT licence ([LICENSE](LICENSE)), and the firmware of the Trezor One
+[calls both](https://github.com/trezor/trezor-firmware/blob/f4aa818f63a7794d5c7afa952057fef800b4d5bd/legacy/firmware/transaction.c) for Bitcoin transactions.
+The Rust was written for this example by Claude, not by a miner, and no job was posted for it. Trezor has nothing to do with this page.
 
 | | [`signature/`](signature) | [`address/`](address) |
 |---|---|---|
@@ -11,7 +12,7 @@ Trezor has nothing to do with this page.
 | Result | **Proven for every possible signature** | No difference in 145,445 valid and 149,084 invalid addresses |
 | Left out | no input at all. Like every proof here, it relies on our [proof checker](../../docs/proofs.md) and the compilers | **no useful proof.** The prover stops at 14 bytes of job input, and no address that short is valid |
 
-Check the proof yourself, in about a second:
+Check the proof [in your browser](https://quenchai.duckdns.org/playground#wallet), or on your machine in about a second:
 
 ```bash
 python -m quench check-proof examples/trezor/signature/job.c examples/trezor/signature/job.rs examples/trezor/signature/proof.qp.z

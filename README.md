@@ -66,7 +66,7 @@ The full rules, the attacks we tried on them and what is still open: [how miners
 
 | | What you do | You need |
 |---|---|---|
-| **10 seconds** | [Check a proof](https://quenchai.duckdns.org/playground): press **Check every step**. Then change one bit of it, and watch it fail | A browser |
+| **10 seconds** | [Check a proof](https://quenchai.duckdns.org/playground#wallet) that covers every signature a hardware wallet can make: press **Check every step**. Then change one bit of it, and watch it fail | A browser |
 | **10 seconds** | [Start a live contest](https://quenchai.duckdns.org/studio) between two translations. We sabotaged one of them | A browser |
 | **1 minute** | `python -m quench check yours.c yours.rs --function name` tells you if your own Rust does what your C does. No wallet, key or network | [Quick start](#quick-start) |
 | **1 minute** | `python -m quench replay` judges the newest anchored round again on your machine | [Quick start](#quick-start) |

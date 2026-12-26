@@ -12,6 +12,13 @@ sys.path.insert(0, str(ROOT))
 from quench import build, job, judge
 
 NAMES = ("dns_parse", "ns_parse", "dn_comp-q2", "fnmatch-v3", "redis_crc16")
+WALLET = ROOT / "examples/trezor/signature"
+
+
+def wallet():
+    """The one function with a fixed input size: its proof covers every input there is."""
+    c, rust = (WALLET / "job.c").read_text(), (WALLET / "job.rs").read_text()
+    return {"sources": [c, rust], "modules": [base64.b64encode(m).decode() for m in (build.compile_c(c), build.compile_rust(rust))]}
 
 
 def pack(name):
@@ -44,6 +51,7 @@ def checker():
 
 if __name__ == "__main__":
     checker()
+    (ROOT / "dashboard/play/wallet.json").write_text(json.dumps(wallet(), separators=(",", ":")) + "\n")
     for name in NAMES:
         path = ROOT / "dashboard/play" / (name + ".json")
         path.write_text(json.dumps(pack(name), separators=(",", ":")) + "\n")

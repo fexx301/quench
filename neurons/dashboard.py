@@ -518,6 +518,10 @@ def handler(log: Log, page: Path, rehearsals=None, board: OpenBoard | None = Non
                 return self._send(200, (page.parent / path[1:]).read_bytes(), kind)
             if path == "/play/proofs.json":
                 return self._send(200, (ROOT / "docs/proofs/index.json").read_bytes(), "application/json")
+            if path == "/play/wallet.json":
+                return self._send(200, (page.parent / "play/wallet.json").read_bytes(), "application/json")
+            if path == "/play/wallet.qp.z":
+                return self._send(200, (ROOT / "examples/trezor/signature/proof.qp.z").read_bytes(), "application/octet-stream")
             m = re.fullmatch(r"/play/([a-z0-9_-]{1,40})\.qp\.z", path)
             if m and (ROOT / "docs/proofs" / m[1] / "proof.qp.z").is_file():
                 return self._send(200, (ROOT / "docs/proofs" / m[1] / "proof.qp.z").read_bytes(), "application/octet-stream")
