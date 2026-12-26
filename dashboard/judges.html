@@ -182,13 +182,12 @@ td[data-label]::before{content:attr(data-label) " ";color:var(--ink-2);font:13px
 .proof pre{white-space:pre;overflow:auto;max-height:340px;background:var(--bg-2);padding:14px;border-radius:var(--r-sm);font:400 13px/1.6 var(--mono)}
 @media(max-width:480px){.proof .pair{grid-template-columns:1fr}}
 @media(max-width:760px){.proof{padding:16px}}
-.tourline{display:grid;grid-template-columns:repeat(4,1fr);gap:0 28px}
+.tourline{display:grid;grid-template-columns:repeat(3,1fr);gap:0 28px}
 .tourline li,.tourline li:first-child{border-top:1px solid var(--line);padding-top:16px}
 .tourline p{font-size:15px;margin:4px 0 0}
 .hero{align-items:start}.hero>div{padding-top:34px}
-@media(max-width:1000px){.tourline{grid-template-columns:1fr 1fr}}
 @media(max-width:860px){.hero>div{padding-top:0}}
-@media(max-width:560px){.tourline{grid-template-columns:1fr}}
+@media(max-width:720px){.tourline{grid-template-columns:1fr}}
 select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%237f8790' stroke-width='1.6'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center;padding-right:38px!important}
 .theme{display:grid;place-items:center;width:36px;height:36px;padding:0;border-radius:50%;border:1px solid var(--line);background:none;color:var(--ink-2);cursor:pointer}
 .theme:hover{color:var(--ink);border-color:var(--ink-3)}
@@ -206,16 +205,16 @@ select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='ht
   </header><main>
 <section class="hero">
   <div>
-    <div class="tag">Track 1 · Build a Subnet · NetUID 692</div>
+    <div class="tag">Track 1 · Build a Subnet</div>
     <h1>Can you trust a <em>Rust rewrite?</em></h1>
-    <p>AI can rewrite C code in Rust, and it is usually right. Quench pays miners to catch it when it is wrong, and to prove it when it is right. On December 23 they caught a translation that had passed all 120 hidden tests.</p>
+    <p>AI can rewrite C code in Rust, and it is usually right. Quench pays miners to catch it when it is wrong, and to prove it when it is right. On December 23 they caught one that had passed all 120 hidden tests.</p>
     <div class="links"><a class="primary" href="/studio">Run a live contest →</a><a href="https://youtu.be/4alrvOXZxxM">Watch the demo ↗</a></div>
     <small id="health" role="status">Checking the latest validator round…</small>
   </div>
   <article class="card proof" id="wallet" data-steps="191178">
       <div class="tag">Try it now · nothing to install</div>
       <div class="ask" data-verdict role="status">Right for <em>every</em> input?</div>
-      <p data-detail>This C is in Trezor's hardware wallets, and Ethereum addresses are built on it. We wrote it again in safe Rust. Below is the proof that both always do the same: 191,178 steps.</p>
+      <p data-detail>This C is in Trezor's hardware wallets, and Ethereum addresses are built on it. We wrote it again in safe Rust. This is the proof that both always do the same.</p>
       <div class="pair" aria-hidden="true">
         <div><b>C</b><code>A[0 + i] ^= ~A1 &amp; A[2 + i];
 A[1 + i] ^= ~A[2 + i] &amp; A[3 + i];</code></div>
@@ -229,51 +228,41 @@ A[1 + i] ^= ~A[2 + i] &amp; A[3 + i];</code></div>
     </article>
 </section>
 <section>
-  <div class="tag">Three-minute tour</div>
+  <div class="tag">Then, in three minutes</div>
   <ol class="tour tourline">
-      <li><a href="#wallet">Check a proof, then try to cheat</a><p>Right above. Your browser replays all 191,178 steps in about a second. Change one bit and it is refused.</p></li>
-      <li><a href="/studio">Catch a planted bug</a><p>Start a live contest between two translations. Quench sabotaged one. Takes about ten seconds.</p></li>
-      <li><a href="#unseen">See the unseen test</a><p>48 functions nobody chose by hand. Two kinds of miner solved 46.</p></li>
-      <li><a href="#settlement">Follow the money</a><p>Three translations settled on testnet, with every receipt.</p></li>
-    </ol>
+    <li><a href="/studio">Catch a planted bug</a><p>Two translations, one sabotaged by us. The checks find it in about ten seconds.</p></li>
+    <li><a href="#unseen">See the unseen test</a><p>48 functions that nobody chose by hand. Two kinds of miner solved 46.</p></li>
+    <li><a href="#settlement">Follow the money</a><p>Three translations settled on testnet, with every receipt.</p></li>
+  </ol>
 </section>
 <section id="proofs">
-  <div class="tag">Break it or prove it · December 25, 2026</div>
+  <div class="tag">Break it or prove it</div>
   <h2>Pay for good work, not only for bugs.</h2>
-  <p>Good models are rarely wrong, so a miner who checks honestly usually finds nothing. If only bugs paid, nobody would have a reason to check. Quench miners can also prove a translation right for every input up to a length, and each length pays once.</p>
+  <p>Good models are rarely wrong, so an honest checker usually finds nothing. If only bugs paid, nobody would look. So miners can also prove a translation right for every input up to a length, and each length pays once.</p>
   <table id="ladder" hidden aria-label="Proven lengths"><thead><tr><th>Paid testnet function</th><th>Right for every input up to</th><th>Steps in the proof</th><th></th></tr></thead><tbody></tbody></table>
-  <div class="grid">
-    <article><h3>One price, paid once</h3><p>Whoever breaks a translation gets exactly what its author loses. Planting a bug to report it yourself then gains nothing. Under our first rules it paid once three translators competed.</p></article>
-    <article><h3>What it cannot do yet</h3><p>Proofs cover short inputs. The one real mistake an honest miner has made needed a longer one, and breakers caught it. These rules have been live on testnet since December 25.</p></article>
-  </div>
-  <div class="links"><a href="https://github.com/fexx301/quench/blob/main/docs/proofs.md">How proofs work, and their limits ↗</a><a href="https://github.com/fexx301/quench/blob/main/docs/MECHANISM.md#payouts">Every price ↗</a></div>
+  <p>Where the input has no fixed size, proofs stop early. The one real mistake that an honest miner has made needed a longer input, and breakers caught it.</p>
+  <div class="links"><a href="https://github.com/fexx301/quench/blob/main/docs/proofs.md">How proofs work, and their limits ↗</a></div>
 </section>
 <section id="unseen">
-  <div class="tag">Unseen functions · December 22, 2026</div>
+  <div class="tag">Unseen functions</div>
   <h2>Two kinds of miner beat either one alone.</h2>
-  <p>We locked the rules translator and published 48 functions from 19 open-source projects before running anything. A testnet block hash picked them.</p>
+  <p>We locked our rules translator and published 48 functions from 19 open-source projects before running anything. A testnet block hash picked them.</p>
   <dl><div><dt>Rules, no AI</dt><dd>39 of 48</dd></div><div><dt>Haiku 5.5</dt><dd>43 of 48</dd></div><div><dt>Either one</dt><dd>46 of 48</dd></div></dl>
-  <div class="grid">
-    <article><h3>The checks caught what the model missed</h3><p>Haiku gave three wrong answers that had passed its own testing. A hidden test, the audit and fuzzing caught one each. We found no wrong answers from the rules, which declined nine functions.</p></article>
-    <article><h3>Variety cut the cost by two thirds</h3><p>Haiku alone solved 43 for $0.088. Trying the free rules first, then Haiku on what they declined, solves 46 for $0.029.</p></article>
-  </div>
-  <p style="margin-top:18px">One operator running both programs would also reach 46, so this shows the value of variety and not of separate ownership. The gap between 39 and 43 is too small to rank them. Quench ran both.</p>
-  <div class="links"><a href="https://github.com/fexx301/quench/blob/main/docs/unseen-v1/RESULTS.md">Results and limits ↗</a><a href="https://github.com/fexx301/quench/blob/main/docs/unseen-v1/README.md">How they were chosen ↗</a></div>
+  <p>Haiku gave three wrong answers that had passed its own testing, and the checks caught all three. The free rules first and Haiku second solve 46 for $0.029. Haiku alone solves 43 for $0.088. One operator could run both, so this shows the value of variety, not of separate owners.</p>
+  <div class="links"><a href="https://github.com/fexx301/quench/blob/main/docs/unseen-v1/RESULTS.md">Results and limits ↗</a></div>
 </section>
 <section>
-  <div class="tag">Track 1 · Judging criteria</div>
-  <h2>Follow the evidence.</h2>
+  <h2>By judging criterion</h2>
   <div class="grid">
-    <article><h3>Incentive design · 30%</h3><p>Every fact has one price and is paid once: a translation, to its author or to whoever breaks it, and each proven length, to whoever proves it first. Ten disguised copies of one translation earn about what one does. What nobody earns is burned.</p><a href="https://github.com/fexx301/quench/blob/main/docs/MECHANISM.md">Read the mechanism ↗</a></article>
-    <article><h3>Technical execution · 25%</h3><p>A prover and proof checker written from scratch, with no dependencies. The checker also runs in your browser. Or download a complete HTTP library in safe Rust that passes its original test suite.</p><a href="/playground">Check a proof →</a></article>
-    <article><h3>Commercial potential · 15%</h3><p>We would first call teams whose C guards keys or money. We can take half of the crypto library in Trezor's wallets today, and two of its functions are proven for every input. Paying demand remains untested.</p><a href="https://github.com/fexx301/quench/blob/main/docs/PITCH.md#who-buys-first">Who buys first ↗</a></article>
-    <article><h3>Suitability for Bittensor · 10%</h3><p>A company could run the same tests, but whoever translates, tests and signs has every reason to stop looking. Here, whoever finds the mistake takes the author's pay, and a stranger with a better prover can register and earn what ours leaves open. So far every miner is ours.</p><a href="/operators">Try a participant role →</a></article>
-    <article><h3>Scalability and economics · 10%</h3><p>The calculator shows how workload, participant count and hosting costs affect break-even. The inputs are assumptions. Test TAO payouts do not establish profitability.</p><a href="/studio#economics">Change the assumptions →</a></article>
-    <article><h3>Go-to-market · 10%</h3><p>Anyone can buy a signed check of their own Rust for $0.10 today, with Bittensor's own client. So far the only buyer was us. The next step is a pilot with one outside team.</p><a href="https://github.com/fexx301/quench/blob/main/docs/service.md">Buy a check ↗</a></article>
+    <article><h3>Incentive design · 30%</h3><p>Whoever breaks a translation gets exactly what its author loses, so planting a bug gains nothing. Ten disguised copies earn about what one does. What nobody earns is burned.</p><a href="https://github.com/fexx301/quench/blob/main/docs/MECHANISM.md">How miners are paid ↗</a></article>
+    <article><h3>Technical execution · 25%</h3><p>Our own prover, proof checker and fuzzer, with no outside libraries. And a complete HTTP library in safe Rust that passes its original tests.</p><a href="/studio">Get the library →</a></article>
+    <article><h3>Commercial potential · 15%</h3><p>First, teams whose C guards keys or money. We can take half of the crypto library in Trezor's wallets today. Nobody outside has paid yet.</p><a href="https://github.com/fexx301/quench/blob/main/docs/PITCH.md#who-buys-first">Who buys first ↗</a></article>
+    <article><h3>Suitability for Bittensor · 10%</h3><p>A company that translates, tests and signs has every reason to stop looking. Here, whoever finds the mistake takes the author's pay. So far every miner is ours.</p><a href="/operators">Try a role →</a></article>
+    <article><h3>Scalability and economics · 10%</h3><p>See how workload, miners and hosting costs move the break-even point. The inputs are assumptions.</p><a href="/studio#economics">Change them →</a></article>
+    <article><h3>Go-to-market · 10%</h3><p>Anyone can buy a signed check of their own Rust for $0.10 today. So far the only buyer was us.</p><a href="https://github.com/fexx301/quench/blob/main/docs/service.md">Buy a check ↗</a></article>
   </div>
 </section>
 <section id="more">
-  <div class="tag">Go deeper</div>
   <h2>The full record.</h2>
 <details class="fold" id="settlement"><summary><h2>Testnet payouts and gas</h2><span>Same three functions, 85.3% less settlement gas</span></summary>
   <div class="tag">Testnet settlement · December 21, 2026</div>
@@ -325,7 +314,7 @@ A[1 + i] ^= ~A[2 + i] &amp; A[3 + i];</code></div>
 </details>
 </section>
 </main>
-<footer>Quench · Bittensor testnet 692 · <a href="https://github.com/fexx301/quench">Source repository ↗</a></footer>
+<footer><a href="https://github.com/fexx301/quench">All the code, on GitHub ↗</a></footer>
 </div>
 <script src="/play/wall.js" defer></script>
 <script src="/judges.js"></script>

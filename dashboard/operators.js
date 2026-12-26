@@ -125,7 +125,6 @@ function render(i, focus = true) {
   const count = state.done.filter(Boolean).length;
   get('count').textContent = `${count} / 6 marked`;
   document.querySelector('progress').value = count;
-  get('mine').textContent = `${count} of 6 steps marked for ${role}. Marks are yours, not verified.`;
   get('mark').textContent = state.done[i] ? 'Unmark' : 'Mark complete';
   get('mark').setAttribute('aria-pressed', String(state.done[i]));
   get('prev').disabled = !i;

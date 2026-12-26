@@ -392,6 +392,8 @@ footer { margin-top: 36px; color: var(--ink-3); font-size: 12.5px; text-align: c
 @media(max-width:480px){.pages{gap:4px 11px;font-size:13.5px}}
 .theme{display:grid;place-items:center;width:36px;height:36px;padding:0;border-radius:50%;border:1px solid var(--line);background:none;color:var(--ink-2);cursor:pointer}
 .theme:hover{color:var(--ink);border-color:var(--ink-3)}
+@media(min-width:861px){.num2 small{display:none}}  /* the column headers say it there */
+#miners-desc{max-width:none}
 </style>
 </head>
 <body>
@@ -408,7 +410,7 @@ footer { margin-top: 36px; color: var(--ink-3); font-size: 12.5px; text-align: c
 
   <section class="intro" aria-label="About">
     <h1>C goes in. <em>Safe Rust</em> comes out, unless someone can <span class="hot">break it</span>.</h1>
-    <p class="lede">Translators turn C into Rust that compiles with <code>unsafe</code> forbidden. Breakers are paid to find one input where the two disagree. Each verdict is two WebAssembly runs, compared byte for byte.
+    <p class="lede">Breakers are paid to find one input where the C and the Rust disagree. Nobody judges by opinion: both programs run, and their bytes are compared.
       <span class="cta"><a class="go" href="/studio">Run a contest yourself →</a><a href="/judges">See the evidence</a></span></p>
   </section>
 
@@ -428,7 +430,7 @@ footer { margin-top: 36px; color: var(--ink-3); font-size: 12.5px; text-align: c
 
   <section class="panel mpanel" aria-labelledby="h-miners">
     <div class="ph"><h2 id="h-miners">Miners</h2><span class="count" id="miners-count"></span></div>
-    <p class="desc">Every miner on NetUID 692 and what it has earned. The ones marked staged cheat on purpose, all under one test owner key, so the round log shows what each cheat earns.</p>
+    <p class="desc" id="miners-desc"></p>
     <div class="mhead mcols" aria-hidden="true"><span>Uid</span><span>Miner</span><span>Last 16 rounds</span><span class="h-rec">Record</span><span>Earned</span><span>Weight</span></div>
     <div id="miners"><div class="skel" style="height:44px;margin:12px 22px"></div></div>
     <div class="mkey" id="mkey"></div>
@@ -636,6 +638,8 @@ footer { margin-top: 36px; color: var(--ink-3); font-size: 12.5px; text-align: c
     const M = data.miners || {}, ns = data.neurons.filter(n => n.role !== "validator"), vs = data.neurons.filter(n => n.role === "validator");
     const earnTot = ns.reduce((a, n) => a + (M[n.uid]?.earned || 0), 0) || 1, ema = data.ema, wTot = ns.reduce((a, n) => a + (ema[n.uid] || 0), 0) || 1;
     $("#miners-count").textContent = `${plural(ns.length, "miner")} · ${plural(vs.length, "validator")}${data.roster_live ? " · read from the chain" : ""}`;
+    const outside = ns.filter(n => !n.label).length;
+    $("#miners-desc").textContent = `${outside ? `${outside} from outside, the others are ours.` : "So far all of them are ours."} The ones marked staged cheat on purpose, to show what cheating earns.`;
     const rec = (n, m) => n.role === "translator" ? (m.answered ? `<b>${m.accepted}</b> of ${m.answered} accepted · <b>${m.cracked}</b> broken later · <b>${m.paid}</b> paid` : "no answers yet")
       : n.role === "breaker" ? `<b>${m.kills}</b> real ${m.kills === 1 ? "kill" : "kills"} · <b>${m.canaries}</b> canaries${m.invalid ? ` · ${m.invalid} invalid` : ""}` : "not serving";
     const pct = x => `${(x * 100).toFixed(x > 0 && x < .1 ? 1 : 0)}%`;

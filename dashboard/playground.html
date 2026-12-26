@@ -163,7 +163,7 @@ select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='ht
     <section class="proof" style="margin-top:34px" id="wallet" data-steps="191178">
       <div class="tag">Try it now · nothing to install</div>
       <div class="ask" data-verdict role="status">Right for <em>every</em> input?</div>
-      <p data-detail>This C is in Trezor's hardware wallets, and Ethereum addresses are built on it. We wrote it again in safe Rust. Below is the proof that both always do the same: 191,178 steps.</p>
+      <p data-detail>This C is in Trezor's hardware wallets, and Ethereum addresses are built on it. We wrote it again in safe Rust. This is the proof that both always do the same.</p>
       <div class="pair" aria-hidden="true">
         <div><b>C</b><code>A[0 + i] ^= ~A1 &amp; A[2 + i];
 A[1 + i] ^= ~A[2 + i] &amp; A[3 + i];</code></div>
@@ -203,20 +203,18 @@ A[1 + i] ^= ~A[2 + i] &amp; A[3 + i];</code></div>
       </details>
     </section>
     <section>
-      <div class="line"><h2>Check the proof</h2><button class="primary" id="prove">Check every step →</button></div>
+      <div class="line"><h2>Check its proof</h2><button class="primary" id="prove">Check this proof →</button></div>
       <p id="claim">Loading…</p>
-      <p role="status" id="proof-status">Your browser downloads the proof and replays it. No server judges it, and nothing you do here is sent.</p>
-      <div class="actions"><button id="damage">Change one bit of it first</button>
+      <p role="status" id="proof-status"></p>
+      <div class="actions"><button id="damage">Change one bit first</button>
         <button id="misuse">Use it for UID 4's Rust</button></div>
-      <code id="proof-cli"></code>
     </section>
     <section>
-      <div class="line"><h2>Replay the certificate tests</h2><button id="verify">Replay 400 cases + witness</button></div>
-      <p id="checks" role="status">Run the archived survivor tests and reproduce the staged fault in your browser.</p>
-      <p>Uses precompiled WebAssembly. Your edits stay in this tab. The CLI also rebuilds the code, regenerates the tests, runs the audit and reads the testnet receipts.</p>
-      <code id="cli"></code>
+      <div class="line"><h2>Rerun its tests</h2><button id="verify">Run 400 cases and the witness</button></div>
+      <p id="checks" role="status">The tests this job was settled on, and the input that broke UID 4.</p>
       <div class="actions"><a id="download" download>Download job record</a>
         <a id="tx" target="_blank" rel="noopener">View kill transaction ↗</a></div>
+      <details><summary>From the command line, with the testnet receipts</summary><code id="proof-cli"></code><code id="cli"></code></details>
       <details><summary>Record SHA-256</summary><code id="digest"></code></details>
     </section>
   </main>
@@ -289,7 +287,7 @@ async function prove({damage=false, uid=1}={}) {
     timeout = setTimeout(() => end('bad', 'This took over a minute here. Use the CLI below.'), 60000);
     worker.onerror = () => end('bad', 'Browser worker unavailable. Use the CLI below.');
     worker.onmessage = ({data}) => data.result === 'valid'
-      ? end('good', `Valid. ${data.lemmas.toLocaleString('en')} steps replayed on this device in ${Math.max(1, Math.round(data.ms))} ms. On every input of up to ${data.bytes} bytes, UID 1's Rust does exactly what the C does.`)
+      ? end('good', `Valid. ${data.lemmas.toLocaleString('en')} steps replayed on this device in ${Math.max(1, Math.round(data.ms))} ms.`)
       : end('bad', `Refused: ${data.why}.` + (damage ? ' One changed bit is enough.' : uid !== 1 ? ' A proof is tied to the exact two programs it speaks about.' : ''));
     worker.postMessage({c: bundle.modules[0], rust: bundle.modules[uid === 1 ? 1 : 2], packed: packed[name], damage});
   } catch (e) { end('bad', e.message); }
@@ -298,7 +296,7 @@ async function load() {
   const token = ++revision, name = $('job').value;
   bundle = null; example = 0; clear();
   $('status').textContent = 'Loading…';
-  $('checks').textContent = 'Check the original cases and the recorded witness.';
+  $('checks').textContent = 'The tests this job was settled on, and the input that broke UID 4.';
   for (const id of ['digest','meta','cli','hex','cap']) { $(id).textContent=''; $(id).value=''; }
   for (const id of ['download','tx']) $(id).removeAttribute('href');
   document.querySelectorAll('#sources pre').forEach(el => el.textContent='');
@@ -317,9 +315,9 @@ async function load() {
     document.querySelectorAll('#sources pre').forEach((el,i)=>el.textContent=[r.c_src,r.translations['1'],r.translations['4']][i]);
     const p = (await proofs).find(p => p.name === name);
     $('claim').textContent = !p ? 'No proof is published for this function.' :
-      `Claim: UID 1's Rust matches the C on every input of up to ${p.bytes} bytes, whatever the bytes and the output size. That is about 10${String(Math.round(p.bytes * 8 * Math.log10(2))).replace(/\d/g, d => '⁰¹²³⁴⁵⁶⁷⁸⁹'[d])} inputs, far too many to test.`;
+      `UID 1's Rust does what the C does on every input of up to ${p.bytes} bytes. That is about 10${String(Math.round(p.bytes * 8 * Math.log10(2))).replace(/\d/g, d => '⁰¹²³⁴⁵⁶⁷⁸⁹'[d])} inputs.`;
     $('proof-status').className = '';
-    $('proof-status').textContent = 'Your browser downloads the proof and replays it. No server judges it, and nothing you do here is sent.';
+    $('proof-status').textContent = '';
     $('proof-cli').textContent = `python -m quench check-proof docs/proofs/${name}/job.c docs/proofs/${name}/job.rs docs/proofs/${name}/proof.qp.z`;
     reset();
   } catch(e) { if (token===revision) $('status').textContent = 'Cannot load this record. Try another function or reload.'; }
