@@ -153,5 +153,5 @@ it call a vendor's kit that is not in the repository: 1,254 functions were refus
 no difference in 5,000 hidden tests and 60 seconds of fuzzing, and its `\u` escape decoder, which is proven for every input of up to
 32 bytes.
 
-[`examples/trezor`](../examples/trezor) holds two functions of a hardware wallet. One reads Bitcoin addresses. The other encodes signatures, and our Rust
-for it is proven for every signature there is.
+[`examples/trezor`](../examples/trezor) holds three functions of a hardware wallet. One reads Bitcoin addresses. The others are the core of Keccak and an
+encoder for signatures, and our Rust for those two is proven for every input there is.

@@ -1,12 +1,12 @@
 const {check, bytes} = require('../dashboard/play/proof.js'), {modules} = require('../dashboard/play/wallet.json');
 const assert = require('node:assert/strict'), fs = require('node:fs'), path = require('node:path'), zlib = require('node:zlib');
 const read = p => fs.readFileSync(path.join(__dirname, '..', p));
-const proof = new Uint8Array(zlib.inflateSync(read('examples/trezor/signature/proof.qp.z')));
+const proof = new Uint8Array(zlib.inflateSync(read('examples/trezor/keccak/proof.qp.z')));
 const replay = async (c, rust, p) => check((await WebAssembly.instantiate(read('dashboard/play/prover.wasm'), {})).instance.exports, [bytes(c), bytes(rust), p]);
 (async () => {
   const good = await replay(...modules, proof);
   assert.equal(good.result, 'valid');
-  assert.equal(good.bytes, 64);
+  assert.equal(good.bytes, 200);
   for (const at of [100, proof.length >> 1, proof.length - 5]) {
     const bad = proof.slice();
     bad[at] ^= 1;

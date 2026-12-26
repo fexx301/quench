@@ -149,10 +149,10 @@ pre {white-space:pre;overflow:auto;max-height:430px;background:var(--bg-2);paddi
       <code id="proof-cli"></code>
     </section>
     <section id="wallet">
-      <div class="line"><h2>Every signature there is</h2><button class="primary" id="wallet-prove">Check every step →</button></div>
-      <p>An ECDSA signature is 64 bytes, always. The Trezor One, a hardware wallet, runs this C to turn it into the form that a Bitcoin transaction carries.
-        Our safe Rust for it is proven to do the same for <b>every possible signature</b>, and there are more of them than atoms in the universe.</p>
-      <p role="status" id="wallet-status">Your browser downloads the proof, 7.8 MB, and replays it. No server judges it.</p>
+      <div class="line"><h2>Every input there is</h2><button class="primary" id="wallet-prove">Check every step →</button></div>
+      <p>Ethereum's Keccak-256 and SHA-3 are built on one function that always takes 200 bytes. This is the C for it in Trezor's hardware wallets. Our safe
+        Rust is proven to do the same for <b>every possible input</b>, and there are more of them than atoms in the universe.</p>
+      <p role="status" id="wallet-status">Your browser downloads the proof, 0.7 MB, and replays it. No server judges it.</p>
       <div class="actions"><button id="wallet-damage">Change one bit of it first</button></div>
       <details><summary>Read both programs</summary><h3>C, from trezor-firmware</h3><pre id="wallet-c"></pre><h3>Safe Rust, written for this example</h3><pre id="wallet-rust"></pre></details>
       <p>Trezor has nothing to do with this page. <a href="https://github.com/fexx301/quench/tree/main/examples/trezor">How the example was made</a></p>
@@ -247,7 +247,7 @@ wallet.then(w => { $('wallet-c').textContent = w.sources[0]; $('wallet-rust').te
 async function proveWallet(damage) {
   const msg = $('wallet-status'), end = (cls, text) => { stop(); msg.className = cls; msg.textContent = text; };
   for (const b of document.querySelectorAll('button')) b.disabled = true;
-  msg.className = ''; msg.textContent = packed.wallet ? 'Replaying the proof…' : 'Downloading 7.8 MB and replaying it…';
+  msg.className = ''; msg.textContent = packed.wallet ? 'Replaying the proof…' : 'Downloading the proof and replaying it…';
   try {
     const [c, rust] = (await wallet).modules;
     packed.wallet ??= await fetch('/play/wallet.qp.z').then(r => { if (!r.ok) throw Error('Proof unavailable.'); return r.arrayBuffer(); });
@@ -255,7 +255,7 @@ async function proveWallet(damage) {
     timeout = setTimeout(() => end('bad', 'This took over a minute here. Try the command in the README.'), 60000);
     worker.onerror = () => end('bad', 'Browser worker unavailable. Try the command in the README.');
     worker.onmessage = ({data}) => data.result === 'valid'
-      ? end('good', `Valid. ${data.lemmas.toLocaleString('en')} steps replayed on this device in ${Math.max(1, Math.round(data.ms))} ms. For every signature there is, this Rust does exactly what the C does.`)
+      ? end('good', `Valid. ${data.lemmas.toLocaleString('en')} steps replayed on this device in ${Math.max(1, Math.round(data.ms))} ms. For every input there is, this Rust does exactly what the C does.`)
       : end('bad', `Refused: ${data.why}.` + (damage ? ' One changed bit is enough.' : ''));
     worker.postMessage({c, rust, packed: packed.wallet, damage});
   } catch (e) { end('bad', e.message); }

@@ -66,7 +66,7 @@ The full rules, the attacks we tried on them and what is still open: [how miners
 
 | | What you do | You need |
 |---|---|---|
-| **10 seconds** | [Check a proof](https://quenchai.duckdns.org/playground#wallet) that covers every signature a hardware wallet can make: press **Check every step**. Then change one bit of it, and watch it fail | A browser |
+| **10 seconds** | [Check a proof](https://quenchai.duckdns.org/playground#wallet) that covers every input of the hash function behind Ethereum addresses: press **Check every step**. Then change one bit of it, and watch it fail | A browser |
 | **10 seconds** | [Start a live contest](https://quenchai.duckdns.org/studio) between two translations. We sabotaged one of them | A browser |
 | **1 minute** | `python -m quench check yours.c yours.rs --function name` tells you if your own Rust does what your C does. No wallet, key or network | [Quick start](#quick-start) |
 | **1 minute** | `python -m quench replay` judges the newest anchored round again on your machine | [Quick start](#quick-start) |
@@ -85,8 +85,8 @@ when it refuses one.
 [The example](examples/cjson) is cJSON's complete parser, 13 functions, in safe Rust that has survived 5,000 hidden tests and a minute of
 fuzzing. One of its helpers, the decoder for `\u` escapes, is proven right for every input of up to 32 bytes.
 
-[Two functions of a hardware wallet](examples/trezor) are done as well. One turns a signature into the form that Bitcoin transactions carry. Its Rust
-is **proven right for every possible signature**.
+[Three functions of a hardware wallet](examples/trezor) are done as well. Two of them are **proven right for every possible input**: the core of
+Ethereum's Keccak-256, and the encoder that writes signatures into Bitcoin transactions.
 
 Have the Rust already? `quench check` compares it with your C on your own machine for free. For **$0.10** our server does the same and
 [signs a report](docs/service.md) that anyone can check without trusting you.
@@ -97,7 +97,7 @@ Have the Rust already? `quench check` compares it with your C on your own machin
 |---|---|
 | **A live testnet subnet.** A round every half hour, pay through Yuma consensus, and unearned pay burned | **Anyone but us.** We run every miner and validator. [Be the first](docs/join.md) |
 | **Money on chain.** 12 jobs and two batches settled through our escrow contract, with bonds and two-validator votes | **A paying customer.** Those fees were ours |
-| **Proofs** for all [six functions paid for on testnet](docs/proofs/README.md), and a complete one for [code from a hardware wallet](examples/trezor) | **Proofs for long inputs.** They reach 5 to 64 bytes so far, without floating point. Beyond that, surviving attack is evidence, not proof |
+| **Proofs** for all [six functions paid for on testnet](docs/proofs/README.md), and complete ones for [code from a hardware wallet](examples/trezor) | **Proofs for long inputs.** They reach 5 to 64 bytes so far, without floating point. Beyond that, surviving attack is evidence, not proof |
 
 ## For judges
 
@@ -107,7 +107,7 @@ A three-minute tour with everything in one place: **[quenchai.duckdns.org/judges
 |---|---|
 | Incentive mechanism, 30% | [How miners are paid](docs/MECHANISM.md): the faults that we and an outside review found in our own rules, and the fixes. `python scripts/attack_lab.py` runs 23 attacks, `python scripts/withholding.py` shows what hiding or planting a bug earns, and `python scripts/near_copies.py` what ten copies earn |
 | Technical execution, 25% | [The live subnet](https://quenchai.duckdns.org) · our own [prover and proof checker](prover), [fuzzer](engine) and [escrow contracts](contracts/src) · [every check that runs on each push](.github/workflows/ci.yml) |
-| Market relevance, 15% | [Who has this problem, and who buys first](docs/PITCH.md#who-buys-first) · [a wallet function, proven for every input](examples/trezor) · [how much real C we can take](docs/extract.md) |
+| Market relevance, 15% | [Who has this problem, and who buys first](docs/PITCH.md#who-buys-first) · [wallet functions, proven for every input](examples/trezor) · [how much real C we can take](docs/extract.md) |
 | Suitability for Bittensor, 10% | [Why Bittensor](#why-bittensor) |
 | Scalability and economics, 10% | [What it costs and who earns](docs/ECONOMICS.md) · [break-even model](docs/fee-market.md) |
 | Go-to-market, 10% | [A check anyone can buy today for $0.10](docs/service.md) · [the pitch](docs/PITCH.md) · [finding the first customers](docs/ACQUISITION.md) |
@@ -117,7 +117,7 @@ A three-minute tour with everything in one place: **[quenchai.duckdns.org/judges
 | We say | You run |
 |---|---|
 | All six functions paid for on testnet have a proof | `python -m quench check-proof docs/proofs/dns_parse/job.c docs/proofs/dns_parse/job.rs docs/proofs/dns_parse/proof.qp.z` |
-| Our Rust for Trezor's signature encoder is right for every possible signature | `python -m quench check-proof examples/trezor/signature/job.c examples/trezor/signature/job.rs examples/trezor/signature/proof.qp.z` |
+| Our Rust for Keccak's core is right for every possible input | `python -m quench check-proof examples/trezor/keccak/job.c examples/trezor/keccak/job.rs examples/trezor/keccak/proof.qp.z` |
 | 23 of 23 attacks on the judge and the pay rules fail | `python scripts/attack_lab.py` |
 | The prover made no false claim in 103,800 comparisons with the real sandbox and 224 attacked proofs | `python scripts/prover_audit.py` ([method](docs/proofs.md#have-we-tried-to-catch-it-lying)) |
 | A job really settled on chain | `python -m quench check-cert docs/jobs/redis_multi_v4.json --anchor` |

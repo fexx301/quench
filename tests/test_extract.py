@@ -176,16 +176,18 @@ def test_examples_go_to_the_inputs_and_not_to_a_buffer_in_front_of_them(tmp_path
         extract.make(source, "both", ((b"1", b"2", b"3"),))
 
 
-def test_the_wallet_signature_is_proven_for_every_signature():
-    """examples/trezor/signature: 64 bytes in, always, so this proof leaves nothing out."""
-    d = ROOT / "examples/trezor/signature"
-    c, rust = (d / "job.c").read_text(), (d / "job.rs").read_text()
+@pytest.mark.parametrize("name, size, slips", [
+    ("signature", 64, ((">= 0x80", ">= 0x81"), ("i < 31", "i < 32"), ("(end - 2)", "(end - 1)"))),
+    ("keccak", 200, (("0x0000000000008082", "0x0000000000008083"), ("(i + 4) % 5", "(i + 3) % 5"), ("[0, 1, 62", "[0, 1, 61")))])
+def test_wallet_functions_are_proven_for_every_input(name, size, slips):
+    """examples/trezor: their inputs always have the same size, so these proofs leave nothing out."""
+    d = ROOT / "examples/trezor" / name
+    c, rust, cases = (d / "job.c").read_text(), (d / "job.rs").read_text(), job.load_examples((d / "examples.txt").read_text())
     c_wasm, rust_wasm = build.compile_c(c), build.compile_rust(rust)
     [row] = prove.check_all(c_wasm, rust_wasm, zlib.decompress((d / "proof.qp.z").read_bytes()))
-    assert row["bytes"] == 64
-    cases = job.load_examples((d / "examples.txt").read_text())
-    assert sandbox.Runner(c_wasm).run(*cases[0]).rc > 60 and job.run_tests(c, rust, cases)[1] is None
-    for right, wrong in ((">= 0x80", ">= 0x81"), ("i < 31", "i < 32"), ("(end - 2)", "(end - 1)")):
+    assert row["bytes"] == size == len(cases[0][0])
+    assert sandbox.Runner(c_wasm).run(*cases[0]).rc >= size and job.run_tests(c, rust, cases)[1] is None
+    for right, wrong in slips:
         assert rust.count(right) == 1 and job.run_tests(c, rust.replace(right, wrong), cases)[1]
 
 

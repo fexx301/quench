@@ -12,11 +12,11 @@ sys.path.insert(0, str(ROOT))
 from quench import build, job, judge
 
 NAMES = ("dns_parse", "ns_parse", "dn_comp-q2", "fnmatch-v3", "redis_crc16")
-WALLET = ROOT / "examples/trezor/signature"
+WALLET = ROOT / "examples/trezor/keccak"
 
 
 def wallet():
-    """The one function with a fixed input size: its proof covers every input there is."""
+    """A function with a fixed input size: its proof covers every input there is."""
     c, rust = (WALLET / "job.c").read_text(), (WALLET / "job.rs").read_text()
     return {"sources": [c, rust], "modules": [base64.b64encode(m).decode() for m in (build.compile_c(c), build.compile_rust(rust))]}
 

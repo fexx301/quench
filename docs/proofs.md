@@ -11,7 +11,7 @@ valid: the Rust matches the C on every input of up to 26 bytes, at every output 
 
 Those are more than 10^62 inputs. Nobody will ever test them all. That is one of the easier programs, though: on most of the subnet's live
 tasks the included prover stops at [1 to 4 bytes](#why-a-market-needs-this). When a function always takes the same number of bytes, a proof can
-leave nothing out: [this one](../examples/trezor) covers every signature that Trezor's wallet can encode. [Check one in your browser](https://quenchai.duckdns.org/playground),
+leave nothing out: [these two](../examples/trezor) cover every input of the core of Keccak, and every signature that Trezor's wallet can encode. [Check one in your browser](https://quenchai.duckdns.org/playground),
 or read the [proofs for all six functions the testnet has paid for](proofs/README.md).
 
 ## Why a market needs this
