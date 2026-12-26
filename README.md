@@ -85,6 +85,9 @@ when it refuses one.
 [The example](examples/cjson) is cJSON's complete parser, 13 functions, in safe Rust that has survived 5,000 hidden tests and a minute of
 fuzzing. One of its helpers, the decoder for `\u` escapes, is proven right for every input of up to 32 bytes.
 
+[Two functions of a hardware wallet](examples/trezor) are done as well. One turns a signature into the form that Bitcoin transactions carry. Its Rust
+is **proven right for every possible signature**.
+
 Have the Rust already? `quench check` compares it with your C on your own machine for free. For **$0.10** our server does the same and
 [signs a report](docs/service.md) that anyone can check without trusting you.
 
@@ -94,7 +97,7 @@ Have the Rust already? `quench check` compares it with your C on your own machin
 |---|---|
 | **A live testnet subnet.** A round every half hour, pay through Yuma consensus, and unearned pay burned | **Anyone but us.** We run every miner and validator. [Be the first](docs/join.md) |
 | **Money on chain.** 12 jobs and two batches settled through our escrow contract, with bonds and two-validator votes | **A paying customer.** Those fees were ours |
-| **Proofs** for all [six functions paid for on testnet](docs/proofs/README.md) | **Proofs for long inputs.** They reach 5 to 64 bytes so far, without floating point. Beyond that, surviving attack is evidence, not proof |
+| **Proofs** for all [six functions paid for on testnet](docs/proofs/README.md), and a complete one for [code from a hardware wallet](examples/trezor) | **Proofs for long inputs.** They reach 5 to 64 bytes so far, without floating point. Beyond that, surviving attack is evidence, not proof |
 
 ## For judges
 
@@ -114,6 +117,7 @@ A three-minute tour with everything in one place: **[quenchai.duckdns.org/judges
 | We say | You run |
 |---|---|
 | All six functions paid for on testnet have a proof | `python -m quench check-proof docs/proofs/dns_parse/job.c docs/proofs/dns_parse/job.rs docs/proofs/dns_parse/proof.qp.z` |
+| Our Rust for Trezor's signature encoder is right for every possible signature | `python -m quench check-proof examples/trezor/signature/job.c examples/trezor/signature/job.rs examples/trezor/signature/proof.qp.z` |
 | 23 of 23 attacks on the judge and the pay rules fail | `python scripts/attack_lab.py` |
 | The prover made no false claim in 103,800 comparisons with the real sandbox and 224 attacked proofs | `python scripts/prover_audit.py` ([method](docs/proofs.md#have-we-tried-to-catch-it-lying)) |
 | A job really settled on chain | `python -m quench check-cert docs/jobs/redis_multi_v4.json --anchor` |

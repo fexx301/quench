@@ -124,12 +124,34 @@ Measured on December 25, 2026 on the 29 open-source projects of the [unseen benc
 - Projects such as nginx, libuv and curl configure themselves for an operating system. They were parsed as they are in Git, without
   running their build, so parts of them do not compile here. Submodules were not fetched either, which costs mbedtls most of its code.
 - Being a job means that it can be judged fairly. It says nothing about how hard the translation is, and the automatic examples are weak for
-  functions with a strict input format. Pass a few real inputs with `--example`.
+  functions with a strict input format. Pass a few real inputs with `--example`, one text for each input of the function.
 
 Repeat it with `python scripts/extract_survey.py CHECKOUTS`.
+
+### Code that guards money
+
+The same count on December 26, 2026 for eight open-source projects that hold keys or sign for cryptocurrencies:
+
+| Project | Commit | Functions | Jobs |
+|---|---|---:|---:|
+| trezor/trezor-firmware, `crypto/` only | `f4aa818f` | 205 | 106 (52%) |
+| Zondax/ledger-zxlib | `2e5ff9c` | 76 | 26 (34%) |
+| bitcoin-core/secp256k1 | `813a75e` | 46 | 12 (26%) |
+| LedgerHQ/app-bitcoin-new | `4a81b95b` | 278 | 61 (22%) |
+| ElementsProject/libwally-core | `d0399b79` | 448 | 98 (22%) |
+| Zondax/ledger-polkadot | `ec357ecd` | 85 | 6 (7%) |
+| LedgerHQ/app-ethereum | `692cf0f7` | 324 | 16 (5%) |
+| Blockstream/Jade | `6c415a5d` | 1,063 | 51 (5%) |
+| **Together** | | **2,525** | **376 (15%)** |
+
+Wallets as a whole do not fit better than other C. Their **cryptography** does, because it is made of small functions over bytes. The programs around
+it call a vendor's kit that is not in the repository: 1,254 functions were refused for using something outside the project.
 
 ## A worked example
 
 [`examples/cjson`](../examples/cjson) holds two jobs taken out of cJSON this way, with safe Rust for both: its complete parser, which found
 no difference in 5,000 hidden tests and 60 seconds of fuzzing, and its `\u` escape decoder, which is proven for every input of up to
 32 bytes.
+
+[`examples/trezor`](../examples/trezor) holds two functions of a hardware wallet. One reads Bitcoin addresses. The other encodes signatures, and our Rust
+for it is proven for every signature there is.

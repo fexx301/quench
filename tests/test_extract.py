@@ -176,11 +176,24 @@ def test_examples_go_to_the_inputs_and_not_to_a_buffer_in_front_of_them(tmp_path
         extract.make(source, "both", ((b"1", b"2", b"3"),))
 
 
+def test_the_wallet_signature_is_proven_for_every_signature():
+    """examples/trezor/signature: 64 bytes in, always, so this proof leaves nothing out."""
+    d = ROOT / "examples/trezor/signature"
+    c, rust = (d / "job.c").read_text(), (d / "job.rs").read_text()
+    c_wasm, rust_wasm = build.compile_c(c), build.compile_rust(rust)
+    [row] = prove.check_all(c_wasm, rust_wasm, zlib.decompress((d / "proof.qp.z").read_bytes()))
+    assert row["bytes"] == 64
+    cases = job.load_examples((d / "examples.txt").read_text())
+    assert sandbox.Runner(c_wasm).run(*cases[0]).rc > 60 and job.run_tests(c, rust, cases)[1] is None
+    for right, wrong in ((">= 0x80", ">= 0x81"), ("i < 31", "i < 32"), ("(end - 2)", "(end - 1)")):
+        assert rust.count(right) == 1 and job.run_tests(c, rust.replace(right, wrong), cases)[1]
+
+
 @pytest.mark.parametrize("right,wrong", [("version == 0 { Encoding::Bech32 }", "version <= 16 { Encoding::Bech32 }"), ("bits >= 5 ||", "bits >= 8 ||"),
                                          ("(2..=40)", "(1..=40)"), ("is_ascii_uppercase) {", "is_ascii_control) {"), ("0x2bc830a3 =>", "0x2bc830a2 =>")])
 def test_the_wallet_example_holds_and_one_slip_in_it_shows(right, wrong):
-    """examples/trezor: the decoder that says who gets the bitcoin, tested with the official vectors of BIP 173 and BIP 350."""
-    c, rust, examples = ((ROOT / "examples/trezor" / f).read_text() for f in ("job.c", "job.rs", "examples.txt"))
+    """examples/trezor/address: the decoder that says who gets the bitcoin, tested with the official vectors of BIP 173 and BIP 350."""
+    c, rust, examples = ((ROOT / "examples/trezor/address" / f).read_text() for f in ("job.c", "job.rs", "examples.txt"))
     cases = job.hidden_tests(c, job.load_examples(examples), "example", 400)
     gate, fail = job.run_tests(c, rust, cases)
     assert gate.code == judge.ACCEPTED and fail is None
