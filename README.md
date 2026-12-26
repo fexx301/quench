@@ -107,10 +107,10 @@ A three-minute tour with everything in one place: **[quenchai.duckdns.org/judges
 |---|---|
 | Incentive mechanism, 30% | [How miners are paid](docs/MECHANISM.md): the faults that we and an outside review found in our own rules, and the fixes. `python scripts/attack_lab.py` runs 23 attacks, `python scripts/withholding.py` shows what hiding or planting a bug earns, and `python scripts/near_copies.py` what ten copies earn |
 | Technical execution, 25% | [The live subnet](https://quenchai.duckdns.org) · our own [prover and proof checker](prover), [fuzzer](engine) and [escrow contracts](contracts/src) · [every check that runs on each push](.github/workflows/ci.yml) |
-| Market relevance, 15% | [Who has this problem, and what they use today](docs/PITCH.md) · [how much real C we can take](docs/extract.md) |
+| Market relevance, 15% | [Who has this problem, and who buys first](docs/PITCH.md#who-buys-first) · [a wallet function, proven for every input](examples/trezor) · [how much real C we can take](docs/extract.md) |
 | Suitability for Bittensor, 10% | [Why Bittensor](#why-bittensor) |
 | Scalability and economics, 10% | [What it costs and who earns](docs/ECONOMICS.md) · [break-even model](docs/fee-market.md) |
-| Go-to-market, 10% | [The pitch](docs/PITCH.md) · [finding the first customers](docs/ACQUISITION.md) |
+| Go-to-market, 10% | [A check anyone can buy today for $0.10](docs/service.md) · [the pitch](docs/PITCH.md) · [finding the first customers](docs/ACQUISITION.md) |
 
 ### Check our numbers
 
@@ -137,8 +137,9 @@ python -m pytest -q                       # every test, attacks included
 
 ## Why Bittensor
 
-- **Checking needs strangers.** A test suite covers what its author thought of. A market pays people who gain only by finding what the
-  author missed.
+- **Checking needs strangers.** A company could run the same tests on its own servers. But whoever translates, tests and signs has every reason to
+  stop looking. Here, whoever finds the mistake takes the author's pay, and anybody with a better prover than ours can register and earn what it
+  leaves open.
 - **The work never runs out.** Proving the next length always takes a better prover or more computing, and checking it takes milliseconds.
   What nobody can prove yet is burned, so it stays worth solving.
 - **Validators can agree exactly.** Both programs run as sealed WebAssembly with a counted budget, so every honest validator gets the same

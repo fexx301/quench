@@ -6,8 +6,8 @@ On December 23, 2026, our AI miner's Rust passed all 120 hidden tests and was st
 that shows it, and the translator earned nothing for that answer. A team that trusted the tests would have shipped the bug.
 Judge that round again yourself with `python -m quench replay --block 8722380`.
 
-You don't have to take our word for good Rust either. [Open the playground](https://quenchai.duckdns.org/playground), press **Check every
-step** to replay a proof on your own device, or **Run all three** to watch a faulty translation give the wrong answer.
+You don't have to take our word for good Rust either. [Open the playground](https://quenchai.duckdns.org/playground#wallet) and press **Check every
+step**: your own device replays the proof that our Rust for a hardware wallet's signature encoder is right for every possible signature.
 
 ## The problem
 
@@ -74,10 +74,20 @@ Copying an earlier round's answer fails in 230 of 230 seed pairs. Live numbers a
 
 ## Who buys first
 
-Teams moving parsers and decoders out of C: embedded and firmware vendors, networking stacks, and
-open-source maintainers under memory-safety pressure. These functions fit Quench's entry point
-(`bytes in → bytes out`). Every task family on the subnet is one, from LEB128 and TLV to INI, CSV,
-JSON, UTF-8, DEFLATE, a tar lister and a Forth interpreter. Three families are upstream code taken verbatim: musl libc's DNS name decoder (`dn_expand`) and address parser (`inet_pton`), and the SipHash reference.
+**Teams with a few small C functions that must not be wrong.** Three groups, in the order we would call them:
+
+1. **Whoever ships code that guards keys or money.** Their cryptography is made of small functions over bytes, which is what we handle best: we can take
+   [106 of the 205 functions](extract.md#code-that-guards-money) in the crypto library of Trezor's hardware wallets. Our Rust for one of them, the
+   signature encoder of the Trezor One, is [proven for every possible signature](../examples/trezor), found by a search of under three minutes. Specialist firms
+   prove such code too, as projects done by experts. These teams also hold cryptocurrency already, so paying on a chain is not new to them. The rest of a
+   wallet fits less well: across eight wallet projects it is 376 of 2,525 functions, 15%, because their apps call a vendor's kit.
+2. **Rust consultancies** that are paid to migrate a C program, and have to defend the result in a review ([plan](ACQUISITION.md)).
+3. **Makers of firmware and network software** whose parsers read bytes from strangers: DNS, HTTP, URLs, config files.
+
+We have asked none of the first group yet, and nobody but us has bought anything. Trezor is an example, not a customer.
+
+**What they can buy today** is small on purpose: [a signed check for $0.10](service.md) of Rust that they already have. It needs no trust in our miners, and
+whoever tries it sees a proof or a counterexample in half a minute. The next step up is a [job](desk.md) with bonds and a bounty for breaking the result.
 
 **Wedge:** run Quench over well-known open-source C decoders and publish the certificates and the
 kills. Nine pieces of upstream code have already run on the live subnet (musl's `fnmatch`, `dn_comp`,
@@ -128,6 +138,15 @@ through a hosted front end that takes card payment and posts the TAO escrow on t
 
 ## Why Bittensor
 
+**Why not one company on its own servers?** It could run the same tests, and for a single job it may be cheaper. Two things would be missing:
+
+- **Somebody who gains when the answer is wrong.** A company that translates, tests and signs has every reason to stop looking. Here, whoever finds
+  the mistake takes the author's pay, and has no other way to earn it.
+- **Tools the company does not have.** Our prover stops at 4 bytes on 20 of the 23 live task families. A stranger with a better one can register
+  today, take the rewards that ours leaves open, and keep the method private. A company would have to find and hire that person first.
+
+That is the design. So far every miner is ours, so it is not a result yet.
+
 Quench aims to attract independent breakers by paying for counterexamples, and for proofs that there are none. The current testnet exercises both with one operator. On the live targets, no one
 method is enough: run alone, the symbolic tier catches every backdoor (152/152) but only 9 of 89 mutants,
 and the fuzzer catches every mutant but misses 33 backdoors ([breaker-split.md](breaker-split.md)).
@@ -145,7 +164,8 @@ successful method without deciding in advance which search strategy should win.
   Linux and macOS and requires identical hashes).
 - Emissions that pay for checking good work before customers arrive. Good models are rarely wrong, so a market that pays only for
   bugs leaves nobody to check. Quench pays for each input length proven first, and there is always a harder one.
-- Pay that cannot be gamed by owning more miners. Every fact has one price and is paid once, and what nobody earns is burned.
+- Pay that is hard to game by owning more miners. Every fact has one price and is paid once, [what translations have in common is paid
+  once](copying.md#near-copies-in-the-same-round), and what nobody earns is burned. A separate model call for each miner still gets past that.
 - dTAO, so the fee buyback ties customer revenue to the subnet.
 
 The [separate validator process](independent-validation.md) verifies bonded code and

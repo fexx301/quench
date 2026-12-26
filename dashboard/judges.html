@@ -157,13 +157,13 @@ td[data-label]::before{content:attr(data-label) " ";color:var(--ink-2);font:13px
     <div class="tag">Track 1 · Build a Subnet · NetUID 692</div>
     <h1>Can you trust a <em>Rust rewrite?</em></h1>
     <p>AI can rewrite C code in Rust, and it is usually right. Quench pays miners to catch it when it is wrong, and to prove it when it is right. On December 23 they caught a translation that had passed all 120 hidden tests.</p>
-    <div class="links"><a class="primary" href="/playground">Check a proof here →</a><a href="/studio">Run a live contest →</a><a href="https://youtu.be/4alrvOXZxxM">Watch the demo ↗</a></div>
+    <div class="links"><a class="primary" href="/playground#wallet">Check a proof here →</a><a href="/studio">Run a live contest →</a><a href="https://youtu.be/4alrvOXZxxM">Watch the demo ↗</a></div>
     <small id="health" role="status">Checking the latest validator round…</small>
   </div>
   <article class="card">
     <div class="tag">Three-minute tour</div>
     <ol class="tour">
-      <li><a href="/playground?job=redis_crc16">Check a proof, then try to cheat</a><p>Your browser replays every step in under a tenth of a second. Change one bit and it is refused.</p></li>
+      <li><a href="/playground#wallet">Check a proof, then try to cheat</a><p>Code from a hardware wallet, right for every possible signature. Your browser replays all 92,935 steps in about a second. Change one bit and it is refused.</p></li>
       <li><a href="/studio">Catch a planted bug</a><p>Start a live contest between two translations. Quench sabotaged one. Takes about ten seconds.</p></li>
       <li><a href="#unseen">See the unseen test</a><p>48 functions nobody chose by hand. Two kinds of miner solved 46.</p></li>
       <li><a href="#settlement">Follow the money</a><p>Three translations settled on testnet, with every receipt.</p></li>
@@ -197,12 +197,12 @@ td[data-label]::before{content:attr(data-label) " ";color:var(--ink-2);font:13px
   <div class="tag">Track 1 · Judging criteria</div>
   <h2>Follow the evidence.</h2>
   <div class="grid">
-    <article><h3>Incentive design · 30%</h3><p>Every fact has one price and is paid once: a translation, to its author or to whoever breaks it, and each proven length, to whoever proves it first. What nobody earns is burned.</p><a href="https://github.com/fexx301/quench/blob/main/docs/MECHANISM.md">Read the mechanism ↗</a></article>
+    <article><h3>Incentive design · 30%</h3><p>Every fact has one price and is paid once: a translation, to its author or to whoever breaks it, and each proven length, to whoever proves it first. Ten disguised copies of one translation earn about what one does. What nobody earns is burned.</p><a href="https://github.com/fexx301/quench/blob/main/docs/MECHANISM.md">Read the mechanism ↗</a></article>
     <article><h3>Technical execution · 25%</h3><p>A prover and proof checker written from scratch, with no dependencies. The checker also runs in your browser. Or download a complete HTTP library in safe Rust that passes its original test suite.</p><a href="/playground">Check a proof →</a></article>
-    <article><h3>Commercial potential · 15%</h3><p>The first proposed customers are Rust consultancies reviewing C migrations. The DNS reader is a self-initiated trial. Paying demand remains untested.</p><a href="/studio#pilot">See the pilot workflow →</a></article>
-    <article><h3>Suitability for Bittensor · 10%</h3><p>New translators can enter with different implementations. Quench uses subnet weights and testnet escrow to pay for results validators can reproduce.</p><a href="/operators">Try a participant role →</a></article>
+    <article><h3>Commercial potential · 15%</h3><p>We would first call teams whose C guards keys or money. We can take half of the crypto library in Trezor's wallets today, and one of its functions is proven for every input. Paying demand remains untested.</p><a href="https://github.com/fexx301/quench/blob/main/docs/PITCH.md#who-buys-first">Who buys first ↗</a></article>
+    <article><h3>Suitability for Bittensor · 10%</h3><p>A company could run the same tests, but whoever translates, tests and signs has every reason to stop looking. Here, whoever finds the mistake takes the author's pay, and a stranger with a better prover can register and earn what ours leaves open. So far every miner is ours.</p><a href="/operators">Try a participant role →</a></article>
     <article><h3>Scalability and economics · 10%</h3><p>The calculator shows how workload, participant count and hosting costs affect break-even. The inputs are assumptions. Test TAO payouts do not establish profitability.</p><a href="/studio#economics">Change the assumptions →</a></article>
-    <article><h3>Go-to-market · 10%</h3><p>Start with one public function, measure review time and ask whether the reviewer wants a second migration. The first external pilot is still open.</p><a href="https://github.com/fexx301/quench/blob/main/docs/ACQUISITION.md">Review the acquisition plan ↗</a></article>
+    <article><h3>Go-to-market · 10%</h3><p>Anyone can buy a signed check of their own Rust for $0.10 today, with Bittensor's own client. So far the only buyer was us. The next step is a pilot with one outside team.</p><a href="https://github.com/fexx301/quench/blob/main/docs/service.md">Buy a check ↗</a></article>
   </div>
 </section>
 <section id="more">
