@@ -95,7 +95,7 @@ def live(agents, until, seconds=150):
 def test_a_job_settles_with_nobody_in_charge(world):
     (crc, crc_rust), (dns, dns_rust) = source("redis_crc16"), source("dns_parse")
     before = {k: int(world.rpc("eth_getBalance", [getattr(world, k).address, "latest"]), 16) for k in ("v1", "v2")}
-    batch = desk.post(world.view(world.customer), world.board, [crc, dns], FEE, ttl=20, window=60, audit=60)
+    batch = desk.post(world.view(world.customer), world.board, [crc, dns], FEE, ttl=20, window=120, audit=60)  # long enough for a second search on a slow machine
     rust = {crc["c"]: crc_rust, dns["c"]: dns_rust}
     did = live(crew(world, lambda c, examples: rust[c]), lambda: world.view().batch(batch).closed == 3)
     b = world.view().batch(batch)

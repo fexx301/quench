@@ -705,7 +705,7 @@ def recheck(escrow: Escrow, board, breakers, number: int, say=print) -> bool:
     for idx in range(batch.bonds):
         bond, who = escrow.bond(number, idx), f"bond {idx}"
         if not bond.disclosed:
-            say(f"       {who}: {bond.owner} never published its Rust")
+            say(f"       {who}: {bond.owner} {'never published its Rust' if escrow.height() >= batch.review else 'has not published its Rust yet'}")
             continue
         sources, votes = board.get(f"{number}/{idx}/rust"), board.get(f"{number}/{idx}/votes")
         note(check_sources(sources, batch) == bond.root, f"{who}: the board holds the Rust that {bond.owner} committed to")
