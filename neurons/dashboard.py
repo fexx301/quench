@@ -513,7 +513,9 @@ def handler(log: Log, page: Path, rehearsals=None, board: OpenBoard | None = Non
             if path in ("/playground", "/play/runner.js"):
                 name, kind = ("playground.html", "text/html") if path == "/playground" else ("play/runner.js", "text/javascript")
                 return self._send(200, (page.parent / name).read_bytes(), kind + "; charset=utf-8")
-            if path in ("/play/proof.js", "/play/prover.wasm"):
+            if path == "/og.png":  # the picture that a shared link shows
+                return self._send(200, (page.parent / "og.png").read_bytes(), "image/png")
+            if path in ("/play/proof.js", "/play/wall.js", "/play/prover.wasm"):
                 kind = "text/javascript; charset=utf-8" if path.endswith(".js") else "application/wasm"
                 return self._send(200, (page.parent / path[1:]).read_bytes(), kind)
             if path == "/play/proofs.json":

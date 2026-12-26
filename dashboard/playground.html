@@ -6,6 +6,14 @@
 <title>Quench · Playground</title>
 <meta name="description" content="Live rounds of Quench, a Bittensor subnet that turns C into safe Rust and pays breakers to prove translations wrong.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='40 40 600 600'%3E%3Cstyle%3Epath%7Bfill:%230B0C0E%7D%40media (prefers-color-scheme:dark)%7Bpath%7Bfill:%23F2F4F7%7D%7D%3C/style%3E%3Cdefs%3E%3Cmask id='c' maskUnits='userSpaceOnUse'%3E%3Crect width='680' height='680' fill='%23fff'/%3E%3Cpolygon points='222,350 452,350 728,626 498,626' fill='%23000'/%3E%3C/mask%3E%3C/defs%3E%3Cpath mask='url(%23c)' fill='%230B0C0E' fill-rule='evenodd' d='M 224,44 H 376 A 180,180 0 0 1 556,224 V 376 A 180,180 0 0 1 376,556 H 224 A 180,180 0 0 1 44,376 V 224 A 180,180 0 0 1 224,44 Z M 224,136 H 376 A 88,88 0 0 1 464,224 V 376 A 88,88 0 0 1 376,464 H 224 A 88,88 0 0 1 136,376 V 224 A 88,88 0 0 1 224,136 Z'/%3E%3Cpolygon fill='%23E85D2A' points='274,350 400,350 636,586 510,586'/%3E%3C/svg%3E">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Right for every input?">
+<meta property="og:description" content="Replay a proof in your own browser, change one bit of it, and watch it fail.">
+<meta property="og:url" content="https://quenchai.duckdns.org/playground">
+<meta property="og:image" content="https://quenchai.duckdns.org/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <style>
 @font-face { font-family: "IBM Plex Sans"; font-weight: 400 600; font-display: swap; src: url(/fonts/IBMPlexSans.woff2) format("woff2"); }
 @font-face { font-family: "IBM Plex Mono"; font-weight: 400; font-display: swap; src: url(/fonts/IBMPlexMono-400.woff2) format("woff2"); }
@@ -45,7 +53,7 @@ body::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-i
 a { color: inherit; }
 button { font: inherit; color: inherit; }
 code { font-family: var(--mono); font-size: .9em; }
-.wrap { position: relative; z-index: 1; max-width: 1320px; margin: 0 auto; padding: 0 28px 56px; }
+.wrap { position: relative; z-index: 1; max-width: 1200px; margin: 0 auto; padding: 0 28px 56px; }
 
 /* header */
 .top { display: flex; align-items: center; gap: 16px; padding: 22px 0; }
@@ -100,6 +108,30 @@ pre {white-space:pre;overflow:auto;max-height:430px;background:var(--bg-2);paddi
 .top .pages a:hover{color:var(--ink)}
 .top .pages a[aria-current]{color:var(--ink);box-shadow:0 2px var(--ember)}
 @media(max-width:480px){.pages{gap:4px 11px;font-size:13.5px}}
+/* the proof, as a wall of its steps */
+.proof{min-width:0;padding:28px}
+.proof .tag{font:500 12px/1.5 var(--mono);color:var(--ember);letter-spacing:.06em;text-transform:uppercase;margin-bottom:14px}
+.proof p{max-width:74ch}
+.proof h2,.proof .ask{font:400 clamp(30px,3.4vw,42px)/1.08 var(--serif);letter-spacing:-.02em;margin:0 0 6px}
+.proof [data-verdict] em{color:var(--steel)}
+.proof[data-state=bad] [data-verdict],.proof[data-state=bad] [data-verdict] em{color:var(--ember)}
+.proof [data-detail]{min-height:4.8em;font-size:15px;margin:0 0 16px}
+.proof canvas{display:block;width:100%;height:196px}
+.proof .pair{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);border:1px solid var(--line);border-radius:var(--r-sm);overflow:hidden;margin:0 0 16px}
+.proof .pair div{background:var(--bg-2);padding:10px 12px;min-width:0}
+.proof .pair b{display:block;font:500 12px/1.5 var(--mono);color:var(--ink-2);margin-bottom:4px}
+.proof .pair code{display:block;white-space:pre;overflow:hidden;text-overflow:ellipsis;font:400 12px/1.6 var(--mono);color:var(--ink)}
+.proof .press{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+.proof .press button{cursor:pointer;font-weight:500;border-radius:var(--r-sm);padding:12px 18px;border:1px solid var(--line);background:var(--panel-2);color:var(--ink)}
+.proof .press button:hover{border-color:var(--steel)}
+.proof .press [data-check]{background:var(--ember);border-color:var(--ember);color:#160a04;font-weight:600}
+.proof .press [data-check]:hover{background:var(--ember-2);border-color:var(--ember-2)}
+.proof .press button:disabled{opacity:.55;cursor:wait}
+.proof details{margin-top:14px;padding:0}
+.proof pre{white-space:pre;overflow:auto;max-height:340px;background:var(--bg-2);padding:14px;border-radius:var(--r-sm);font:400 13px/1.6 var(--mono)}
+@media(max-width:480px){.proof .pair{grid-template-columns:1fr}}
+@media(max-width:760px){.proof{padding:16px}}
+select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%237f8790' stroke-width='1.6'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center;padding-right:38px!important}
 </style>
 </head>
 <body>
@@ -113,6 +145,21 @@ pre {white-space:pre;overflow:auto;max-height:430px;background:var(--bg-2);paddi
     <div class="pages"><a href="/judges">Evidence</a><a href="/studio">Studio</a><a href="/playground" aria-current="page">Playground</a><a href="/operators">Operators</a><a href="/">Dashboard</a></div>
   </header>
   <main>
+    <section class="proof" style="margin-top:34px" id="wallet" data-steps="191178">
+      <div class="tag">Try it now · nothing to install</div>
+      <div class="ask" data-verdict role="status">Right for <em>every</em> input?</div>
+      <p data-detail>This C is in Trezor's hardware wallets, and Ethereum addresses are built on it. We wrote it again in safe Rust. Below is the proof that both always do the same: 191,178 steps.</p>
+      <div class="pair" aria-hidden="true">
+        <div><b>C</b><code>A[0 + i] ^= ~A1 &amp; A[2 + i];
+A[1 + i] ^= ~A[2 + i] &amp; A[3 + i];</code></div>
+        <div><b>Safe Rust</b><code>a[row + x] = b[row + x]
+  ^ (!b[row + (x + 1) % 5] &amp; …</code></div>
+      </div>
+      <canvas data-wall aria-hidden="true"></canvas>
+      <div class="press"><button data-check>Check every step →</button><button data-damage>Change one bit first</button></div>
+      <details><summary>Read both programs</summary><h3>C, from trezor-firmware</h3><pre data-c></pre><h3>Safe Rust, written for this example</h3><pre data-rust></pre>
+        <p>Trezor has nothing to do with this page. <a href="https://github.com/fexx301/quench/tree/main/examples/trezor">How the example was made ↗</a></p></details>
+    </section>
     <div class="intro">
       <div><h1>Find the <em>mismatch.</em></h1>
         <p>Two Rust rewrites passed the original tests. Run a breaker's input against both.</p></div>
@@ -148,15 +195,6 @@ pre {white-space:pre;overflow:auto;max-height:430px;background:var(--bg-2);paddi
         <button id="misuse">Use it for UID 4's Rust</button></div>
       <code id="proof-cli"></code>
     </section>
-    <section id="wallet">
-      <div class="line"><h2>Every input there is</h2><button class="primary" id="wallet-prove">Check every step →</button></div>
-      <p>Ethereum's Keccak-256 and SHA-3 are built on one function that always takes 200 bytes. This is the C for it in Trezor's hardware wallets. Our safe
-        Rust is proven to do the same for <b>every possible input</b>, and there are more of them than atoms in the universe.</p>
-      <p role="status" id="wallet-status">Your browser downloads the proof, 0.7 MB, and replays it. No server judges it.</p>
-      <div class="actions"><button id="wallet-damage">Change one bit of it first</button></div>
-      <details><summary>Read both programs</summary><h3>C, from trezor-firmware</h3><pre id="wallet-c"></pre><h3>Safe Rust, written for this example</h3><pre id="wallet-rust"></pre></details>
-      <p>Trezor has nothing to do with this page. <a href="https://github.com/fexx301/quench/tree/main/examples/trezor">How the example was made</a></p>
-    </section>
     <section>
       <div class="line"><h2>Replay the certificate tests</h2><button id="verify">Replay 400 cases + witness</button></div>
       <p id="checks" role="status">Run the archived survivor tests and reproduce the staged fault in your browser.</p>
@@ -176,7 +214,7 @@ function stop() {
   clearTimeout(timeout);
   worker?.terminate();
   worker = null;
-  for (const b of document.querySelectorAll('button')) b.disabled = !bundle;
+  for (const b of document.querySelectorAll('button:not(#wallet button)')) b.disabled = !bundle;
 }
 function clear() {
   stop();
@@ -202,7 +240,7 @@ function run(verify=false) {
   const msg = $(verify ? 'checks' : 'status');
   const fail = text => { stop(); msg.textContent = text; };
   msg.textContent = verify ? 'Checking the archived cases…' : 'Running WebAssembly…';
-  for (const b of document.querySelectorAll('button')) b.disabled = true;
+  for (const b of document.querySelectorAll('button:not(#wallet button)')) b.disabled = true;
   try {
     worker = new Worker('/play/runner.js');
     timeout = setTimeout(() => fail('Execution timed out. Restore the witness and retry.'), 15000);
@@ -227,7 +265,7 @@ const packed = {};  // each proof is fetched once
 async function prove({damage=false, uid=1}={}) {
   if (!bundle) return;
   const name = $('job').value, msg = $('proof-status'), row = (await proofs).find(p => p.name === name);
-  for (const b of document.querySelectorAll('button')) b.disabled = true;
+  for (const b of document.querySelectorAll('button:not(#wallet button)')) b.disabled = true;
   msg.className = ''; msg.textContent = 'Downloading the proof and replaying it…';
   const end = (cls, text) => { stop(); msg.className = cls; msg.textContent = text; };
   try {
@@ -239,25 +277,6 @@ async function prove({damage=false, uid=1}={}) {
       ? end('good', `Valid. ${data.lemmas.toLocaleString('en')} steps replayed on this device in ${Math.max(1, Math.round(data.ms))} ms. On every input of up to ${data.bytes} bytes, UID 1's Rust does exactly what the C does.`)
       : end('bad', `Refused: ${data.why}.` + (damage ? ' One changed bit is enough.' : uid !== 1 ? ' A proof is tied to the exact two programs it speaks about.' : ''));
     worker.postMessage({c: bundle.modules[0], rust: bundle.modules[uid === 1 ? 1 : 2], packed: packed[name], damage});
-  } catch (e) { end('bad', e.message); }
-}
-const wallet = fetch('/play/wallet.json').then(r => r.json());
-wallet.then(w => { $('wallet-c').textContent = w.sources[0]; $('wallet-rust').textContent = w.sources[1]; })
-  .catch(() => { $('wallet-status').textContent = 'Cannot load this example. Reload to try again.'; });
-async function proveWallet(damage) {
-  const msg = $('wallet-status'), end = (cls, text) => { stop(); msg.className = cls; msg.textContent = text; };
-  for (const b of document.querySelectorAll('button')) b.disabled = true;
-  msg.className = ''; msg.textContent = packed.wallet ? 'Replaying the proof…' : 'Downloading the proof and replaying it…';
-  try {
-    const [c, rust] = (await wallet).modules;
-    packed.wallet ??= await fetch('/play/wallet.qp.z').then(r => { if (!r.ok) throw Error('Proof unavailable.'); return r.arrayBuffer(); });
-    worker = new Worker('/play/proof.js');
-    timeout = setTimeout(() => end('bad', 'This took over a minute here. Try the command in the README.'), 60000);
-    worker.onerror = () => end('bad', 'Browser worker unavailable. Try the command in the README.');
-    worker.onmessage = ({data}) => data.result === 'valid'
-      ? end('good', `Valid. ${data.lemmas.toLocaleString('en')} steps replayed on this device in ${Math.max(1, Math.round(data.ms))} ms. For every input there is, this Rust does exactly what the C does.`)
-      : end('bad', `Refused: ${data.why}.` + (damage ? ' One changed bit is enough.' : ''));
-    worker.postMessage({c, rust, packed: packed.wallet, damage});
   } catch (e) { end('bad', e.message); }
 }
 async function load() {
@@ -301,9 +320,8 @@ $('verify').onclick = () => run(true);
 $('prove').onclick = () => prove();
 $('damage').onclick = () => prove({damage:true});
 $('misuse').onclick = () => prove({uid:4});
-$('wallet-prove').onclick = () => proveWallet(false);
-$('wallet-damage').onclick = () => proveWallet(true);
 load();
 </script>
+<script src="/play/wall.js"></script>
 </body>
 </html>

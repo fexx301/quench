@@ -22,3 +22,14 @@ def test_detail_starts_folded_and_linked_studies_exist():
     for target in re.findall(r'href="#([\w-]+)"', judges):
         assert f'id="{target}"' in judges
     assert 'href="/judges#settlement"' in (PAGES / "studio.html").read_text()
+
+
+def test_a_shared_link_shows_a_picture_and_says_what_the_page_is():
+    from neurons.dashboard import ROOT
+    assert (PAGES / "og.png").read_bytes()[:8] == b"\x89PNG\r\n\x1a\n" and '"/og.png"' in (ROOT / "neurons/dashboard.py").read_text()
+    titles = set()
+    for name, route in ROUTES.items():
+        page = (PAGES / f"{name}.html").read_text()
+        assert 'content="https://quenchai.duckdns.org/og.png"' in page and f'og:url" content="https://quenchai.duckdns.org{route}"' in page
+        titles.add(re.search(r'og:title" content="([^"]+)"', page)[1])
+    assert len(titles) == len(ROUTES)

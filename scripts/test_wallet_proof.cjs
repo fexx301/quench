@@ -7,6 +7,8 @@ const replay = async (c, rust, p) => check((await WebAssembly.instantiate(read('
   const good = await replay(...modules, proof);
   assert.equal(good.result, 'valid');
   assert.equal(good.bytes, 200);
+  for (const page of ['judges', 'playground'])  // the wall has a square for each stretch of these steps
+    assert.match(read(`dashboard/${page}.html`).toString(), new RegExp(`id="wallet" data-steps="${good.lemmas}"`));
   for (const at of [100, proof.length >> 1, proof.length - 5]) {
     const bad = proof.slice();
     bad[at] ^= 1;

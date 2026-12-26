@@ -4,8 +4,16 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Quench · Evidence for Track 1</title>
-<meta name="description" content="Run a migrated DNS crate, review testnet settlement and compare model costs on Bittensor testnet subnet 692.">
+<meta name="description" content="AI can rewrite C code in Rust. Quench pays miners to catch it when it is wrong, and to prove it when it is right. Check a proof in your browser.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='40 40 600 600'%3E%3Cstyle%3Epath%7Bfill:%230B0C0E%7D%40media (prefers-color-scheme:dark)%7Bpath%7Bfill:%23F2F4F7%7D%7D%3C/style%3E%3Cdefs%3E%3Cmask id='c' maskUnits='userSpaceOnUse'%3E%3Crect width='680' height='680' fill='%23fff'/%3E%3Cpolygon points='222,350 452,350 728,626 498,626' fill='%23000'/%3E%3C/mask%3E%3C/defs%3E%3Cpath mask='url(%23c)' fill='%230B0C0E' fill-rule='evenodd' d='M 224,44 H 376 A 180,180 0 0 1 556,224 V 376 A 180,180 0 0 1 376,556 H 224 A 180,180 0 0 1 44,376 V 224 A 180,180 0 0 1 224,44 Z M 224,136 H 376 A 88,88 0 0 1 464,224 V 376 A 88,88 0 0 1 376,464 H 224 A 88,88 0 0 1 136,376 V 224 A 88,88 0 0 1 224,136 Z'/%3E%3Cpolygon fill='%23E85D2A' points='274,350 400,350 636,586 510,586'/%3E%3C/svg%3E">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Can you trust a Rust rewrite?">
+<meta property="og:description" content="Miners are paid to break it, or to prove it right. Check a proof for every possible input in your own browser.">
+<meta property="og:url" content="https://quenchai.duckdns.org/judges">
+<meta property="og:image" content="https://quenchai.duckdns.org/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta name="twitter:card" content="summary_large_image">
 <style>
 @font-face { font-family: "IBM Plex Sans"; font-weight: 400 600; font-display: swap; src: url(/fonts/IBMPlexSans.woff2) format("woff2"); }
 @font-face { font-family: "IBM Plex Mono"; font-weight: 400; font-display: swap; src: url(/fonts/IBMPlexMono-400.woff2) format("woff2"); }
@@ -45,7 +53,7 @@ body::before { content: ""; position: fixed; inset: 0; pointer-events: none; z-i
 a { color: inherit; }
 button { font: inherit; color: inherit; }
 code { font-family: var(--mono); font-size: .9em; }
-.wrap { position: relative; z-index: 1; max-width: 1320px; margin: 0 auto; padding: 0 28px 56px; }
+.wrap { position: relative; z-index: 1; max-width: 1200px; margin: 0 auto; padding: 0 28px 56px; }
 
 /* header */
 .top { display: flex; align-items: center; gap: 16px; padding: 22px 0; }
@@ -58,7 +66,7 @@ h1 { font:400 clamp(44px,5vw,72px)/1 var(--serif); letter-spacing:-.025em; margi
 h1 em, a, .good {color:var(--steel)}
 header {border-bottom:1px solid var(--line)}
 p {color:var(--ink-2);margin:5px 0}
-.wrap{max-width:1120px}
+.wrap{max-width:1200px}
 .top, .links{display:flex;gap:20px;flex-wrap:wrap;align-items:center}
 .top a,.links a{text-decoration:none;font-weight:500}
 a{text-underline-offset:3px}
@@ -140,6 +148,35 @@ td[data-label]::before{content:attr(data-label) " ";color:var(--ink-2);font:13px
 .top .pages a:hover{color:var(--ink)}
 .top .pages a[aria-current]{color:var(--ink);box-shadow:0 2px var(--ember)}
 @media(max-width:480px){.pages{gap:4px 11px;font-size:13.5px}}
+/* the proof, as a wall of its steps */
+.proof{min-width:0}
+.proof h2,.proof .ask{font:400 clamp(30px,3.4vw,42px)/1.08 var(--serif);letter-spacing:-.02em;margin:0 0 6px}
+.proof [data-verdict] em{color:var(--steel)}
+.proof[data-state=bad] [data-verdict],.proof[data-state=bad] [data-verdict] em{color:var(--ember)}
+.proof [data-detail]{min-height:4.8em;font-size:15px;margin:0 0 16px}
+.proof canvas{display:block;width:100%;height:196px}
+.proof .pair{display:grid;grid-template-columns:1fr 1fr;gap:1px;background:var(--line);border:1px solid var(--line);border-radius:var(--r-sm);overflow:hidden;margin:0 0 16px}
+.proof .pair div{background:var(--bg-2);padding:10px 12px;min-width:0}
+.proof .pair b{display:block;font:500 12px/1.5 var(--mono);color:var(--ink-2);margin-bottom:4px}
+.proof .pair code{display:block;white-space:pre;overflow:hidden;text-overflow:ellipsis;font:400 12px/1.6 var(--mono);color:var(--ink)}
+.proof .press{display:flex;gap:10px;flex-wrap:wrap;margin-top:18px}
+.proof .press button{cursor:pointer;font-weight:500;border-radius:var(--r-sm);padding:12px 18px;border:1px solid var(--line);background:var(--panel-2);color:var(--ink)}
+.proof .press button:hover{border-color:var(--steel)}
+.proof .press [data-check]{background:var(--ember);border-color:var(--ember);color:#160a04;font-weight:600}
+.proof .press [data-check]:hover{background:var(--ember-2);border-color:var(--ember-2)}
+.proof .press button:disabled{opacity:.55;cursor:wait}
+.proof details{margin-top:14px;padding:0}
+.proof pre{white-space:pre;overflow:auto;max-height:340px;background:var(--bg-2);padding:14px;border-radius:var(--r-sm);font:400 13px/1.6 var(--mono)}
+@media(max-width:480px){.proof .pair{grid-template-columns:1fr}}
+@media(max-width:760px){.proof{padding:16px}}
+.tourline{display:grid;grid-template-columns:repeat(4,1fr);gap:0 28px}
+.tourline li,.tourline li:first-child{border-top:1px solid var(--line);padding-top:16px}
+.tourline p{font-size:15px;margin:4px 0 0}
+.hero{align-items:start}.hero>div{padding-top:34px}
+@media(max-width:1000px){.tourline{grid-template-columns:1fr 1fr}}
+@media(max-width:860px){.hero>div{padding-top:0}}
+@media(max-width:560px){.tourline{grid-template-columns:1fr}}
+select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%237f8790' stroke-width='1.6'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E");background-repeat:no-repeat;background-position:right 14px center;padding-right:38px!important}
 </style>
 </head>
 <body>
@@ -157,18 +194,33 @@ td[data-label]::before{content:attr(data-label) " ";color:var(--ink-2);font:13px
     <div class="tag">Track 1 · Build a Subnet · NetUID 692</div>
     <h1>Can you trust a <em>Rust rewrite?</em></h1>
     <p>AI can rewrite C code in Rust, and it is usually right. Quench pays miners to catch it when it is wrong, and to prove it when it is right. On December 23 they caught a translation that had passed all 120 hidden tests.</p>
-    <div class="links"><a class="primary" href="/playground#wallet">Check a proof here →</a><a href="/studio">Run a live contest →</a><a href="https://youtu.be/4alrvOXZxxM">Watch the demo ↗</a></div>
+    <div class="links"><a class="primary" href="/studio">Run a live contest →</a><a href="https://youtu.be/4alrvOXZxxM">Watch the demo ↗</a></div>
     <small id="health" role="status">Checking the latest validator round…</small>
   </div>
-  <article class="card">
-    <div class="tag">Three-minute tour</div>
-    <ol class="tour">
-      <li><a href="/playground#wallet">Check a proof, then try to cheat</a><p>The hash function behind Ethereum addresses, right for every possible input. Your browser replays all 191,178 steps in about a second. Change one bit and it is refused.</p></li>
+  <article class="card proof" id="wallet" data-steps="191178">
+      <div class="tag">Try it now · nothing to install</div>
+      <div class="ask" data-verdict role="status">Right for <em>every</em> input?</div>
+      <p data-detail>This C is in Trezor's hardware wallets, and Ethereum addresses are built on it. We wrote it again in safe Rust. Below is the proof that both always do the same: 191,178 steps.</p>
+      <div class="pair" aria-hidden="true">
+        <div><b>C</b><code>A[0 + i] ^= ~A1 &amp; A[2 + i];
+A[1 + i] ^= ~A[2 + i] &amp; A[3 + i];</code></div>
+        <div><b>Safe Rust</b><code>a[row + x] = b[row + x]
+  ^ (!b[row + (x + 1) % 5] &amp; …</code></div>
+      </div>
+      <canvas data-wall aria-hidden="true"></canvas>
+      <div class="press"><button data-check>Check every step →</button><button data-damage>Change one bit first</button></div>
+      <details><summary>Read both programs</summary><h3>C, from trezor-firmware</h3><pre data-c></pre><h3>Safe Rust, written for this example</h3><pre data-rust></pre>
+        <p>Trezor has nothing to do with this page. <a href="https://github.com/fexx301/quench/tree/main/examples/trezor">How the example was made ↗</a></p></details>
+    </article>
+</section>
+<section>
+  <div class="tag">Three-minute tour</div>
+  <ol class="tour tourline">
+      <li><a href="#wallet">Check a proof, then try to cheat</a><p>Right above. Your browser replays all 191,178 steps in about a second. Change one bit and it is refused.</p></li>
       <li><a href="/studio">Catch a planted bug</a><p>Start a live contest between two translations. Quench sabotaged one. Takes about ten seconds.</p></li>
       <li><a href="#unseen">See the unseen test</a><p>48 functions nobody chose by hand. Two kinds of miner solved 46.</p></li>
       <li><a href="#settlement">Follow the money</a><p>Three translations settled on testnet, with every receipt.</p></li>
     </ol>
-  </article>
 </section>
 <section id="proofs">
   <div class="tag">Break it or prove it · December 25, 2026</div>
@@ -260,6 +312,7 @@ td[data-label]::before{content:attr(data-label) " ";color:var(--ink-2);font:13px
 </main>
 <footer>Quench · Bittensor testnet 692 · <a href="https://github.com/fexx301/quench">Source repository ↗</a></footer>
 </div>
+<script src="/play/wall.js" defer></script>
 <script src="/judges.js"></script>
 </body>
 </html>
