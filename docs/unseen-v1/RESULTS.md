@@ -34,6 +34,8 @@ refuses every number. Haiku wrote what the 64-bit program does and was marked wr
 - **Haiku's other two mistakes are real** on both kinds of machine: a table of sizes in LibTomCrypt that it left at zero, and a character set in libexpat's `getXMLCharset`.
 - **The other three of the four** were solved by both translators as our 32-bit build behaves. On a 64-bit machine those translations would be wrong for some inputs.
 - The numbers above stay as they were scored under the locked rules.
+- **What came of it:** `quench extract --bits 64` checks C as a 64-bit machine runs it since December 30, 2026. `ngx_atoi` gives the same answers there as in nginx, and our own translation of it is
+  proven right for every input of up to 4 bytes. [How it was tested](../extract.md#what-is-compared-and-what-is-not).
 
 ## What this does not show
 

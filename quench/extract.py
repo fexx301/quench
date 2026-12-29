@@ -1,6 +1,6 @@
 """Turn one function of a real C project into a job: a single C file with the byte-buffer interface, and example inputs.
 
-  python -m quench extract src/packet.c parse_header [--example TEXT ...] -o jobs/parse_header
+  python -m quench extract src/packet.c parse_header [--bits 64] [--example TEXT ...] -o jobs/parse_header
 
 clang parses the file. The function, everything it needs from the project, and a harness built from its parameter types become
 one file that compiles alone. The harness reads each argument from the input bytes and writes everything the caller could see
@@ -10,7 +10,7 @@ What it understands: integers, enums and floating point; byte buffers with or wi
 pointer to such a pointer (a cursor); numbers and arrays of them by pointer; structs of all of these, by pointer or by value;
 results that are numbers, structs, or pointers into the arguments or to text. Callbacks and links to objects it cannot build are
 left empty and named as such: a function that needs them fails its checks instead of becoming a job. Not unions, files or variable
-arguments. scripts/unseen.py holds the older, narrower rules and stays as it was, because a published test set was drawn with it.
+arguments. Everything is built for a 32-bit machine. With --bits 64 the same build computes with the sizes of a 64-bit one. scripts/unseen.py holds the older, narrower rules and stays as it was, because a published test set was drawn with it.
 """
 from __future__ import annotations
 
@@ -37,6 +37,31 @@ KINDS = {"_Bool": (1, False), "bool": (1, False), "char": (1, True), "signed cha
          "unsigned short": (2, False), "int": (4, True), "unsigned int": (4, False), "long": (4, True), "unsigned long": (4, False),
          "long long": (8, True), "unsigned long long": (8, False)}
 BYTES = {"char", "signed char", "unsigned char"}
+# For --bits 64, what the headers and every #if of a project see. The compiler itself stays the same.
+MACHINE_64 = {**{f"__{x}_MAX__": "9223372036854775807L" for x in ("LONG", "PTRDIFF", "INTPTR")}, **{f"__{x}_MAX__": "18446744073709551615UL" for x in ("SIZE", "UINTPTR")},
+              **{f"__SIZEOF_{x}__": "8" for x in ("LONG", "POINTER", "SIZE_T", "PTRDIFF_T")}, **{f"__{x}_WIDTH__": "64" for x in ("LONG", "SIZE", "PTRDIFF", "INTPTR", "UINTPTR", "POINTER")},
+              "__LP64__": "1", "_LP64": "1"}
+LIMITS_64 = "".join(f"#undef {k}\n#define {k} {v}\n" for k, v in {  # stdint.h has these as fixed numbers
+    "SIZE_MAX": "__SIZE_MAX__", "UINTPTR_MAX": "__UINTPTR_MAX__", "INTPTR_MAX": "__INTPTR_MAX__", "INTPTR_MIN": "(-__INTPTR_MAX__ - 1)",
+    "PTRDIFF_MAX": "__PTRDIFF_MAX__", "PTRDIFF_MIN": "(-__PTRDIFF_MAX__ - 1)"}.items())
+WIDE = re.compile(r"""  "(?:\\.|[^"\\])*" | '(?:\\.|[^'\\])*' | /\*.*?\*/ | //[^\n]*
+  | \b0[xX][\da-fA-F.]+[pP][+-]?\d+[fFlL]? | (?:\b\d+\.\d*|\.\d+|\b\d+(?=[eE]))(?:[eE][+-]?\d+)?[fFlL]?
+  | (?P<number>\b(?:0[xX][\da-fA-F]+|\d+)[uUlL]*\b) | \blong\s+(?:long|double)\b | (?P<long>\blong\b) | (?P<most>\b__LONG_MAX__\b)
+  | (?P<size>\b(?:sizeof|_Alignof|__alignof__|__alignof|__builtin_offsetof)\b) """, re.X | re.S)
+HEAD_64 = """/* This C computes as on a 64-bit machine: long, size_t and their kin have 64 bits. Only pointers stay short. */
+typedef unsigned long long q_size_t, q_uintptr_t;
+typedef long long q_ptrdiff_t, q_intptr_t;
+static inline size_t q_fit(q_size_t n) { if (n >> 32) __builtin_trap(); return (size_t)n; }
+#define memcpy(d, s, n) memcpy(d, s, q_fit(n))
+#define memmove(d, s, n) memmove(d, s, q_fit(n))
+#define memset(d, c, n) memset(d, c, q_fit(n))
+#define memcmp(a, b, n) memcmp(a, b, q_fit(n))
+#define strnlen(s, n) strnlen(s, q_fit(n))
+#define size_t q_size_t
+#define uintptr_t q_uintptr_t
+#define ptrdiff_t q_ptrdiff_t
+#define intptr_t q_intptr_t
+"""
 ASIDE = re.compile(r"(^|/)(tests?|examples?|fuzz\w*|bench\w*|demos?|node_modules|\.git)(/|$)", re.I)  # not the library itself
 UNNAMED = re.compile(r"(?:struct|union) \((?:unnamed|anonymous)[^)]*\)(?:\[(\d+)\])?")
 PROVIDED = {"memcpy", "memmove", "memset", "memcmp", "strnlen"}  # c_adapter.py supplies these with <string.h>
@@ -85,6 +110,24 @@ class Unsupported(ValueError):
     """Why this function cannot be a job yet, in words for its owner."""
 
 
+def wide(c: str) -> str:
+    """The same C with `long` and what sizeof gives written out as 64 bits, so that our 32-bit build computes like a 64-bit machine."""
+    def put(m):
+        if m["long"]:
+            return "long long"
+        if m["size"]:
+            return f"(unsigned long long){m[0]}"
+        if m["most"]:
+            return "__LONG_LONG_MAX__"
+        return re.sub(r"(?<![lL])[lL](?![lL])", lambda x: x[0] * 2, m[0]) if m["number"] else m[0]
+    return WIDE.sub(put, c)
+
+
+def narrow(c: str) -> bool:
+    """Whether this C names a `long`, which has 32 bits in our build and 64 on most machines."""
+    return any(m["long"] for m in WIDE.finditer(c))
+
+
 def bare(q: str) -> str:
     q = re.sub(r"\b(const|volatile|restrict|__restrict|register|_Atomic)\b", " ", q)
     return re.sub(r"\s+", " ", re.sub(r"\s*\*\s*", " *", q)).strip()
@@ -93,8 +136,8 @@ def bare(q: str) -> str:
 class Project:
     """Where functions and tables are defined, for code that leaves its file. Files are parsed when first needed."""
 
-    def __init__(self, root: Path, include: list[Path] = ()):
-        root = root.resolve()
+    def __init__(self, root: Path, include: list[Path] = (), bits: int = 32):
+        root, self.bits = root.resolve(), bits
         own = lambda f: not ASIDE.search(f.relative_to(root).parent.as_posix())
         headers = {d for h in root.rglob("*.h") if own(h) for d in (h.parent, h.parent.parent) if d.is_relative_to(root)}
         self.include, self.parsed, self.where = [*include, *sorted(headers)], {}, collections.defaultdict(set)
@@ -113,7 +156,7 @@ class Project:
     def file(self, path: Path) -> "Source":
         path = Path(path).resolve()
         if path not in self.parsed:
-            self.parsed[path] = Source(path, self.include, self)
+            self.parsed[path] = Source(path, self.include, self, self.bits)
         return self.parsed[path]
 
     def owner(self, name: str) -> "tuple[Source, dict] | None":
@@ -129,8 +172,9 @@ class Project:
 class Source:
     """One parsed C file."""
 
-    def __init__(self, path: Path, include: list[Path] = (), project: Project | None = None):
-        self.path, self.project = path, project
+    def __init__(self, path: Path, include: list[Path] = (), project: Project | None = None, bits: int = 32):
+        self.path, self.project, self.bits = path, project, bits
+        self.kinds = KINDS if bits == 32 else {**KINDS, "long": (8, True), "unsigned long": (8, False)}
         zig = Path(build._zig_cc()[0])
         with tempfile.TemporaryDirectory() as t:
             env, stubs = {**os.environ, "ZIG_LOCAL_CACHE_DIR": t}, Path(t, "stubs")
@@ -138,6 +182,9 @@ class Source:
             flags = [x for d in include for x in ("-I", str(d))] + ["-include", "stdint.h"]
             flags += [f"-DHAVE_{h}_H=1" for h in ("STDINT", "INTTYPES", "STDDEF", "STDLIB", "STDIO", "STRING", "STRINGS", "CTYPE", "LIMITS", "MEMORY", "ERRNO", "SYS_TYPES")]
             flags += [f"-D_WASI_EMULATED_{x}" for x in ("SIGNAL", "MMAN", "PROCESS_CLOCKS", "GETPID")]  # lets those headers be read; calling into them is refused
+            if bits == 64:
+                Path(t, "limits_64.h").write_text(LIMITS_64)
+                flags += [x for k, v in MACHINE_64.items() for x in (f"-U{k}", f"-D{k}={v}")] + ["-U__ILP32__", "-U_ILP32", "-include", f"{t}/limits_64.h"]
             for _ in range(60):  # headers a project's own build would write, or that are missing here, count as empty
                 r = subprocess.run([str(zig), "cc", "--target=wasm32-wasi", "-E", "-P", "-w", "-I", str(path.parent), *flags, "-idirafter", str(stubs), str(path)],
                                    capture_output=True, timeout=60, env=env, cwd=t)
@@ -204,8 +251,8 @@ class Source:
                 return None
             if b in BYTES:
                 return ("byte",)
-            if b in KINDS:
-                return "int", *KINDS[b], b
+            if b in self.kinds:
+                return "int", *self.kinds[b], b
             if b in ("float", "double"):
                 return "float", 4 if b == "float" else 8
             if b.startswith("enum "):
@@ -219,15 +266,24 @@ class Source:
         return None
 
     def signature(self, q: str) -> str:
-        """The shape of a callback type: its result and arguments as p(ointer), i(nteger of four bytes), v(oid) or ?."""
+        """The shape of a callback type: its result and arguments as p(ointer), i(nteger of four bytes), l(ong one of 64 bits), v(oid) or ?."""
         for _ in range(16):
             if m := re.fullmatch(r"(.+?)\(\*(?:const)?\)\(([^()]*)\)", q):
                 def shape(x: str) -> str:
                     t = self.resolve(x)
-                    return "v" if bare(x) == "void" else "p" if "*" in x or t and t[0] == "ptr" or self.is_pointer(x) else "i" if t and t[0] == "int" and t[1] == 4 else "?"
+                    return "v" if bare(x) == "void" else "p" if "*" in x or t and t[0] == "ptr" or self.is_pointer(x) else \
+                        "i" if t and t[0] == "int" and t[1] == 4 else "l" if t and t[0] == "int" and t[1] == 8 and self.bits == 64 else "?"
                 return shape(m[1]) + ":" + "".join(shape(x) for x in m[2].split(","))
             q = self.types.get(bare(q), "")
         return ""
+
+    def with_pointers(self, q: str, depth: int = 0) -> bool:
+        """Whether something of this type has another size on a 64-bit machine because of the pointers in it."""
+        t = self.resolve(q)
+        if t is None:
+            return "*" in q or "(" in q or self.is_pointer(q)
+        return t[0] == "ptr" or t[0] == "array" and self.with_pointers(t[1], depth) or t[0] == "struct" and depth < 6 and \
+            any(self.with_pointers(x["type"]["qualType"], depth + 1) for x in t[1].get("inner", []) if x["kind"] == "FieldDecl")
 
     def is_pointer(self, q: str) -> bool:
         """Whether a name stands for some pointer, such as a callback type."""
@@ -263,7 +319,7 @@ class Source:
             need[x["id"]] = x
             ids, words = set(), set()
             _references(x, ids, words)
-            if any(self.resolve(q) == ("int", 8, True, "long long") for q in _products(x)):
+            if any((self.resolve(q) or ())[:3] == ("int", 8, True) for q in _products(x)):
                 library.add("__multi3")
             queue += [self.by_id[i] for i in ids if i in self.by_id]
             queue += [y for w in words for y in self.by_name[w] if y["kind"] in ("TypedefDecl", "RecordDecl", "EnumDecl")]
@@ -293,6 +349,7 @@ class Source:
         """Source pieces from every file involved, library functions, the names of all functions, the constants they contain, and the
         global variables they change, with the type of those in this file."""
         abroad: dict[str, tuple[Source, dict]] = {}
+        self.measured = False  # it takes the size of something with pointers in it
         parts, library, functions, constants, written, state, done = [], set(), set(), set(), set(), {}, set()
         todo = [(self, d)]
         while todo:
@@ -305,6 +362,7 @@ class Source:
                     functions.add(y["name"])
                     _constants(y, constants)
                     _written(y, written)
+                    self.measured |= home.bits == 64 and any(home.with_pointers(q) for q in _sizes(y))
                     state |= {f"{x['name']} in {y['name']}()": None for x in _statics(y)}
                 elif y["kind"] == "VarDecl" and not re.search(r"\bconst\b", y["type"]["qualType"].split("[")[0].split("*")[-1]):
                     state[y["name"]] = y["type"]["qualType"] if home is self else None
@@ -340,9 +398,12 @@ class Source:
         while more := set().union(*(CALLS.get(x, ()) for x in library)) - library:
             library |= more
         blocks = [b for b in dict.fromkeys(LIBRARY.values()) if any(LIBRARY.get(n) is b for n in library)]
-        head = "#include <stddef.h>\n#include <string.h>\n" + "\n".join(re.sub(r"^/\*.*?\*/\n", "", b.strip(), flags=re.S) for b in blocks) + "\n"
-        body = "".join(chunk + "\n" for chunk in chunks)
-        c, twin = (head + body + harness.write(name, padded, heap="malloc" in library) for padded in (False, True))
+        head, own = "#include <stddef.h>\n#include <string.h>\n", "\n".join(re.sub(r"^/\*.*?\*/\n", "", b.strip(), flags=re.S) for b in blocks) + "\n"
+        body = own + "".join(chunk + "\n" for chunk in chunks)
+        c, twin = (body + harness.write(name, padded, heap="malloc" in library) for padded in (False, True))
+        c, twin = (head + HEAD_64 + wide(x) if self.bits == 64 else head + x for x in (c, twin))
+        if self.measured:
+            harness.words.append("sizeof something with pointers: as on a 32-bit machine")
         if not c.isascii():
             raise Unsupported("the source is not plain ASCII")
         if any("dropped" in b for b in blocks):
@@ -357,6 +418,15 @@ def _statics(n):
     for x in n.get("inner", []):
         if x.get("kind"):
             yield from _statics(x)
+
+
+def _sizes(n):
+    """The types whose size a function takes."""
+    if n["kind"] == "UnaryExprOrTypeTraitExpr" and n.get("name") == "sizeof":
+        yield (n.get("argType") or n["inner"][0].get("type", {})).get("qualType", "int")
+    for x in n.get("inner", []):
+        if x.get("kind"):
+            yield from _sizes(x)
 
 
 def _written(n, found: set) -> None:
@@ -489,7 +559,8 @@ class Harness:
         """An allocator gets a working one and a comparison gets an order of bytes. Anything else stays empty: a function that needs
         it traps and fails its checks."""
         shape, frees = self.source.signature(q), re.search(r"free|dealloc|release|destroy", name, re.I)
-        use = {"p:i": "malloc", "p:ii": "calloc", "p:pi": "realloc" if "realloc" in name.lower() else "q_malloc", "p:pii": "q_calloc", "p:ppi": "q_realloc",
+        n = "l" if self.source.bits == 64 else "i"  # shortcut: for --bits 64 only allocators that take size_t, write int versions when one is needed
+        use = {f"p:{n}": "malloc", f"p:{n}{n}": "calloc", f"p:p{n}": "realloc" if "realloc" in name.lower() else "q_malloc", f"p:p{n}{n}": "q_calloc", f"p:pp{n}": "q_realloc",
                "v:p": "free" if frees else "", "v:pp": "q_free" if frees else "", "i:pp": "q_order"}.get(shape, "")
         if not use:
             self.empty.append(name)
@@ -849,7 +920,7 @@ def cli(a) -> int:
     path = a.file.resolve()
     root = a.project or next((d for d in path.parents if (d / ".git").exists()), path.parent)
     try:
-        made = make(Project(root, a.include).file(path), a.function, tuple(tuple(x.encode() for x in one) for one in a.example))
+        made = make(Project(root, a.include, a.bits).file(path), a.function, tuple(tuple(x.encode() for x in one) for one in a.example))
     except Unsupported as e:
         print(f"{a.function}: {e}", file=sys.stderr)
         return 1
@@ -858,6 +929,10 @@ def cli(a) -> int:
     for word in made["interface"]:
         name, _, what = word.partition(": ")
         print(f"  {name:<24} {what}")
+    if a.bits == 64:
+        print("computes as on a 64-bit machine")
+    elif narrow(made["c"]):
+        print("computes as on a 32-bit machine, where long and size_t have 32 bits. For a 64-bit one, add --bits 64")
     print(f"{len(made['examples'])} examples; 1,000 tests made from them gave {made['answers']} different answers")
     a.output.mkdir(parents=True, exist_ok=True)
     (a.output / "job.c").write_text(made["c"])

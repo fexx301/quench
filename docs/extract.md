@@ -17,6 +17,8 @@ utf16_literal_to_utf8 with 1 function it calls
 wrote job/job.c and job/examples.txt
 ```
 
+If your program runs on a 64-bit machine, add [`--bits 64`](#what-is-compared-and-what-is-not).
+
 Check Rust that you already have against it, with no wallet, key or model:
 
 ```bash
@@ -58,8 +60,17 @@ unchanged.
 **Named in the output when it applies:** callbacks and links to unknown types, which stay empty; variables in other files and static
 variables inside functions; memory of unknown length behind raw byte pointers, which is read up to its first zero; and anything printed.
 
-**Sizes of a 32-bit machine:** the C is built as a 32-bit program, where `long`, `size_t` and pointers have 32 bits, as on the chips in hardware wallets. Code that relies on
-64-bit sizes can behave differently there, and then the Rust is checked against the wrong behaviour. That was so for 16 of 150 real functions (`python scripts/unseen_native.py pool`).
+**32 or 64 bits:** the C computes as on a 32-bit machine, such as the chip in a hardware wallet, where `long`, `size_t` and pointers have 32 bits. If your program runs on a 64-bit
+one, add `--bits 64`. The command says which it was. This matters more often than it sounds: we compared the 152 functions of the [unseen benchmark](unseen-v1) with programs built for a
+real 64-bit machine, in 400 runs each (`python scripts/unseen_native.py extract`).
+
+| | Jobs that behave exactly like the 64-bit program |
+|---|---:|
+| as it is, 32 bits | 126 of 146 |
+| with `--bits 64` | **144 of 145** |
+
+The one that is left looks at the address of its data. What `--bits 64` does not change is the size of a pointer inside a struct, and the output names it if the code asks for that. Allocators passed as
+callbacks must take `size_t`.
 
 **Not covered at all:** a sequence of calls. The harness makes one call from the program's initial state. To test a sequence, such as
 init, update and final, write a small C function that makes those calls and extract that one.

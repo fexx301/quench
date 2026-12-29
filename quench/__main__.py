@@ -152,11 +152,14 @@ def cmd_check(a) -> int:
     except (service.Unusable, ValueError, OSError) as e:
         print(f"cannot check this: {e}")
         return 2
+    narrow = "  computed as on a 32-bit machine, where long and size_t have 32 bits. For a 64-bit one, start with quench extract --bits 64"
     if "witness" in report:
         w = report["witness"]
-        print(f"BROKEN: they differ on input {w['hex'] or '(empty)'} with output capacity {w['cap']}: {w['why']}")
+        print(f"BROKEN: they differ on input {w['hex'] or '(empty)'} with output capacity {w['cap']}: {w['why']}" + (f"\n{narrow}" if extract.narrow(c) else ""))
         return 1
     print(f"held: {report['summary']}\n  {report['tests']} hidden tests, an attack and a proof search in {report['seconds']:g} s")
+    if extract.narrow(c):
+        print(narrow)
     return 0
 
 
@@ -389,6 +392,7 @@ def main():
     x.add_argument("--project", type=Path, help="where its other files are (default: the enclosing Git checkout, or the folder of the file)")
     x.add_argument("-I", dest="include", type=Path, action="append", default=[], help="an extra folder for headers")
     x.add_argument("--example", action="append", nargs="+", default=[], metavar="TEXT", help="one text for each input buffer, in order, up to 128 bytes each; repeat for more examples")
+    x.add_argument("--bits", type=int, choices=(32, 64), default=32, help="the machine that the C is for: how wide long, size_t and pointers are (default 32, as in small devices)")
     x.add_argument("-o", "--output", type=Path, default=Path("job"), help="folder for job.c and examples.txt")
     pr = sp.add_parser("prove", help="prove a translation for every input up to a length, or break it")
     ck = sp.add_parser("check-proof", help="replay a proof against freshly compiled sources")

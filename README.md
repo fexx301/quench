@@ -109,7 +109,7 @@ Have the Rust already? `quench check` compares it with your C on your own machin
 | **A live testnet subnet.** A round every half hour, pay through Yuma consensus, and unearned pay burned | **Anyone but us.** We run every miner and validator. [Be the first](docs/join.md) |
 | **Money on chain.** 12 jobs and three batches settled through our escrow contracts, with bonds and two-validator votes. [The last one ran by itself](docs/desk.md#the-first-one-on-testnet) | **A paying customer.** Those fees were ours |
 | **Proofs** for all [six functions paid for on testnet](docs/proofs/README.md), and complete ones for [code from a hardware wallet](examples/trezor) | **Proofs for long inputs.** They reach 5 to 64 bytes so far, without floating point. Beyond that, surviving attack is evidence, not proof |
-| **Real C that we had not seen.** 46 of 48 functions from 19 open-source projects, [picked by a testnet block](docs/unseen-v1/RESULTS.md) | **C that needs 64 bits.** We build your C as a 32-bit program, as on the chips in hardware wallets. [16 of 150 real functions](docs/unseen-v1/RESULTS.md#correction-december-29-2026) behave differently on a 64-bit machine |
+| **Real C that we had not seen.** 46 of 48 functions from 19 open-source projects, [picked by a testnet block](docs/unseen-v1/RESULTS.md) | **64 bits everywhere.** [`quench extract --bits 64`](docs/extract.md#what-is-compared-and-what-is-not) checks your C as a 64-bit machine runs it, but the rounds and the benchmark still use 32 bits, and [one of our verdicts was wrong for it](docs/unseen-v1/RESULTS.md#correction-december-29-2026) |
 
 ## For judges
 

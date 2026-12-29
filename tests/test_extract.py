@@ -157,6 +157,58 @@ def test_what_is_left_out_is_named(tmp_path):
     assert made["interface"][-3:] == ["left empty: report, log", "not compared: what log points to", "printing: dropped"]
 
 
+SIZES = """
+#include <limits.h>
+#include <stdint.h>
+#include <stddef.h>
+#include <stdlib.h>
+#include <string.h>
+long sizes(const char *s) {
+    static char copy[8];
+    size_t huge = SIZE_MAX - UINT32_MAX + 4;  /* 4 on a 32-bit machine */
+    switch (s[0]) {
+    case 'a': return LONG_MAX / 3;
+    case 'b': return (long)(ULONG_MAX / 7);
+    case 'c': return (long)(SIZE_MAX / 9);
+    case 'd': return PTRDIFF_MAX / 5 + INTPTR_MAX / 2;
+    case 'e': return (long)sizeof(long);
+    case 'f': return (sizeof(int) - 5) / 2 > UINT32_MAX;
+    case 'g': return strtol(s + 1, 0, 10);
+    case 'h': memcpy(copy, s, huge); return copy[0];
+    }
+#if defined(__LP64__) && LONG_MAX > 0x7fffffffL
+    return 64L << 33;
+#else
+    return 32;
+#endif
+}
+"""
+
+
+def test_sizes_of_a_64_bit_machine(tmp_path):
+    """The same function, computed as each machine does. memcpy of more than 4 GB must not be cut to its low 32 bits."""
+    source, got = single(tmp_path, SIZES), {}
+    for bits in (32, 64):
+        run = sandbox.Runner(build.compile_c(extract.make(extract.Source(source.path, bits=bits), "sizes")["c"]))
+        for text in (b"a", b"b", b"c", b"d", b"e", b"f", b"g99999999999", b"h", b"z"):
+            o = run.run(bytes([len(text)]) + text, 4096)
+            got[bits, chr(text[0])] = None if o.trapped else int.from_bytes(o.output[:bits // 8], "little", signed=True)
+    assert [got[32, x] for x in "abcdefgz"] == [(2**31 - 1) // 3, (2**32 - 1) // 7, (2**32 - 1) // 9, (2**31 - 1) // 5 + (2**31 - 1) // 2, 4, 0, 2**31 - 1, 32]
+    assert [got[64, x] for x in "abcdefgz"] == [(2**63 - 1) // 3, (2**64 - 1) // 7, (2**64 - 1) // 9, (2**63 - 1) // 5 + (2**63 - 1) // 2, 8, 1, 99999999999, 64 << 33]
+    assert (got[32, "h"], got[64, "h"]) == (ord("h"), None)
+
+
+def test_only_long_becomes_wider():
+    c = """long a = 5L, b = 0xFFul; long long c = 7LL; long double d = 1.0L; unsigned long int e = 3e2L; /* long */ char *f = "long 5L"; int g = 'l'; double h = 2.L; int belong = sizeof(long);"""
+    assert extract.wide(c) == """long long a = 5LL, b = 0xFFull; long long c = 7LL; long double d = 1.0L; unsigned long long int e = 3e2L; /* long */ char *f = "long 5L"; int g = 'l'; double h = 2.L; int belong = (unsigned long long)sizeof(long long);"""
+
+
+def test_a_size_that_64_bits_do_not_fix_is_named(tmp_path):
+    source = single(tmp_path, "struct node { struct node *next; int v; };\nint room(const char *s) { return s[0] ? (int)sizeof(struct node) + s[0] : s[1] + 7; }")
+    named = {bits: [w for w in extract.make(extract.Source(source.path, bits=bits), "room")["interface"] if "sizeof" in w] for bits in (32, 64)}
+    assert named == {32: [], 64: ["sizeof something with pointers: as on a 32-bit machine"]}
+
+
 def test_the_command_writes_a_job(tmp_path):
     single(tmp_path, "static int skip(const char *s) { int n = 0; while (s[n] == ' ') n++; return n; }\nint indent(const char *s) { return 4 * skip(s); }")
     r = subprocess.run([sys.executable, "-m", "quench", "extract", str(tmp_path / "a.c"), "indent", "--example", "   x", "-o", str(tmp_path / "out")],

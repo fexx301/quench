@@ -2,6 +2,7 @@
 
   python scripts/unseen_native.py          the 48 unseen functions, and which side the recorded Rust agrees with
   python scripts/unseen_native.py pool     all functions they were drawn from
+  python scripts/unseen_native.py extract  the same functions taken in by `quench extract`, with and without --bits 64. About a minute
 
 Needs a C compiler for this machine (`cc`). Runs the public functions of docs/unseen-v1/pool.jsonl natively, each input in a process of its own.
 """
@@ -9,12 +10,13 @@ import json
 import subprocess
 import sys
 import tempfile
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from quench import build, job, rules, sandbox  # noqa: E402
+from quench import build, extract, job, rules, sandbox  # noqa: E402
 
 DOCS = ROOT / "docs/unseen-v1"
 TESTS = 1000
@@ -50,7 +52,7 @@ def native(c, cases):
     """What each case gives in a program built for this machine, or None if it does not build here."""
     with tempfile.TemporaryDirectory() as tmp:
         (Path(tmp) / "t.c").write_text("#include <stdint.h>\n#include <stddef.h>\n#include <string.h>\n" + c + MAIN)
-        if subprocess.run(["cc", "-w", "-O1", "-fwrapv", "-D_FORTIFY_SOURCE=0", "-o", f"{tmp}/t", f"{tmp}/t.c"], capture_output=True).returncode:
+        if subprocess.run(["cc", "-w", "-O1", "-fwrapv", "-fno-builtin", "-D_FORTIFY_SOURCE=0", "-o", f"{tmp}/t", f"{tmp}/t.c"], capture_output=True).returncode:
             return None
         text = "".join(f"{data.hex()} {cap}\n" for data, cap in cases)
         return subprocess.run([f"{tmp}/t"], input=text, capture_output=True, text=True).stdout.splitlines()
@@ -82,7 +84,37 @@ def compare(row, results):
     return out
 
 
+def taken_in(row):
+    """How often a job made by `quench extract` differs from the 64-bit program: {bits: (runs that differ, runs)}, or why there is no such job."""
+    out = {}
+    with tempfile.TemporaryDirectory() as tmp:
+        file = Path(tmp) / "x.c"
+        file.write_text(row["c"].split("static const uint8_t *q_in;")[0])  # without the old harness
+        for bits in (32, 64):
+            source = extract.Source(file, bits=bits)
+            try:
+                made = extract.make(source, row["function"])
+            except extract.Unsupported as e:
+                out[bits] = str(e)
+                continue
+            with patch.multiple(extract, wide=lambda c: c, HEAD_64=""):
+                real = native(source.job(row["function"], made["linked"])["c"], cases := job.hidden_tests(made["c"], made["examples"], "native", 400))
+            out[bits] = (differ(real, ours(build.compile_c(made["c"]), cases)), len(cases)) if real else "not built on this machine"
+    return out
+
+
+def by_extract(pool):
+    with ProcessPoolExecutor() as workers:
+        found = list(zip(pool.values(), workers.map(taken_in, pool.values())))
+    for bits in (32, 64):
+        jobs = [(row["function"], f[bits]) for row, f in found if isinstance(f[bits], tuple)]
+        print(f"--bits {bits}: {sum(not n for _, (n, _) in jobs)} of {len(jobs)} jobs behave exactly like the 64-bit program ({sum(runs for _, (_, runs) in jobs)} runs). "
+              f"The others: {', '.join(name for name, (n, _) in jobs if n)}")
+
+
 def main():
+    if sys.argv[1:] == ["extract"]:
+        return by_extract(rows("pool.jsonl"))
     pool, runs = rows("pool.jsonl"), {n: rows(f"results-{n}.jsonl") for n in ("haiku", "rules")}
     keys = list(pool if sys.argv[1:] == ["pool"] else runs["haiku"])
     with ThreadPoolExecutor(8) as threads:
