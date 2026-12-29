@@ -172,7 +172,7 @@ successful method without deciding in advance which search strategy should win.
 
 The [separate validator process](independent-validation.md) verifies bonded code and
 witnesses against chain data before voting. Two processes passed a local EVM rehearsal.
-An outside operator has yet to run a live job. The [fee experiment](fee-market.md) also
+An outside operator has yet to run a live job. What an outside team has done is [attack the pay rule](https://github.com/fexx301/quench/issues/1) with its own cheats, in our simulation: the best paid 1.05 times honest work. The [fee experiment](fee-market.md) also
 shows why volume matters. With 50 miners, $5 jobs and perfect translations, the proposed
 20% coverage share needs 178 jobs a month for the average breaker to cover server costs
 without emissions. The pricing table gives only the aggregate server floor.

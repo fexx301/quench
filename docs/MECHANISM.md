@@ -104,6 +104,16 @@ Going through the first version as an attacker turned up three faults, all fixed
 | Unearned pay was "paid to nobody" in the score | Weights are normalised on chain, so it was shared out among the other miners after all | It is set on the owner's key and burned |
 | The canary was sent next to its original | In 75 of 75 live rounds with a survivor, a one-line difference gave it away | The original waits a round when there is another survivor |
 
+## Checked from outside
+
+On December 29, 2026, [Swift Bot Labs](https://github.com/swiftbotlabs/incentive-ci) ran this rule against scripted cheats: ours, and eight of their own. They are another team in this hackathon, in the track for
+developer tools, and offered it for free. [Their report](https://github.com/fexx301/quench/issues/1), with every cheat in it:
+
+> v4 closes the v3 padded-copier hole. […] Across every strategy we ran on v4, the highest G was 1.05.
+
+G is pay for cost next to an ordinary miner. The 1.05 is for proving your own work before anybody else can see it. They used our simulation, which runs the validator's real `run_round` with invented programs and
+miners, and they read the moving average, which is not in it. Neither shows how the rule does against miners we have not thought of.
+
 ## Why the obvious attacks don't pay
 
 | Attack | Defence | Evidence |
