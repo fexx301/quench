@@ -82,7 +82,7 @@ translating correctly. Only the same amount leaves neither. What a coalition doe
 |---|---|---|
 | A proof was paid from the first round that shows a translation | Its author could look for one before anybody else had seen the Rust, and take every length that a few seconds of search do not reach. In our simulation that was worth 5% to 7% more pay | Proofs count from the second round on. Everybody has had the hour between two rounds, and the longest proof goes first |
 
-In the same simulation that trick now pays exactly what honest work does. That rests on an estimate: an author gains about three minutes on an hour, and wins one more length with it in 4% of the cases. The result does
+[Swift Bot Labs checked this change](https://github.com/fexx301/quench/issues/1#issuecomment-8203823754) before it went live. In the same simulation that trick now pays exactly what honest work does. That rests on an estimate: an author gains about three minutes on an hour, and wins one more length with it in 4% of the cases. The result does
 not depend much on it. At 15% the trick still gains nothing, at 30% it gains 1%, at 50% up to 2%. On our 23 live task families, the included prover needs about 25 times as long for 4 bytes as for 2, and about 8 times as long for 8 as
 for 4 (the middle of 12 and of 4 families).
 
@@ -121,7 +121,7 @@ developer tools, and offered it for free. [Their report](https://github.com/fexx
 
 > v4 closes the v3 padded-copier hole. […] Across every strategy we ran on v4, the highest G was 1.05.
 
-G is pay for cost next to an ordinary miner. The 1.05 is for proving your own work before anybody else can see it, which [version 5](#what-changed-in-scoring-version-5) ended. They used our simulation, which runs the validator's real `run_round` with invented programs and
+G is pay for cost next to an ordinary miner. The 1.05 is for proving your own work before anybody else can see it, which [version 5](#what-changed-in-scoring-version-5) ended. They [checked that change too](https://github.com/fexx301/quench/issues/1#issuecomment-8203823754), before it went live. They used our simulation, which runs the validator's real `run_round` with invented programs and
 miners, and they read the moving average, which is not in it. Neither shows how the rule does against miners we have not thought of.
 
 ## Why the obvious attacks don't pay

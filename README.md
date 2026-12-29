@@ -117,7 +117,7 @@ A three-minute tour with everything in one place: **[quenchai.duckdns.org/judges
 
 | Criterion | Where to look |
 |---|---|
-| Incentive mechanism, 30% | [How miners are paid](docs/MECHANISM.md): the faults that we and an outside review found in our own rules, and the fixes. [Another team attacked the rule](https://github.com/fexx301/quench/issues/1) with eight cheats of its own: the best paid 1.05 times honest work. `python scripts/attack_lab.py` runs 23 attacks, `python scripts/withholding.py` shows what hiding or planting a bug earns, and `python scripts/near_copies.py` what ten copies earn |
+| Incentive mechanism, 30% | [How miners are paid](docs/MECHANISM.md): the faults that we and an outside review found in our own rules, and the fixes. [Another team attacked the rule](https://github.com/fexx301/quench/issues/1) with eight cheats of its own: the best paid 1.05 times honest work. We closed that one, and they [checked the change](https://github.com/fexx301/quench/issues/1#issuecomment-8203823754) before it went live. `python scripts/attack_lab.py` runs 23 attacks, `python scripts/withholding.py` shows what hiding or planting a bug earns, and `python scripts/near_copies.py` what ten copies earn |
 | Technical execution, 25% | [The live subnet](https://quenchai.duckdns.org) · our own [prover and proof checker](prover), [fuzzer](engine) and [escrow contracts](contracts/src) · [every check that runs on each push](.github/workflows/ci.yml) |
 | Market relevance, 15% | [Who has this problem, and who buys first](docs/PITCH.md#who-buys-first) · [wallet functions, proven for every input](examples/trezor) · [how much real C we can take](docs/extract.md) |
 | Suitability for Bittensor, 10% | [Why Bittensor](#why-bittensor) |
