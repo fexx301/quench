@@ -4,10 +4,12 @@ Dressing one translation up as many must not pay, so this looks at what is costl
 attributes and the order of functions make no difference. In the compiled code, operations are compared without their operands and
 without the author's inlining wishes, which also sees through macros.
 
-Two tricks work against a plain comparison, and both are in scripts/near_copies.py:
-- Padding every copy with something else. So this asks how much of the SMALLER program is inside the larger one.
+Three tricks work against a plain comparison, and all are in scripts/near_copies.py:
+- Padding one copy. So this asks how much of the SMALLER program is inside the larger one.
+- Padding every copy, each with useless code of another kind. Then even the smaller one is mostly padding. So no program counts as larger than the C
+  needs: two that share as much code as the whole C has share the work, however much is wrapped around it.
 - One giant that contains every common phrase, to make strangers look like its copies. So a program counts only against those that
-  are at least half its size. The larger one is the copy.
+  are at least half its size. The larger one is the copy, and is paid only for what is new in it.
 """
 from __future__ import annotations
 
@@ -15,8 +17,11 @@ import re
 from collections import Counter
 from functools import lru_cache
 
+from . import quality
+
 SOURCE, COMPILED = (0.60, 0.80), (0.70, 0.85)   # of the smaller program found in the larger: independent up to the first, the same work from the second
 LARGER = 2                                      # how much larger a program may be and still count against this one
+NEED = 1.2, 1.0                                 # what a translation needs at most, in tokens and compiled operations of the C (docs/copying.md)
 WORDS, WIDTH = 6, 5                             # words, and operations, in a row that are compared
 KEYWORDS = frozenset("as break const continue else enum fn for if impl in let loop match mod move mut pub ref return self static struct trait type where while "
                      "i8 u8 i16 u16 i32 u32 i64 u64 usize isize bool true false".split())
@@ -117,13 +122,21 @@ def _built(rust: str, wasm: bytes) -> Counter:
     return _runs(wasm) - _everybodys()
 
 
-def _overlap(mine: Counter, other: Counter, line: tuple[float, float]) -> float:
+def needs(c: tuple[str, bytes]) -> tuple[float, float]:
+    """How much source and compiled code a translation of this C, given as (source, module), needs at most."""
+    return NEED[0] * quality.tokens(c[0]), NEED[1] * _runs(c[1]).total()
+
+
+def _overlap(mine: Counter, other: Counter, line: tuple[float, float], need: float | None) -> float:
     if other.total() > LARGER * mine.total():
         return 0.0
-    found = (mine & other).total() / max(1, min(mine.total(), other.total()))
-    return min(1.0, max(0.0, (found - line[0]) / (line[1] - line[0])))
+    found = (mine & other).total() / max(1, min(mine.total(), other.total(), need or mine.total()))
+    same = min(1.0, max(0.0, (found - line[0]) / (line[1] - line[0])))
+    # A program over twice as large as one that it contains brings only 1 - same of new work, so it gets that part of a share.
+    return same / max(1e-9, 1 - same) if need and mine.total() > LARGER * other.total() else same
 
 
-def counts_against(mine: tuple[str, bytes], other: tuple[str, bytes]) -> float:
-    """How far `other` is the same work as `mine`, from 0 to 1. Each is (Rust, module). The source or the compiled code is enough."""
-    return max(_overlap(_words(mine[0]), _words(other[0]), SOURCE), _overlap(_built(*mine), _built(*other), COMPILED))
+def counts_against(mine: tuple[str, bytes], other: tuple[str, bytes], need: tuple = (None, None)) -> float:
+    """How far `other` is the same work as `mine`: 0 for a stranger, 1 for a copy, more if `mine` is a much larger program around `other`.
+    Each is (Rust, module). The source or the compiled code is enough. Without needs() of the C, it is the rule of scoring version 3."""
+    return max(_overlap(_words(mine[0]), _words(other[0]), SOURCE, need[0]), _overlap(_built(*mine), _built(*other), COMPILED, need[1]))

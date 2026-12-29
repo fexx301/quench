@@ -99,7 +99,8 @@ def check(data, requested=None, read_anchor=anchor.anchored_digest, read_proof=f
         owners = rnd.representatives({u: t.wasm_sha256 for u, t in results.items() if t.survived_hidden}, rec["hidden_salt"])
         _require({str(u): v for u, v in owners.items()} == rec["representatives"], "duplicate selection mismatch")
         if "parts" in rec:
-            shares = rnd.parts({u: (submissions[u], results[u].wasm) for u, v in owners.items() if u == v})
+            shares = rnd.parts({u: (submissions[u], results[u].wasm) for u, v in owners.items() if u == v},
+                               (task.c_src, build.compile_c(task.c_src)) if rec["scoring"] >= 4 else None)
             _require({str(u): round(p, 9) for u, p in shares.items()} == {u: round(p, 9) for u, p in rec["parts"].items()}, "shares mismatch")
     for uid, result in results.items():
         t = rec["translations"][str(uid)]

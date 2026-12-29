@@ -29,7 +29,8 @@ from dataclasses import dataclass, field
 from . import alike, backdoors, build, fuzz, harvest, judge, prove, quality, sandbox
 from .tasks import FAMILIES, Task, hidden_inputs
 
-SCORING = 3                  # 3: near copies split one share, and the compiled size counts for quality
+SCORING = 4                  # 4: padding does not hide a near copy, because the C says how much code the work needs
+                             # 3: near copies split one share, and the compiled size counts for quality
                              # 2: one price per fact, paid proofs, the rest burned. Rounds without it used 1
 HIDDEN_TESTS = 120
 TRANSLATOR_SHARE = 0.6   # the price of one round's translations, split over the distinct ones as they enter
@@ -72,10 +73,12 @@ def representatives(digests: dict[int, str], salt: str) -> dict[int, int]:
         digests, key=lambda uid: hashlib.sha256(f"{salt}|copy|{uid}".encode()).digest())}
 
 
-def parts(works: dict[int, tuple[str, bytes]]) -> dict[int, float]:
+def parts(works: dict[int, tuple[str, bytes]], c: tuple[str, bytes] | None = None) -> dict[int, float]:
     """How a round's slot is divided among its survivors, {uid: (Rust, module)}. What translations have in common is paid once (alike.py),
-    however many uids hand it in. All of them stay in and are searched: if one stood for all, a copy with a bug could push out the honest one."""
-    crowd = {u: sum(1.0 if u == v else alike.counts_against(works[u], works[v]) for v in works) for u in works}
+    however many uids hand it in. All of them stay in and are searched: if one stood for all, a copy with a bug could push out the honest one.
+    `c` is the original as (source, module). Rounds up to scoring version 3 did without it."""
+    need = alike.needs(c) if c else (None, None)
+    crowd = {u: sum(1.0 if u == v else alike.counts_against(works[u], works[v], need) for v in works) for u in works}
     whole = sum(1 / c for c in crowd.values())
     return {u: 1 / c / whole for u, c in crowd.items()}
 

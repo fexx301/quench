@@ -44,23 +44,37 @@ two survivors of a round in two ways, and either is enough:
 | Source from 80%, or compiled from 85% | the same work, one share between them |
 | In between | partly the same, in proportion |
 
+Two rules keep padding out:
+
+- **The C says how much code the work needs**: 1.2 times its tokens, and as many compiled operations as it has itself. Nothing beyond that makes a program count as larger. If two
+  translations share as much code as the whole C needs, they share the work, however much is wrapped around it.
+- **A program over twice as large as one that it contains** is paid only for what is new in it.
+
 All of them stay in the round and all are searched. If one stood for the rest, a copy with a bug in it could push out the honest original.
 
 ### Attacked
 
-`python scripts/near_copies.py` takes real functions of the [unseen benchmark](unseen-v1), translated by a model, and makes ten faces of each.
-Version 2 paid ten shares for ten faces that compile to other bytes.
+`python scripts/near_copies.py` takes real functions of the [unseen benchmark](unseen-v1), translated by a model, and makes several faces of each.
 
-| Ten uids hand in one translation, each with | Code | Earn together, in shares | At most |
-|---|---:|---:|---:|
-| the same bytes | 1.0x | 1.00 | 1.00 |
-| three free tricks each | 1.1x | 1.03 | 1.09 |
-| pointless work after half of the lines | 1.7x | 1.00 | 1.00 |
-| another program inside, a third of the size | 1.7x | 1.05 | 1.16 |
-| another program inside, the same size | 2.0x | 1.33 | 1.65 |
+| One person hands in one translation, each time with | Uids | Version 3, in shares | Version 4 | At most |
+|---|---:|---:|---:|---:|
+| the same bytes | 10 | 1.00 | 1.00 | 1.00 |
+| three free tricks each | 10 | 1.04 | 1.00 | 1.04 |
+| pointless work after half of the lines | 10 | 1.00 | 1.00 | 1.00 |
+| another program inside, a third of the size | 10 | 1.05 | 0.96 | 1.00 |
+| another program inside, the same size | 10 | 1.37 | 1.00 | 1.00 |
+| **useless code of a kind of its own around it** | 6 | **5.93** | **0.86** | 1.00 |
+| free tricks, then that | 6 | 5.87 | 0.87 | 1.06 |
+| pointless work, then that | 6 | 4.59 | 0.99 | 1.00 |
+| the plain one, and five padded to over twice its size | 6 | 3.43 | 0.94 | 1.00 |
+| the plain one, then 2, 5 and 11 times its size | 4 | 2.50 | 1.00 | 1.00 |
 
 The free tricks are functions in reverse, `inline(never)`, `inline(always)`, loops and numbers respelled, other names, empty statements, and a branch
-that never runs. Each face takes three at random. Stuffing also costs quality, because twice the C's code earns fewer marks.
+that never runs. Each face takes three at random.
+
+**What version 3 missed.** Its rule asked how much of the smaller program is inside the larger. If *every* copy is padded, even the smaller one is mostly padding, and
+the shared half stays under the line. Our own test had padded copies too, but with other normal programs, and those look alike to the comparison. With useless code of
+six different kinds, six uids got nearly six shares for one translation. We found it on December 29, 2026, while preparing the rule for an outside review. No miner had used it.
 
 **The reverse attack.** One giant with every common phrase inside could make strangers look like its copies. With 20 other programs in it, a
 giant contained 77% of an honest source in the middle of 14 cases. So a program counts only against those at least half its size: the larger
@@ -68,7 +82,8 @@ one is the copy. None of 12 strangers lost anything to such giants.
 
 ### Honest miners
 
-- **Different authors:** a model and our rules translated the same 36 functions. None of the pairs counts against the other.
+- **Different authors:** a model and our rules translated the same 36 functions. None of the pairs counts against the other. On our 23 live task families, a model's translation and
+  the one a person wrote lose something in 4 cases, and never more than a quarter of a share. Version 4 changed nothing for any of these 59 pairs.
 - **Different models:** six pairs from four models that solved the same function were 51% to 63% alike in the source, so at the edge of independent.
   That is a small sample.
 - **The same model:** two answers of one model to nearly the same task, from our live rounds, were 68% alike in the middle of 345 pairs. Two miners

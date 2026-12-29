@@ -51,8 +51,8 @@ A round is worth 1. Its translations are worth 0.6 and what breakers can establi
   key, where the chain burns it. Only if a single round owes more than 1, because several rounds' worth falls due at once, is
   everyone scaled down together.
 * **What translations have in common is paid once.** The same compiled module under several uids is cut down to one representative by a
-  salt lottery. Near copies stay in and are searched, and they split one share: ten disguised faces of one translation earned 1.0 to 1.3 shares
-  together in our tests. [How, how well, and what gets past it](copying.md#near-copies-in-the-same-round).
+  salt lottery. Near copies stay in and are searched, and they split one share: in ten attacks with up to ten disguised faces of one translation, they never
+  earned more than 1.06 shares together. [How, how well, and what gets past it](copying.md#near-copies-in-the-same-round).
 * **Bad claims.** Committed but never revealed, bad hex, over 4096 bytes, a cap outside 0 to 4096, an input on which the C is
   undefined, a target the round doesn't have, or a proof that is missing, damaged, about other programs or shorter than claimed.
   After one false proof the validator ignores that breaker's other proofs for the round, so it can waste one check at most.
@@ -75,6 +75,14 @@ clearest proof), as is the longest proof, and ties go by a salt-derived lottery,
 **Why a kill pays exactly the translator's price.** A coalition of a translator and a breaker can plant a bug and report it, or hide it and hope.
 If a kill paid less than the price, hiding a bug that nobody else finds would pay more than reporting it. If it paid more, planting one would beat
 translating correctly. Only the same amount leaves neither. What a coalition does gain is time: its pay comes up to 20 rounds sooner, once.
+
+### What changed in scoring version 4
+
+We found this one ourselves, on December 29, 2026, while preparing the rule for an outside review.
+
+| Version 3 | What was wrong | Now |
+|---|---|---|
+| A copy was recognised by how much of the smaller program is inside the larger | If every copy is padded with useless code of another kind, even the smaller one is mostly padding. Six uids got 5.9 shares for one translation | The size of the C says how much code the work needs, and padding beyond it does not count ([how](copying.md#near-copies-in-the-same-round)) |
 
 ### What changed in scoring version 3
 
@@ -180,8 +188,8 @@ Neither change rewrites historical testnet results.
   every breaker miss it for twenty rounds. A proof rules that out up to its length. Beyond it, those are exactly the bugs breakers
   are paid to out-search the auditor for.
 * **Proofs cover short inputs.** In 20 seconds the included prover stops at 1 to 4 bytes on 20 of the 23 live families, and reaches 8, 8 and 64
-  on the others. The one real mistake by an honest miner
-  so far needed a longer input than the prover reaches on that program, and breakers caught it ([proofs.md](proofs.md#limits-we-know-of)).
+  on the others. The four real mistakes by our honest miner
+  so far needed longer inputs than the prover reaches on those programs, and breakers caught them ([proofs.md](proofs.md#limits-we-know-of)).
 * **The prover itself could be wrong.** Proofs are checked by the code that builds the circuit, so a fault there would affect both
   sides. It is tested against the real sandbox on tens of thousands of runs and by trying every short input after a proof, and any
   kill inside a proven length raises an alarm.
