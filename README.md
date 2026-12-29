@@ -119,7 +119,7 @@ A three-minute tour with everything in one place: **[quenchai.duckdns.org/judges
 | All six functions paid for on testnet have a proof | `python -m quench check-proof docs/proofs/dns_parse/job.c docs/proofs/dns_parse/job.rs docs/proofs/dns_parse/proof.qp.z` |
 | Our Rust for the step of BLAKE2b, Bittensor's hash, is right for every possible input | `python -m quench check-proof examples/trezor/blake2b/job.c examples/trezor/blake2b/job.rs examples/trezor/blake2b/proof.qp.z` |
 | 23 of 23 attacks on the judge and the pay rules fail | `python scripts/attack_lab.py` |
-| The prover made no false claim in 103,800 comparisons with the real sandbox and 224 attacked proofs | `python scripts/prover_audit.py` ([method](docs/proofs.md#have-we-tried-to-catch-it-lying)) |
+| The prover made no false claim in 132,600 comparisons with the real sandbox and 1,554 attacked proofs | `python scripts/prover_audit.py` ([method](docs/proofs.md#have-we-tried-to-catch-it-lying)) |
 | A job really settled on chain | `python -m quench check-cert docs/jobs/redis_multi_v4.json --anchor` |
 | Mac and Linux give the same scores, byte for byte | `python scripts/determinism.py 8` |
 

@@ -37,8 +37,8 @@ they are served live. It is the bar another miner has to beat (`python scripts/p
 | 64 bytes | `tar_list` |
 | 8 bytes | `b64tool`, `inet_pton` |
 | 4 bytes | `wire_frame`, `leb128`, `lz77`, `tlv`, `fmt`, `glob_match`, `forth`, `hexdump`, `url_norm`, `dn_expand` |
-| 2 bytes | `crc32`, `ini`, `json_min`, `utf8_conv`, `inflate`, `siphash` |
-| 1 bytes | `rle`, `vm`, `calc`, `csv_norm` |
+| 2 bytes | `crc32`, `ini`, `csv_norm`, `json_min`, `utf8_conv`, `inflate`, `siphash` |
+| 1 bytes | `rle`, `vm`, `calc` |
 
 Climbing also finds bugs. At each length the prover either finishes the proof or meets the input that breaks the translation.
 
@@ -83,19 +83,22 @@ found elsewhere is a market that pays for proofs that a translation of real code
 A wrong proof would be worse than none, so the prover is attacked too. `python scripts/prover_audit.py` does this, on all 23 task
 families as they are served live and on all six paid jobs. With `--rounds` it does the same to the translations miners submitted.
 
-| Final run, December 25, 2026 | Families and paid jobs | Translations from live rounds |
-|---|---:|---:|
-| Programs | 29 | 149 |
-| Runs in the circuit and in the real sandbox | 17,400 | 86,400 |
-| **Runs that differed** | **0** | **0** |
-| Wrong versions broken, each with an input that reproduces | 170 | 13 |
-| Proofs that then faced every input of up to 2 bytes | 93 | 118 |
-| Proofs of longer inputs that then faced random attack | 13 | 0 |
-| Undecided in 5 seconds, so nothing was claimed | 17 | 43 |
-| **False claims** | **0** | **0** |
+| Runs of December 26 and 29, 2026 | Families and paid jobs | Translations from live rounds | Random sums |
+|---|---:|---:|---:|
+| Programs | 29 | 214 | 1,500 |
+| Runs in the circuit and in the real sandbox | 17,400 | 115,200 | |
+| **Runs that differed** | **0** | **0** | |
+| Wrong versions broken, each with an input that reproduces | 599 | 247 | 391 |
+| Proofs that then faced every input of up to 2 bytes | 290 | 278 | |
+| Proofs of longer inputs that then faced random attack | 81 | 0 | 905 |
+| Undecided in 5 or 6 seconds, so nothing was claimed | 39 | 98 | 204 |
+| **False claims** | **0** | **0** | **0** |
 
 - **Every input tried.** There are only 65,793 inputs of up to 2 bytes. After a claimed proof at that length, the real sandbox runs
   every one of them.
+- **Random sums.** The rule that two sums are equal in whatever order they were added is the newest part of the checker, so it has an
+  attack of its own (`--sums`). It writes random calculations twice, the Rust in another order and half of the time with something small
+  wrong in it, and compares every pair on 2,000 inputs.
 - **Damaged and borrowed proofs.** Changing one bit, cutting the end, claiming a longer length or offering a proof for another
   program is refused. The [attack lab](../scripts/attack_lab.py) runs these through the validator's own code.
 - **Two systems.** All 46 programs in the families compile to the same code on macOS and Linux, so a proof made on one holds on the
