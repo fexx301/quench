@@ -88,7 +88,7 @@ Copying an earlier round's answer fails in 230 of 230 seed pairs. Live numbers a
 
 We have asked none of the first group yet, and nobody but us has bought anything. Trezor is an example, not a customer.
 
-**What they can buy today** is small on purpose: [a signed check for $0.10](service.md) of Rust that they already have. It needs no trust in our miners, and
+**What they can buy today** is small on purpose: [a signed check](service.md) of Rust that they already have, priced at $0.10 and paid in testnet credit for now. It needs no trust in our miners, and
 whoever tries it sees a proof or a counterexample in half a minute. The next step up is a [job](desk.md) with bonds and a bounty for breaking the result.
 
 **Wedge:** run Quench over well-known open-source C decoders and publish the certificates and the

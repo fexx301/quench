@@ -8,14 +8,32 @@ December 22, 2026. The [rules](README.md), translator and pool were locked and p
 | Small, medium, large (16 each) | 13, 13, 13 | 15, 15, 13 | 15, 16, 15 |
 | Solved by this one only | 3 | 7 | |
 | Gave no usable answer | 9 | 2 | |
-| **Gave a wrong answer** | 0 found | 3 | |
+| **Handed in a wrong answer** | 0 found | 3, one of them [our mistake](#correction-december-29-2026) | |
 | Provider cost, failures included | $0 | $0.0882 | |
 | Median time to translate | 0.06 s | 14 s | |
 | Sandbox fuel relative to C, on the 36 both solved | 1.05 | 0.82 | |
 
-**The two fail in different places.** The rules decline C they do not cover. Haiku attempts everything and is sometimes wrong. Its three wrong answers had passed its own fuzzing and were caught by a hidden test, the audit and the final fuzzing, one each.
+**The two fail in different places.** The rules decline C they do not cover. Haiku attempts everything. Three times it used up its four attempts, and this script handed in its last version that compiled, although its own fuzzing had already found a difference. A hidden test, the audit and the final fuzzing rejected one each. A live miner sends nothing in that case.
 
 Running the rules first and Haiku only on the nine functions they declined also solves 46. That would have cost $0.0291, a third of running Haiku on everything.
+
+## Correction, December 29, 2026
+
+An outside review of these files found two mistakes in what we wrote here.
+
+**"Its three wrong answers had passed its own fuzzing" was not true.** The `log` field in `results-haiku.jsonl` always said so: in all three cases Haiku's last test had found a difference.
+
+**One of the three was right.** We build the C as a 32-bit program, where `long` has 32 bits. nginx's `ngx_atoi` was taken from a 64-bit configuration and needs 64. In our build it
+refuses every number. Haiku wrote what the 64-bit program does and was marked wrong for it. `python scripts/unseen_native.py` compares each function with a program built for a normal 64-bit machine, in about 1,000 runs each:
+
+| | Behaves the same in both | Differs |
+|---|---:|---|
+| The 48 functions here | 44 | `ngx_atoi`, `curlx_sotouz_range`, `adler32_combine64`, `compressBound` |
+| All functions they were drawn from, 150 of 152 compared | 134 | 16 |
+
+- **Haiku's other two mistakes are real** on both kinds of machine: a table of sizes in LibTomCrypt that it left at zero, and a character set in libexpat's `getXMLCharset`.
+- **The other three of the four** were solved by both translators as our 32-bit build behaves. On a 64-bit machine those translations would be wrong for some inputs.
+- The numbers above stay as they were scored under the locked rules.
 
 ## What this does not show
 

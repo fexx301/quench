@@ -99,8 +99,8 @@ fuzzing. One of its helpers, the decoder for `\u` escapes, is proven right for e
 [Five functions of a hardware wallet](examples/trezor) are done as well. Four of them are **proven right for every possible input**: the steps of the hash functions
 that **Bittensor, Bitcoin and Ethereum** are built on, and the encoder that writes signatures into Bitcoin transactions.
 
-Have the Rust already? `quench check` compares it with your C on your own machine for free. For **$0.10** our server does the same and
-[signs a report](docs/service.md) that anyone can check without trusting you.
+Have the Rust already? `quench check` compares it with your C on your own machine for free. Our server does the same and
+[signs a report](docs/service.md) that anyone can check without trusting you. The price is **$0.10**, paid in testnet credit, which is not real money yet.
 
 ## What works, and what doesn't yet
 
@@ -109,6 +109,7 @@ Have the Rust already? `quench check` compares it with your C on your own machin
 | **A live testnet subnet.** A round every half hour, pay through Yuma consensus, and unearned pay burned | **Anyone but us.** We run every miner and validator. [Be the first](docs/join.md) |
 | **Money on chain.** 12 jobs and three batches settled through our escrow contracts, with bonds and two-validator votes. [The last one ran by itself](docs/desk.md#the-first-one-on-testnet) | **A paying customer.** Those fees were ours |
 | **Proofs** for all [six functions paid for on testnet](docs/proofs/README.md), and complete ones for [code from a hardware wallet](examples/trezor) | **Proofs for long inputs.** They reach 5 to 64 bytes so far, without floating point. Beyond that, surviving attack is evidence, not proof |
+| **Real C that we had not seen.** 46 of 48 functions from 19 open-source projects, [picked by a testnet block](docs/unseen-v1/RESULTS.md) | **C that needs 64 bits.** We build your C as a 32-bit program, as on the chips in hardware wallets. [16 of 150 real functions](docs/unseen-v1/RESULTS.md#correction-december-29-2026) behave differently on a 64-bit machine |
 
 ## For judges
 
@@ -121,7 +122,7 @@ A three-minute tour with everything in one place: **[quenchai.duckdns.org/judges
 | Market relevance, 15% | [Who has this problem, and who buys first](docs/PITCH.md#who-buys-first) · [wallet functions, proven for every input](examples/trezor) · [how much real C we can take](docs/extract.md) |
 | Suitability for Bittensor, 10% | [Why Bittensor](#why-bittensor) |
 | Scalability and economics, 10% | [What it costs and who earns](docs/ECONOMICS.md) · [break-even model](docs/fee-market.md) |
-| Go-to-market, 10% | [A check anyone can buy today for $0.10](docs/service.md) · [the pitch](docs/PITCH.md) · [finding the first customers](docs/ACQUISITION.md) |
+| Go-to-market, 10% | [A check anyone can order today](docs/service.md), priced at $0.10 in testnet credit · [the pitch](docs/PITCH.md) · [finding the first customers](docs/ACQUISITION.md) |
 
 ### Check our numbers
 

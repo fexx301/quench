@@ -58,6 +58,9 @@ unchanged.
 **Named in the output when it applies:** callbacks and links to unknown types, which stay empty; variables in other files and static
 variables inside functions; memory of unknown length behind raw byte pointers, which is read up to its first zero; and anything printed.
 
+**Sizes of a 32-bit machine:** the C is built as a 32-bit program, where `long`, `size_t` and pointers have 32 bits, as on the chips in hardware wallets. Code that relies on
+64-bit sizes can behave differently there, and then the Rust is checked against the wrong behaviour. That was so for 16 of 150 real functions (`python scripts/unseen_native.py pool`).
+
 **Not covered at all:** a sequence of calls. The harness makes one call from the program's initial state. To test a sequence, such as
 init, update and final, write a small C function that makes those calls and extract that one.
 

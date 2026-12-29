@@ -1,7 +1,7 @@
 # Buy a check
 
 Send your C and the safe Rust that is meant to replace it. About half a minute later you know whether they differ, and you have a signed
-report to show for it. A check costs **$0.10**. A request we cannot work on, such as Rust that does not compile, costs nothing.
+report to show for it. A check costs **$0.10**, for now in testnet credit, which is not real money. A request we cannot work on, such as Rust that does not compile, costs nothing.
 
 You pay in [gamma](https://www.bittensor.com/docs/guides/gamma), Bittensor's dollar credit for a subnet's services. Everything here is
 **testnet**, where TAO has no value.
