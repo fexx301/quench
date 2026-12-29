@@ -29,7 +29,8 @@ from dataclasses import dataclass, field
 from . import alike, backdoors, build, fuzz, harvest, judge, prove, quality, sandbox
 from .tasks import FAMILIES, Task, hidden_inputs
 
-SCORING = 4                  # 4: padding does not hide a near copy, because the C says how much code the work needs
+SCORING = 5                  # 5: proofs count from a translation's second round on, so that its author has no head start
+                             # 4: padding does not hide a near copy, because the C says how much code the work needs
                              # 3: near copies split one share, and the compiled size counts for quality
                              # 2: one price per fact, paid proofs, the rest burned. Rounds without it used 1
 HIDDEN_TESTS = 120
@@ -336,6 +337,12 @@ def audit(entries: list[dict], tasks: dict[str, Task], salt: str,
 def new_rungs(before: int, now: int) -> int:
     """How many paying lengths a proof up to `now` bytes adds to one up to `before`."""
     return sum(before < r <= now for r in RUNGS)
+
+
+def provable(pending: list[dict], kills: dict) -> set[str]:
+    """The translations that a proof can be paid for in this round: unbroken, and shown to breakers in an earlier one. Their author could
+    begin before anybody else had seen them. This way everybody has had the time between two rounds."""
+    return {e["id"] for e in pending if e["age"] > 0 and e["id"] not in kills}
 
 
 def judge_proofs(c_wasm: dict[str, bytes], targets: dict[str, bytes], proven: dict[str, int],

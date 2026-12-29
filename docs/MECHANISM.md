@@ -7,8 +7,8 @@ counts, so any validator re-running the same round gets the same scores.
 
 **Every fact has one price and is paid once. What nobody earns is burned.** Most of the design follows from that line.
 
-These are the rules of scoring version 4, live since round 8768874 on December 29, 2026. A round's record names its version, here `"scoring": 4`, and a replay judges
-every round by the rules it was played under. [What changed, and why](#what-changed-in-scoring-version-4). Rounds without that field are the oldest and used version 1.
+These are the rules of scoring version 5, live since December 30, 2026. A round's record names its version, here `"scoring": 5`, and a replay judges
+every round by the rules it was played under. [What changed, and why](#what-changed-in-scoring-version-5). Rounds without that field are the oldest and used version 1.
 
 ## One round
 
@@ -20,7 +20,7 @@ every round by the rules it was played under. [What changed, and why](#what-chan
 | 4. Hidden tests | 120 inputs seeded by a block hash that didn't exist when translators committed. One mismatch: `SEMANTIC_DIVERGENCE_CAUGHT`. | `round.evaluate_translations` |
 | 5. Break window | One representative per compiled WASM digest joins the pending pool for **W = 20 rounds**, at a price fixed on entry. Breakers receive blinded targets in budgeted slices, how far each is proven, and a common canary. UIDs with pending submissions cannot participate as breakers. | `round.blind`, `round.canary` |
 | 6. Witnesses | A witness is an input. It counts only if the C side runs it without undefined behaviour (UBSan trap: `C_UB_OUT_OF_DOMAIN`, counted against the breaker) and the outputs differ. | `round.judge_witnesses` |
-| 7. Proofs | A breaker claims "no input of up to N bytes tells these apart" and names a proof by its hash. For each unbroken target the validator fetches the longest claim, checks it and accepts it, or charges the breaker and tries the next. | `round.judge_proofs`, [proofs.md](proofs.md) |
+| 7. Proofs | A breaker claims "no input of up to N bytes tells these apart" and names a proof by its hash. Proofs count from a translation's second round on. For each unbroken target the validator fetches the longest claim, checks it and accepts it, or charges the breaker and tries the next. | `round.judge_proofs`, [proofs.md](proofs.md) |
 | 8. Settle | A kill pays the breaker the translation's price. A survivor that reaches W unbroken and passes the validator's own audit pays that price to its translator. New proven lengths pay their breaker. The rest is burned. A round counts toward the window only if some breaker found that round's canary. | `round.settle`, `round.burn` |
 | 9. Weights | Per-round scores feed an EMA. Weights are set with the subnet's commit-reveal (drand timelock). Weight on the subnet owner's key is burned by the chain. | `chain.set_weights` |
 
@@ -43,7 +43,7 @@ A round is worth 1. Its translations are worth 0.6 and what breakers can establi
 | What | Price | Paid to |
 |---|---|---|
 | A translation | 0.6 times its share of the round (1 / the distinct survivors, less for near copies), times its [quality](quality.md) (0.4 to 1) | Its translator after W unbroken rounds, or the first breaker who breaks it. If the validator's audit breaks it, nobody |
-| A proven length: 1, 2, 4, 8, 12, 16, 24, 32, 48 or 64 bytes | 0.036 times the translation's share of its round, each | The first valid proof that reaches it. One proof takes every length up to its own that is still open |
+| A proven length: 1, 2, 4, 8, 12, 16, 24, 32, 48 or 64 bytes | 0.036 times the translation's share of its round, each | The first valid proof that reaches it, from the translation's second round on. One proof takes every length up to its own that is still open |
 | The round's canary | 0.04 | The breaker with the shortest witness |
 | A bad claim | minus 0.02 | Taken off that breaker's round, never below 0 |
 
@@ -75,6 +75,12 @@ clearest proof), as is the longest proof, and ties go by a salt-derived lottery,
 **Why a kill pays exactly the translator's price.** A coalition of a translator and a breaker can plant a bug and report it, or hide it and hope.
 If a kill paid less than the price, hiding a bug that nobody else finds would pay more than reporting it. If it paid more, planting one would beat
 translating correctly. Only the same amount leaves neither. What a coalition does gain is time: its pay comes up to 20 rounds sooner, once.
+
+### What changed in scoring version 5
+
+| Version 4 | What was wrong | Now |
+|---|---|---|
+| A proof was paid from the first round that shows a translation | Its author could look for one before anybody else had seen the Rust, and take every length that a few seconds of search do not reach. In our simulation that was worth 5% to 7% more pay | Proofs count from the second round on. Everybody has had the hour between two rounds, and the longest proof goes first |
 
 ### What changed in scoring version 4
 
@@ -193,9 +199,8 @@ Neither change rewrites historical testnet results.
 * **The prover itself could be wrong.** Proofs are checked by the code that builds the circuit, so a fault there would affect both
   sides. It is tested against the real sandbox on tens of thousands of runs and by trying every short input after a proof, and any
   kill inside a proven length raises an alarm.
-* **Authors can prove their own work first.** A translator can look for a proof before anybody else has seen its Rust, and hand it to a
-  breaker of its own. The proof is true and is paid once, so nothing false is bought, but independent provers start late. They compete at
-  the lengths that a few minutes of search do not reach.
+* **Authors know their work a little earlier.** A translator can start on a proof before anybody else has seen its Rust, and hand it to a breaker of its own. Since proofs count
+  from the second round on, that is a few minutes on top of the hour that everybody has. The proof is true and is paid once, so nothing false is bought.
 * **Clones win ties.** When several breakers send equally good answers a lottery decides, so more UIDs mean more tickets. The total
   paid does not change, and each UID costs a registration.
 * **Many open translations leave less time for each.** Breakers have four minutes in a round for all of them together, and every uid can add
