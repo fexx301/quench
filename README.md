@@ -68,8 +68,8 @@ flowchart LR
   anything.
 - **Every fact has one price.** Whoever breaks a translation gets exactly what its author loses, so planting a bug to report it yourself
   gains nothing.
-- **What translations have in common is paid once.** Up to ten disguised copies of one translation [never earned more than 1.06 shares
-  together](docs/copying.md#attacked) when we tried, not ten.
+- **What translations have in common is paid once.** Six wallets with one translation in [the best disguise that we could automate](docs/copying.md#attacked) were paid
+  like 1.2 honest translations, not six.
 
 The full rules, the attacks we tried on them and what is still open: [how miners are paid](docs/MECHANISM.md) · [how proofs work](docs/proofs.md).
 

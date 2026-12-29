@@ -72,6 +72,21 @@ All of them stay in the round and all are searched. If one stood for the rest, a
 The free tricks are functions in reverse, `inline(never)`, `inline(always)`, loops and numbers respelled, other names, empty statements, and a branch
 that never runs. Each face takes three at random.
 
+**Noise in every line** is the strongest disguise that we could automate (`python scripts/noisy_copies.py`). In every copy, about 50 numbers and variables go through a function that
+changes nothing, which the compiler cannot know. Each wallet has its own kind of calculation there, and brackets in other places. All copies still work, but they are slower and longer, which costs them part of
+their quality mark. So this table counts pay, not only shares:
+
+| Six wallets hand in one translation, each copy with | Shares | Quality kept | Paid like so many honest translations | At most |
+|---|---:|---:|---:|---:|
+| noise on 30% of the numbers and variables | 1.16 | 0.83 | 0.96 | 1.52 |
+| noise on 60% | 1.24 | 0.79 | 0.97 | 1.69 |
+| noise on 90% | 1.26 | 0.76 | 0.98 | 2.32 |
+| three free tricks, then noise on 60% | 1.38 | 0.78 | 1.09 | 1.67 |
+| **whatever pays best for the program, or no disguise** | | | **1.21** | 2.32 |
+
+That is the average over 12 real programs, and the highest of them. So six wallets gain about a fifth, and once in a while more. Adding both comparisons together instead of taking
+the higher one would bring the 1.21 down to about 1.04, and cost some honest pairs a few percent. We tested that on December 29, 2026, but have not changed the rule, because two outside teams are testing it as it is.
+
 **What version 3 missed.** Its rule asked how much of the smaller program is inside the larger. If *every* copy is padded, even the smaller one is mostly padding, and
 the shared half stays under the line. Our own test had padded copies too, but with other normal programs, and those look alike to the comparison. With useless code of
 six different kinds, six uids got nearly six shares for one translation. We found it on December 29, 2026, while preparing the rule for an outside review. No miner had used it.

@@ -51,8 +51,8 @@ A round is worth 1. Its translations are worth 0.6 and what breakers can establi
   key, where the chain burns it. Only if a single round owes more than 1, because several rounds' worth falls due at once, is
   everyone scaled down together.
 * **What translations have in common is paid once.** The same compiled module under several uids is cut down to one representative by a
-  salt lottery. Near copies stay in and are searched, and they split one share: in ten attacks with up to ten disguised faces of one translation, they never
-  earned more than 1.06 shares together. [How, how well, and what gets past it](copying.md#near-copies-in-the-same-round).
+  salt lottery. Near copies stay in and are searched, and they split one share. In eleven kinds of attack, one person with six to ten faces of one
+  translation was paid like 1.2 honest translations at best, on average. [How, how well, and what gets past it](copying.md#near-copies-in-the-same-round).
 * **Bad claims.** Committed but never revealed, bad hex, over 4096 bytes, a cap outside 0 to 4096, an input on which the C is
   undefined, a target the round doesn't have, or a proof that is missing, damaged, about other programs or shorter than claimed.
   After one false proof the validator ignores that breaker's other proofs for the round, so it can waste one check at most.
