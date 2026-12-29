@@ -110,9 +110,9 @@ families as they are served live and on all six paid jobs. With `--rounds` it do
 
 - **Interpreters and dense arithmetic are hard.** The table above is the honest state: most live tasks stop between 2 and 8 bytes in
   20 seconds. Upstream functions without the round's extra arithmetic get much further, 64 bytes for Redis's checksum.
-- **It has missed a real bug.** In round [8722380](https://quenchai.duckdns.org) an honest miner's Forth interpreter was wrong for output
-  byte 238. It passed 120 hidden tests, and two breakers caught it. The prover reaches 6 bytes on that program and the bug
-  needs more, so it correctly reported none up to 6. Proofs and breakers cover different ground, and Quench pays for both.
+- **It has missed real bugs.** [Four translations](../README.md#it-has-already-caught-four) by our honest miner passed 120 hidden tests and were wrong, and
+  breakers caught them. The prover shows that all four are right for every input of up to 4 bytes. The bugs need longer ones, where it runs out of time. Proofs
+  and breakers cover different ground, and Quench pays for both.
 - **Mechanical translations are much harder to prove.** Output from our rules translator emulates C's memory. On one live task its
   proof for a single byte takes 17 seconds, where the ordinary Rust is proven for 8 bytes in about one. Plain code is also provable
   code.

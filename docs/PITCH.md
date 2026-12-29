@@ -2,9 +2,10 @@
 
 **AI can rewrite your C code in Rust. Quench pays miners to catch it when it's wrong, and to prove it when it's right.**
 
-On December 23, 2026, our AI miner's Rust passed all 120 hidden tests and was still wrong. In the same round another miner found an input
-that shows it, and the translator earned nothing for that answer. A team that trusted the tests would have shipped the bug.
-Judge that round again yourself with `python -m quench replay --block 8722380`.
+Between December 23 and 29, 2026, four translations by our AI miner passed all 120 hidden tests and were still wrong. Each time another miner found an input
+that shows it, and the translator earned nothing for that answer. A team that trusted the tests would have shipped the bugs, and more tests would hardly have
+helped: of 2,000 more for each, [one test noticed one of the four](../README.md#it-has-already-caught-four).
+Judge the last of those rounds again yourself with `python -m quench replay --block 8759280`.
 
 You don't have to take our word for good Rust either. [Open the playground](https://quenchai.duckdns.org/playground#wallet) and press **Check every
 step**: your own device replays the proof that our Rust for the hash function Bittensor runs on is right for every possible input.

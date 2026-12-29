@@ -23,19 +23,30 @@
 
 </div>
 
-## It has already caught one
+## It has already caught four
 
 On December 23, 2026, our AI miner turned a small Forth interpreter from C into safe Rust. The Rust passed all 120 hidden tests, and it was
-wrong: one line read a byte as signed where the C reads it as unsigned.
+wrong: one line read a byte as signed where the C reads it as unsigned. In the same round another miner sent a 23-character program that shows it,
+and the translator earned nothing for that answer. Nobody had planted the mistake.
 
-In the same round, another miner found a 23-character program that shows it, `1 6 748 or emit 3 and .`, and the translator earned nothing
-for that answer. Nobody had planted the mistake. Judge that round again yourself, with no wallet and no trust in us:
+By December 29 it had happened three more times. C quietly widens a small number before it calculates with it, and the AI forgot that:
+
+| Found in round | The wrong Rust | What the C does | The input that shows it |
+|---|---|---|---|
+| 8722380, Forth | `(p as i8) >= -17` | reads the byte as 0 to 255 | `1 6 748 or emit 3 and .` |
+| 8749980, Forth | `p.wrapping_add(114)` | counts on past 255 | `3 4 if then -7 emit 3 and .` |
+| 8751180, Forth | `(pi as i32) >> 2` | reads the byte as 0 to 255 | `1010 emit 1 emit cr` |
+| 8759280, LZ77 | `.wrapping_add((i as u8) & p)` | counts on past 255 | 24 bytes |
+
+**More tests would hardly have helped.** We gave each one 2,000 more tests of the hidden kind. One test noticed one of the four
+(`python scripts/real_mistakes.py`). Judge any of these rounds again yourself, with no wallet and no trust in us:
 
 ```bash
-python -m quench replay --block 8722380
+python -m quench replay --block 8759280
 ```
 
-AI models are usually right about code like this, and nothing tells you when they are not. Quench pays miners to find out.
+AI models are usually right about code like this. Of the 1,044 answers by this miner that had passed the tests by December 29, these four are known to be wrong, and
+nothing about them said so. All four mistakes are in the step that Quench adds to every task so that nobody can look the answer up.
 
 ## How it works
 

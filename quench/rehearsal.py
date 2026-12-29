@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import base64
 import collections
+from concurrent.futures import ThreadPoolExecutor
 import hashlib
 import io
 import json
@@ -101,26 +102,28 @@ def run(target: str, emit) -> None:
     expected = [c_run.run(d, cap) for d, cap in tests]
     emit("Tests", f"{len(tests)} hidden cases drawn from a secret created for this run")
 
-    out = {}
-    for name, (_, rust) in entries.items():
+    out = {name: {} for name in entries}
+
+    def judged(name: str) -> None:
+        rust, c_run = entries[name][1], sandbox.Runner(c_wasm)
         verdict, failure = job.run_tests(c_src, rust, tests, expected)
-        row = out[name] = {"rust_sha256": sha(rust), "gate": verdict.code, "hidden_tests": "failed" if failure else "passed",
-                           "witness": None}
+        row = out[name]
+        row.update(rust_sha256=sha(rust), gate=verdict.code, hidden_tests="failed" if failure else "passed", witness=None)
         ok = verdict.code == judge.ACCEPTED
 
         def step(stage, passed, detail, data=None):
             """`passed` is None when a stage starts. `data` is an input that broke this submission."""
             more = {} if data is None else {"witness": disagreement(c_run.run(*data), sandbox.Runner(wasm).run(*data), data[0])}
-            emit(f"Submission {name}", detail, sub=name, stage=stage, passed=passed, **more)  # noqa: B023
+            emit(f"Submission {name}", detail, sub=name, stage=stage, passed=passed, **more)
         step("gate", ok, f"Safe Rust gate {verdict.code.lower()}")
         if not ok:
-            continue
+            return
         wasm = build.compile_rust(rust)
         if failure:
             mine = sandbox.Runner(wasm)
             step("tests", False, "Broken by a hidden test",
                  next(t for t, want in zip(tests, expected) if mine.run(*t).observable() != want.observable()))
-            continue
+            return
         step("tests", True, f"Passed all {len(tests)} hidden tests")
         step("attack", None, f"Under attack for up to {BREAK_SECONDS} seconds")
         hit = harvest.find(c_wasm, wasm, rust, examples, budget_s=BREAK_SECONDS / 2) or fuzz.find_divergence(
@@ -129,7 +132,7 @@ def run(target: str, emit) -> None:
         if hit and judge.check_witness(c_wasm, wasm, *hit).code == judge.SEMANTIC_DIVERGENCE_CAUGHT:
             row["witness"] = [hit[0].hex(), hit[1]]
             step("attack", False, f"Broken. C and Rust differ on a {len(hit[0])} byte input", hit)
-            continue
+            return
         step("attack", True, "The attack found nothing")
         step("audit", None, "Final audit")
         found = rnd.audit([{"id": name, "task_id": target, "rust": rust}],
@@ -139,6 +142,10 @@ def run(target: str, emit) -> None:
             step("audit", False, "Broken in the final audit", (bytes.fromhex(found[name][0]), found[name][1]))
         else:
             step("audit", True, "Survived the attack and the final audit")
+
+    # Side by side, so that a visitor sees the sabotage caught without waiting for the longer audit of the other one.
+    with ThreadPoolExecutor(len(entries)) as pool:
+        list(pool.map(judged, entries))
 
     survivors = [n for n, row in out.items()
                  if row["gate"] == judge.ACCEPTED and row["hidden_tests"] == "passed" and not row["witness"]]
@@ -233,7 +240,9 @@ def main():
     started = time.monotonic()
 
     def emit(step, detail, **more):
-        print(json.dumps({"at": round(time.monotonic() - started, 1), "step": step, "detail": detail, **more}), flush=True)
+        # One write, because both submissions report at the same time.
+        sys.stdout.write(json.dumps({"at": round(time.monotonic() - started, 1), "step": step, "detail": detail, **more}) + "\n")
+        sys.stdout.flush()
 
     run(sys.argv[1], emit)
 
