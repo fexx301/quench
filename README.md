@@ -17,9 +17,9 @@
   <a href="https://quenchai.duckdns.org"><strong>See it live</strong></a>
 </p>
 
-<img src="docs/media/studio-replay.gif" alt="Quench Studio: choosing a job, replaying its 400 recorded cases in the browser, and opening the safe Rust that survived" width="100%" />
+<a href="https://quenchai.duckdns.org/judges"><img src="docs/media/proof-wall.gif" alt="The page for judges. A browser replays the 4,779 steps of a proof that our Rust for BLAKE2b is right for every input. Then one bit of the proof is changed, and the browser refuses it." width="100%" /></a>
 
-<sub>Bittensor testnet, subnet 692 · 2026 Bittensor Global Hackathon, Track 1 · MIT<br />A recording of the real <a href="https://quenchai.duckdns.org/studio">Studio</a> page, slowed down. Your browser runs the C and the Rust itself.</sub>
+<sub>Bittensor testnet, subnet 692 · 2026 Bittensor Global Hackathon, Track 1 · MIT<br />A recording of the real <a href="https://quenchai.duckdns.org/judges">page</a>. Every Bittensor block goes through this function, and your own browser checks the proof.</sub>
 
 </div>
 
