@@ -27,7 +27,7 @@ the translation's price, or **prove it**, one length at a time.
 | Proven length pays | 1 | 2 | 4 | 8 | 12 | 16 | 24 | 32 | 48 | 64 bytes |
 |---|---|---|---|---|---|---|---|---|---|---|
 
-Each length is worth the same and is paid once per translation, to the first valid proof that reaches it. The longer ones are open
+Each length is worth the same and is paid once per translation, to the first valid proof that reaches it. Proofs count from a translation's second round on, so everybody has at least an hour to find one. The longer ones are open
 for almost every program, which is the point: there is always a harder one, and better provers win it. Lengths nobody reaches are
 burned, not shared out. This is what the included prover does with 20 seconds a length on one laptop core, on the 23 task families as
 they are served live. It is the bar another miner has to beat (`python scripts/proof_ladder.py`):

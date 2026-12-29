@@ -85,7 +85,8 @@ their quality mark. So this table counts pay, not only shares:
 | **whatever pays best for the program, or no disguise** | | | **1.21** | 2.32 |
 
 That is the average over 12 real programs, and the highest of them. So six wallets gain about a fifth, and once in a while more. Adding both comparisons together instead of taking
-the higher one would bring the 1.21 down to about 1.04, and cost some honest pairs a few percent. We tested that on December 29, 2026, but have not changed the rule, because two outside teams are testing it as it is.
+the higher one would bring the 1.21 down to about 1.04. But twelve pairs of different models that honestly solved the same function would then keep 85% of their shares instead of 93%, and 53% in the worst
+case. Those are the miners we want most, so the rule stays as it is.
 
 **What version 3 missed.** Its rule asked how much of the smaller program is inside the larger. If *every* copy is padded, even the smaller one is mostly padding, and
 the shared half stays under the line. Our own test had padded copies too, but with other normal programs, and those look alike to the comparison. With useless code of

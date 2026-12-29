@@ -246,8 +246,9 @@ def run_round(sub, w, netuid, timeout_s, break_budget_s, log, pending: list[dict
         log(f"  breaker uid {b} broke {target} with {hx}")
         if target in proven and len(hx) // 2 <= proven[target]:  # impossible unless the prover is wrong: stop trusting it
             log(f"  ALARM: {target} was proven for every input of up to {proven[target]} bytes, yet this one breaks it")
-    # proofs: only for real translations that nobody broke. A breaker cannot tell that its proof about the canary was ignored
-    open_claims = [c for c in claims if c[1] in proven and c[1] not in kills]
+    # proofs: only for real translations that nobody broke, from their second round on. A breaker cannot tell that its proof about the canary was ignored
+    ready = rnd.provable(pending, kills)
+    open_claims = [c for c in claims if c[1] in ready]
     named = {c[1] for c in open_claims}
     at = {n["uid"]: n for n in breakers}
     proofs, bad_proofs = rnd.judge_proofs(

@@ -254,6 +254,12 @@ def test_a_breaker_without_the_prover_still_breaks(leb, monkeypatch, capsys):
     assert len(out["witnesses"]) == 1 and out["proofs"] == [] and "not proving" in capsys.readouterr().out
 
 
+def test_a_proof_counts_once_everybody_has_had_a_round():
+    """The author's own breaker could begin before the translation was shown to anybody else."""
+    pending = [dict(id="held back", age=-1), dict(id="new", age=0), dict(id="shown before", age=1), dict(id="old", age=19), dict(id="broken", age=3)]
+    assert rnd.provable(pending, {"broken": (4, "00")}) == {"shown before", "old"}
+
+
 def test_a_whole_round_offline(tmp_path, monkeypatch):
     """Two honest translators, a backdoored one and a real breaker, over signed HTTP, with only the chain faked."""
     from bittensor_core import Keypair
@@ -274,7 +280,7 @@ def test_a_whole_round_offline(tmp_path, monkeypatch):
         servers.append(srv)
         nodes.append(dict(uid=uid, hotkey=key[name].ss58_address, ip="127.0.0.1", port=srv.server_address[1], role=role))
     chain = validator.chain
-    blocks = iter((500, 510))
+    blocks = iter((500, 510, 520))
     for name, fake in dict(neurons=lambda *_: nodes, block_hash=lambda *_: (next(blocks), "0x" + "ab" * 32),
                            wait_next_block=lambda _, n: (n + 1, f"0x{n:064x}"), lan_ip=lambda: "10.0.0.1").items():
         monkeypatch.setattr(chain, name, fake)
@@ -283,20 +289,21 @@ def test_a_whole_round_offline(tmp_path, monkeypatch):
     logs, pending, w = [], [], SimpleNamespace(hotkey=key["Owner"])
     try:
         # the canary's original is held back in the first round and served in the second
-        first, record = (validator.run_round(SimpleNamespace(block=0), w, 692, 60, 6, logs.append, pending, "s", "n", 40)[1] for _ in range(2))
+        first, second, record = (validator.run_round(SimpleNamespace(block=0), w, 692, 60, 6, logs.append, pending, "s", "n", 40)[1] for _ in range(3))
     finally:
         for srv in servers:
             srv.shutdown()
     text = "\n".join(logs)
     assert first["held_back"] in {"500:1", "500:2", "500:3"} and "ALARM" not in text
     assert "canary" in first["kills"] and first["window_counted"], text
-    assert "500:3" in first["kills"] | record["kills"], text  # its trigger is three bytes long, so the prover meets it on the way up
-    proofs = first["proofs"] | record["proofs"]
+    assert "500:3" in first["kills"] | second["kills"], text  # its trigger is three bytes long, so the prover meets it on the way up
+    assert not first["proofs"] and first["held_back"] not in second["proofs"], text  # nobody is paid in the first round that shows a translation
+    proofs = second["proofs"] | record["proofs"]
     assert proofs["500:1"]["bytes"] >= 2 and "500:3" not in proofs, text
     for p in proofs.values():
         packed = (tmp_path / "proofs" / f"{p['sha256']}.qp.z").read_bytes()
         assert p["uid"] == 4 and hashlib.sha256(zlib.decompress(packed)).hexdigest() == p["sha256"]
     assert next(e for e in pending if e["id"] == "500:1")["proven"] == proofs["500:1"]["bytes"]
-    for r in (first, record):
+    for r in (first, second, record):
         assert sum(r["scores"].values()) == pytest.approx(1) and r["burned"] == pytest.approx(r["scores"][0]) and r["burned"] > 0
         assert r["scores"][4] > 0 and r["scoring"] == rnd.SCORING

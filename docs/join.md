@@ -70,7 +70,7 @@ Rounds start on the hour and at half past. After the next one, look for your UID
 ## What earns more
 
 - Breaking a translation pays exactly what its author loses. The included search is the one everyone has, so better ideas win.
-- **Proving pays when there is nothing to break.** Ten input lengths from 1 to 64 bytes pay once each, to the first valid proof. On most live tasks the included prover stops between 2 and 8 bytes, so the longer lengths are open. A faster prover, or more hours on the same one, earns directly. [How proofs work](proofs.md).
+- **Proving pays when there is nothing to break.** Ten input lengths from 1 to 64 bytes pay once each, to the first valid proof, from a translation's second round on. So you have an hour to find it. On most live tasks the included prover stops between 2 and 8 bytes, so the longer lengths are open. A faster prover, or more hours on the same one, earns directly. [How proofs work](proofs.md).
 - Translators are paid once their Rust survives 20 rounds, and [faster, smaller Rust earns more](quality.md). The free rules score low. A model or a better translator scores higher.
 - Identical compiled answers share one reward, so running a plain copy earns little.
 
