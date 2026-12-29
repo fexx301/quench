@@ -7,8 +7,8 @@ counts, so any validator re-running the same round gets the same scores.
 
 **Every fact has one price and is paid once. What nobody earns is burned.** Most of the design follows from that line.
 
-These are the rules from scoring version 2, live since round 8739630 on December 25, 2026. A round's record names them as `"scoring": 2`. Rounds without that field used the
-[earlier rules](#what-changed-in-scoring-version-2).
+These are the rules of scoring version 4, live since round 8768874 on December 29, 2026. A round's record names its version, here `"scoring": 4`, and a replay judges
+every round by the rules it was played under. [What changed, and why](#what-changed-in-scoring-version-4). Rounds without that field are the oldest and used version 1.
 
 ## One round
 
@@ -198,6 +198,9 @@ Neither change rewrites historical testnet results.
   the lengths that a few minutes of search do not reach.
 * **Clones win ties.** When several breakers send equally good answers a lottery decides, so more UIDs mean more tickets. The total
   paid does not change, and each UID costs a registration.
+* **Many open translations leave less time for each.** Breakers have four minutes in a round for all of them together, and every uid can add
+  one per round. So whoever hides a bug and also floods the pool with copies makes a quick find less likely. The copies share one payment, each
+  uid costs a registration, breakers can go on proving between rounds, and the audit before a payout has its full budget for each.
 * **Detection ceiling.** A kill needs a breaker that out-searches the translator's own pre-submit
   check. Breakers get W rounds of attack time per target and family-aware seeds, while translators get
   one commit timeout. Even so, a target nobody can break pays its translator. That's the intended
