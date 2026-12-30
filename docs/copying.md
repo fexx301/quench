@@ -39,13 +39,13 @@ two survivors of a round in two ways, and either is enough:
   on the round's hidden tests and switches its operations off, in groups and one by one. What can stay off while every test still ends the same is
   useless, and does not count ([`prover/src/needed.rs`](../prover/src/needed.rs)). Neither does a detour: a value that is stored and read back, or changed and
   changed back, comes out as it went in. So the interpreter watches all values while the tests run. An operation that always gives what another one was given
-  last does not count, and one that always gives the same is a number. This happens in three builds, two for size and one lightly optimised,
-  all without the author's `inline` wishes. At the usual level, a little noise makes the compiler rearrange everything around it.
+  last does not count, and one that always gives the same is a number. This happens in a build of
+  its own, which is not optimised and leaves out the author's `inline` wishes. An optimiser rearranges everything around a little noise, and then copies look different.
 
 | Of the smaller program, found in the larger | They count as |
 |---|---|
-| Source up to 60%, compiled up to 60% in every build | independent work, a full share each |
-| Source from 80%, or compiled from 75% in one of them | the same work, one share between them |
+| Source up to 60%, compiled up to 50% | independent work, a full share each |
+| Source from 80%, or compiled from 65% | the same work, one share between them |
 | In between | partly the same, in proportion |
 
 Three more rules:
@@ -80,7 +80,7 @@ Below 1, padding costs its author pay: the plain translation is the same work as
 The free tricks are functions in reverse, `inline(never)`, `inline(always)`, loops and numbers respelled, other names, empty statements, and a branch
 that never runs. Each face takes three at random.
 
-**The numbers for version 6 on this page are being measured again.** They are from before the rule saw through detours, with the lines at 65% and 80%. A value that
+**The numbers for version 6 on this page are being measured again.** They are from before the rule saw through detours, with three optimised builds and lines at 65% and 80%. A value that
 takes a detour through memory still beat that form: on five short programs, six wallets were paid like up to 2.83 honest ones.
 
 `python scripts/copy_lab.py` has the strongest disguises that we could automate. Every wallet gets another kind of calculation, spelled in another way, all copies still work,

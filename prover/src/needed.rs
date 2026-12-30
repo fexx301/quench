@@ -17,7 +17,7 @@ const LONGEST: u64 = 2_000_000;
 const TESTS: usize = 40;
 const SUITE: u64 = 150_000;
 /// For the whole module. One that is still not read by then is refused, so that nobody can hide by being slow.
-const BUDGET: u64 = 3_000_000_000;
+const BUDGET: u64 = 8_000_000_000;
 const DEPTH: u32 = 10_000;
 const PAGE: usize = 1024;
 

@@ -24,8 +24,7 @@ from functools import lru_cache
 from . import quality
 
 SOURCE, COMPILED = (0.60, 0.80), (0.70, 0.85)   # of the smaller program found in the larger: independent up to the first, the same work from the second
-NEEDED = 0.60, 0.75                             # the same, for the compiled code that the tests need
-LEVELS = "s", "z", "1"                          # how it is optimised for that, and the most alike counts. At the usual level, noise changes how everything around it is laid out
+NEEDED = 0.50, 0.65                             # the same, for the compiled code that the tests need
 LARGER = 2                                      # how much larger a program may be and still count against this one
 NEED = 1.2, 1.0                                 # what a translation needs at most, in tokens and compiled operations of the C (docs/copying.md)
 WORDS, WIDTH = 6, 5                             # words, and operations, in a row that are compared
@@ -137,23 +136,21 @@ def _library() -> bytes:
     """A module with what the compiler brings along to copy, fill and compare memory."""
     from . import build
     return build.compile_rust("#![no_std]\npub fn target(i: &[u8], o: &mut [u8]) -> i32 { let n = i.len() / 2; o[..n].copy_from_slice(&i[n..]); o[n..].fill(3); "
-                              "o.copy_within(1..n, 2); i32::from(o[..n] == i[..n]) }")
+                              "o.copy_within(1..n, 2); i32::from(o[..n] == i[..n]) }", "plain")
 
 
-def needed(rust: str, c_wasm: bytes, tests: list[tuple[bytes, int]]) -> tuple[Counter, ...] | None:
-    """Runs of the compiled operations that the tests need, once for each of LEVELS. None if the module can't be read: it uses SIMD, or is far too slow."""
+def needed(rust: str, c_wasm: bytes, tests: list[tuple[bytes, int]]) -> Counter | None:
+    """Runs of the compiled operations that the tests need. None if the module can't be read: it uses SIMD, or is far too slow.
+    The build is not optimised, because the optimiser rearranges everything around a little noise."""
     from . import build, prove
-    plain, out = INLINING.sub("", rust), []
-    for level in LEVELS:
-        try:
-            wasm = build.compile_rust(plain, level)
-        except build.CompileError:
-            wasm = build.compile_rust(rust, level)
-        try:
-            out.append(_in_a_row(prove.needed(c_wasm, wasm, _library(), tests)["needed"]))
-        except ValueError:
-            return None
-    return tuple(out)
+    try:
+        wasm = build.compile_rust(INLINING.sub("", rust), "plain")
+    except build.CompileError:
+        wasm = build.compile_rust(rust, "plain")
+    try:
+        return _in_a_row(prove.needed(c_wasm, wasm, _library(), tests)["needed"])
+    except ValueError:
+        return None
 
 
 def needs(c: tuple[str, bytes]) -> tuple[float, float]:
@@ -177,4 +174,4 @@ def counts_against(mine: tuple, other: tuple, need: tuple = (None, None)) -> flo
     source = _overlap(_words(mine[0]), _words(other[0]), SOURCE, need[0])
     if len(mine) == 2:
         return max(source, _overlap(_built(*mine), _built(*other), COMPILED, need[1]))
-    return max(source, *(_overlap(a, b, NEEDED, math.inf) for a, b in zip(mine[2], other[2])))
+    return max(source, _overlap(mine[2], other[2], NEEDED, math.inf))

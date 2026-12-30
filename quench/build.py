@@ -328,18 +328,20 @@ def compile_c(src: str) -> bytes:
 
 
 def compile_rust(src: str, level: str = "2") -> bytes:
-    """Miner Rust. `src` must be `#![no_std]` and define `pub fn target(&[u8], &mut [u8]) -> i32`. Rounds run it at `level` 2.
+    """Miner Rust. `src` must be `#![no_std]` and define `pub fn target(&[u8], &mut [u8]) -> i32`. Rounds run it at `level` 2. "plain" leaves out
+    all of LLVM's passes, so that no line changes what becomes of another (quench/alike.py).
     Raises CompileError(unsafe=True) when rustc refuses `unsafe`, CompileError(forbidden=True) when the
     source could read host files or the environment (screen())."""
     screen(src, "rust")
     shim_hash = hashlib.sha256(RUST_SHIM.encode()).hexdigest()[:12]
+    speed = ["-C", "opt-level=s", "-C", "no-prepopulate-passes"] if level == "plain" else ["-C", f"opt-level={level}"]
 
     def make() -> bytes:
         with tempfile.TemporaryDirectory() as t:
             d = Path(t)
             (d / "submission.rs").write_text(src)
             (d / "shim.rs").write_text(RUST_SHIM)
-            common = [_rustc(), "--edition=2021", "--target=wasm32-unknown-unknown", "-C", f"opt-level={level}",
+            common = [_rustc(), "--edition=2021", "--target=wasm32-unknown-unknown", *speed,
                       "-C", "embed-bitcode=no", "-C", "panic=abort", "-C", "debuginfo=0",
                       "--remap-path-prefix", f"{d}=/quench"]
             r = _run(common + ["--crate-type=rlib", "--crate-name=miner_crate", "-F", "unsafe_code",

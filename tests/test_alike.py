@@ -75,18 +75,17 @@ def test_strangers_keep_their_shares_when_only_needed_code_counts(work):
 def test_the_reader_ends_every_test_like_the_sandbox(family):
     task = make_task(family, 5)
     c, tests = build.compile_c(task.c_src), hidden_inputs(task, 60, "reader")
-    for level in alike.LEVELS:
-        read = prove.needed(c, build.compile_rust(task.render(FAMILIES[family].rust_reference), level), alike._library(), tests)
-        assert read["tests"] == sum(not sandbox.Runner(c).run(*t).trapped for t in tests)
-        assert sum(map(len, read["needed"])) > 30
+    read = prove.needed(c, build.compile_rust(task.render(FAMILIES[family].rust_reference), "plain"), alike._library(), tests)
+    assert read["tests"] == sum(not sandbox.Runner(c).run(*t).trapped for t in tests)
+    assert sum(map(len, read["needed"])) > 30
 
 
-@pytest.mark.parametrize("family, digest", [("siphash", "01e38ad5c699a237"), ("tar_list", "92ab53de627f68b5")])
+@pytest.mark.parametrize("family, digest", [("siphash", "17f786eedeea9f47"), ("tar_list", "e512b37442c68b9b")])
 def test_every_machine_finds_the_same_code_needed(family, digest):
     """Validators and replays have to agree to the last operation. These were written down on a Mac, and the CI runs Linux."""
     task = make_task(family, 5)
     runs = alike.needed(task.render(FAMILIES[family].rust_reference), build.compile_c(task.c_src), hidden_inputs(task, 60, "every machine"))
-    assert hashlib.sha256(repr([sorted(r.items()) for r in runs]).encode()).hexdigest()[:16] == digest
+    assert hashlib.sha256(repr(sorted(runs.items())).encode()).hexdigest()[:16] == digest
 
 
 def test_the_reader_knows_floating_point():
