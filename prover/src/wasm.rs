@@ -2,7 +2,7 @@
 
 use std::collections::{BTreeMap, HashMap};
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Op {
     Block { arity_in: u32, arity_out: u32, body: Vec<Op> },
     Loop { arity_in: u32, arity_out: u32, body: Vec<Op> },
@@ -27,8 +27,13 @@ pub enum Op {
     MemoryCopy,
     MemoryFill,
     Const(u64, u8),
-    /// Any integer instruction without an immediate, by opcode.
+    /// Any arithmetic without an immediate, by opcode. The eight behind 0xfc that turn a float into an integer are 0xe0 to 0xe7.
     Num(u8),
+}
+
+/// Whether a `Num` takes one operand and not two.
+pub fn unary(code: u8) -> bool {
+    matches!(code, 0x45 | 0x50 | 0x67..=0x69 | 0x79..=0x7b | 0x8b..=0x91 | 0x99..=0x9f | 0xa7..=0xc4 | 0xe0..=0xe7)
 }
 
 pub struct Module {
@@ -107,8 +112,8 @@ impl<'a> Reader<'a> {
 
 fn width(t: u8) -> Res<u8> {
     match t {
-        0x7f => Ok(32),
-        0x7e => Ok(64),
+        0x7f | 0x7d => Ok(32), // a float is kept as its bits
+        0x7e | 0x7c => Ok(64),
         _ => Err(format!("unsupported value type {t:#x}")),
     }
 }
@@ -258,7 +263,7 @@ fn block_type(r: &mut Reader, types: &[(Vec<u8>, Vec<u8>)]) -> Res<(u32, u32)> {
             r.i += 1;
             Ok((0, 0))
         }
-        Some(&t) if t == 0x7f || t == 0x7e => {
+        Some(0x7c..=0x7f) => {
             r.i += 1;
             Ok((0, 1))
         }
@@ -328,8 +333,8 @@ fn ops(r: &mut Reader, types: &[(Vec<u8>, Vec<u8>)], depth: u32) -> Res<(Vec<Op>
                 let offset = r.u32()?;
                 let load = |bytes, width, signed| Op::Load { bytes, width, signed, offset };
                 match op {
-                    0x28 => load(4, 32, false),
-                    0x29 => load(8, 64, false),
+                    0x28 | 0x2a => load(4, 32, false),
+                    0x29 | 0x2b => load(8, 64, false),
                     0x2c => load(1, 32, true),
                     0x2d => load(1, 32, false),
                     0x2e => load(2, 32, true),
@@ -340,8 +345,8 @@ fn ops(r: &mut Reader, types: &[(Vec<u8>, Vec<u8>)], depth: u32) -> Res<(Vec<Op>
                     0x33 => load(2, 64, false),
                     0x34 => load(4, 64, true),
                     0x35 => load(4, 64, false),
-                    0x36 | 0x3e => Op::Store { bytes: 4, offset },
-                    0x37 => Op::Store { bytes: 8, offset },
+                    0x36 | 0x38 | 0x3e => Op::Store { bytes: 4, offset },
+                    0x37 | 0x39 => Op::Store { bytes: 8, offset },
                     0x3a | 0x3c => Op::Store { bytes: 1, offset },
                     0x3b | 0x3d => Op::Store { bytes: 2, offset },
                     _ => return Err(format!("unsupported memory instruction {op:#x}")),
@@ -353,8 +358,11 @@ fn ops(r: &mut Reader, types: &[(Vec<u8>, Vec<u8>)], depth: u32) -> Res<(Vec<Op>
             }
             0x41 => Op::Const(r.signed(32)? as u32 as u64, 32),
             0x42 => Op::Const(r.signed(64)? as u64, 64),
-            0x45..=0x5a | 0x67..=0x8a | 0xa7 | 0xac | 0xad | 0xc0..=0xc4 => Op::Num(op),
+            0x43 => Op::Const(u32::from_le_bytes(r.take(4)?.try_into().unwrap()) as u64, 32),
+            0x44 => Op::Const(u64::from_le_bytes(r.take(8)?.try_into().unwrap()), 64),
+            0x45..=0xc4 => Op::Num(op),
             0xfc => match r.u32()? {
+                n @ 0..=7 => Op::Num(0xe0 + n as u8),
                 10 => {
                     r.take(2)?;
                     Op::MemoryCopy

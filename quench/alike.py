@@ -4,15 +4,18 @@ Dressing one translation up as many must not pay, so this looks at what is costl
 attributes and the order of functions make no difference. In the compiled code, operations are compared without their operands and
 without the author's inlining wishes, which also sees through macros.
 
-Three tricks work against a plain comparison, and all are in scripts/near_copies.py:
-- Padding one copy. So this asks how much of the SMALLER program is inside the larger one.
-- Padding every copy, each with useless code of another kind. Then even the smaller one is mostly padding. So no program counts as larger than the C
-  needs: two that share as much code as the whole C has share the work, however much is wrapped around it.
+What works against a plain comparison, all in scripts/near_copies.py and scripts/copy_lab.py:
+- Useless code around every copy, of another kind each time, or noise inside every line. So the compiled code counts only as far as it
+  matters: operations are switched off, and stay off if all hidden tests still end the same (prover/src/needed.rs). What is compared is what is left.
+- Useless words in the source. No program counts as larger there than the C needs: two that share as many words as the whole C has share the
+  work, however much is wrapped around it.
+- Padding only one copy. So this asks how much of the SMALLER program is inside the larger one.
 - One giant that contains every common phrase, to make strangers look like its copies. So a program counts only against those that
   are at least half its size. The larger one is the copy, and is paid only for what is new in it.
 """
 from __future__ import annotations
 
+import math
 import re
 from collections import Counter
 from functools import lru_cache
@@ -20,6 +23,8 @@ from functools import lru_cache
 from . import quality
 
 SOURCE, COMPILED = (0.60, 0.80), (0.70, 0.85)   # of the smaller program found in the larger: independent up to the first, the same work from the second
+NEEDED = 0.65, 0.80                             # the same, for the compiled code that the tests need
+LEVELS = "s", "z", "1"                          # how it is optimised for that, and the most alike counts. At the usual level, noise changes how everything around it is laid out
 LARGER = 2                                      # how much larger a program may be and still count against this one
 NEED = 1.2, 1.0                                 # what a translation needs at most, in tokens and compiled operations of the C (docs/copying.md)
 WORDS, WIDTH = 6, 5                             # words, and operations, in a row that are compared
@@ -86,8 +91,12 @@ def _operations(wasm: bytes) -> list[list[int]]:
     return functions
 
 
+def _in_a_row(functions: list[list[int]]) -> Counter:
+    return Counter(tuple(f[i:i + WIDTH]) for f in functions for i in range(max(0, len(f) - WIDTH + 1)))
+
+
 def _runs(wasm: bytes) -> Counter:
-    return Counter(tuple(f[i:i + WIDTH]) for f in _operations(wasm) for i in range(max(0, len(f) - WIDTH + 1)))
+    return _in_a_row(_operations(wasm))
 
 
 @lru_cache(maxsize=1)
@@ -122,6 +131,30 @@ def _built(rust: str, wasm: bytes) -> Counter:
     return _runs(wasm) - _everybodys()
 
 
+@lru_cache(maxsize=1)
+def _library() -> bytes:
+    """A module with what the compiler brings along to copy, fill and compare memory."""
+    from . import build
+    return build.compile_rust("#![no_std]\npub fn target(i: &[u8], o: &mut [u8]) -> i32 { let n = i.len() / 2; o[..n].copy_from_slice(&i[n..]); o[n..].fill(3); "
+                              "o.copy_within(1..n, 2); i32::from(o[..n] == i[..n]) }")
+
+
+def needed(rust: str, c_wasm: bytes, tests: list[tuple[bytes, int]]) -> tuple[Counter, ...] | None:
+    """Runs of the compiled operations that the tests need, once for each of LEVELS. None if the module can't be read: it uses SIMD, or is far too slow."""
+    from . import build, prove
+    plain, out = INLINING.sub("", rust), []
+    for level in LEVELS:
+        try:
+            wasm = build.compile_rust(plain, level)
+        except build.CompileError:
+            wasm = build.compile_rust(rust, level)
+        try:
+            out.append(_in_a_row(prove.needed(c_wasm, wasm, _library(), tests)["needed"]))
+        except ValueError:
+            return None
+    return tuple(out)
+
+
 def needs(c: tuple[str, bytes]) -> tuple[float, float]:
     """How much source and compiled code a translation of this C, given as (source, module), needs at most."""
     return NEED[0] * quality.tokens(c[0]), NEED[1] * _runs(c[1]).total()
@@ -136,7 +169,11 @@ def _overlap(mine: Counter, other: Counter, line: tuple[float, float], need: flo
     return same / max(1e-9, 1 - same) if need and mine.total() > LARGER * other.total() else same
 
 
-def counts_against(mine: tuple[str, bytes], other: tuple[str, bytes], need: tuple = (None, None)) -> float:
+def counts_against(mine: tuple, other: tuple, need: tuple = (None, None)) -> float:
     """How far `other` is the same work as `mine`: 0 for a stranger, 1 for a copy, more if `mine` is a much larger program around `other`.
-    Each is (Rust, module). The source or the compiled code is enough. Without needs() of the C, it is the rule of scoring version 3."""
-    return max(_overlap(_words(mine[0]), _words(other[0]), SOURCE, need[0]), _overlap(_built(*mine), _built(*other), COMPILED, need[1]))
+    Each is (Rust, module, needed()). The source or the compiled code is enough. Without needed(), it is the rule of scoring versions 4 and 5, and
+    without needs() of the C as well, that of version 3."""
+    source = _overlap(_words(mine[0]), _words(other[0]), SOURCE, need[0])
+    if len(mine) == 2:
+        return max(source, _overlap(_built(*mine), _built(*other), COMPILED, need[1]))
+    return max(source, *(_overlap(a, b, NEEDED, math.inf) for a, b in zip(mine[2], other[2])))

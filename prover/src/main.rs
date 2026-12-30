@@ -3,12 +3,15 @@
 //! quench-prove sweep C.wasm RUST.wasm --examples FILE [--width W] [--seconds S] [--each S] [--part I --parts K] [--out FILE]
 //! quench-prove check C.wasm RUST.wasm PROOFS
 //! quench-prove eval  C.wasm RUST.wasm --bytes N --examples FILE     (what the circuit says, one line per input)
+//! quench-prove needed C.wasm RUST.wasm --library LIBRARY.wasm --examples FILE     (the operations that the tests need)
 //!
 //! `sweep` takes each example and lets every stretch of W bytes in it be anything, one stretch at a time.
 //! An example is a line `HEX CAP`, with `-` for no bytes. A file of proofs is each proof after its length (4 bytes,
 //! little endian). Every command prints one JSON object per result.
 
+use quench_prove::needed::needed;
 use quench_prove::prove::{build, check, evaluate, prove, Domain, Input, Outcome, MAX_GATES};
+use quench_prove::wasm::decode;
 use std::time::{Duration, Instant};
 
 fn hex(b: &[u8]) -> String {
@@ -33,7 +36,7 @@ fn examples(path: &str) -> Result<Vec<Input>, String> {
 }
 
 fn run(args: &[String]) -> Result<bool, String> {
-    let usage = "usage: quench-prove prove|sweep|check|eval C.wasm RUST.wasm ...";
+    let usage = "usage: quench-prove prove|sweep|check|eval|needed C.wasm RUST.wasm ...";
     let [command, c, rust, rest @ ..] = args else { return Err(usage.into()) };
     let read = |p: &str| std::fs::read(p).map_err(|e| format!("{p}: {e}"));
     let (c, rust) = (read(c)?, read(rust)?);
@@ -142,6 +145,12 @@ fn run(args: &[String]) -> Result<bool, String> {
                 let [a, b] = evaluate(&q, &domain, e);
                 println!("[{},{}]", show(&a), show(&b));
             }
+            Ok(true)
+        }
+        "needed" => {
+            let library = decode(&read(option("--library").ok_or("--library is required")?)?)?;
+            let n = needed(&decode(&c)?, &decode(&rust)?, &library, &seeds)?;
+            println!("{{\"needed\":{:?},\"tests\":{},\"steps\":{}}}", n.ops, n.tests, n.steps);
             Ok(true)
         }
         _ => Err(usage.into()),

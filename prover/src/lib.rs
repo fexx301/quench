@@ -2,6 +2,7 @@
 //! See docs/proofs.md.
 
 pub mod aig;
+pub mod needed;
 pub mod prove;
 pub mod sat;
 pub mod sums;

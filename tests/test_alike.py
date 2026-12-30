@@ -1,7 +1,11 @@
 """What translations have in common is paid once, however many uids hand it in. Strangers are left alone."""
+import hashlib
+
 import pytest
 
-from quench import alike, build, quality, round as rnd
+from quench import alike, build, job, prove, quality, round as rnd, sandbox
+from quench.tasks import FAMILIES, hidden_inputs, make_task
+from scripts.copy_lab import ROOT, SHORT, copies, paid
 from scripts.near_copies import CHEATS, LADDERS, PADDED, compiled, faces, programs, random, stuffed, together, tricks
 
 
@@ -43,6 +47,67 @@ def test_padding_does_not_hide_a_copy(work, cheat):
         assert together(made) > 2                                  # rounds of version 3 are still judged by its rule
         assert together(made, alike.needs(original)) < 1.15
         assert shares(original, stranger, *made)[0] > .45
+
+
+@pytest.mark.parametrize("disguise, before", [("brackets everywhere, then statements", 2), ("padding that runs every time", 0), ("hidden numbers", 0)])
+def test_useless_code_does_not_hide_a_copy(disguise, before):
+    """Scoring version 5 paid several shares for one short translation under six keys. Since version 6, only code that the hidden tests need counts."""
+    task = make_task("siphash", SHORT["siphash"])
+    c, tests = (task.c_src, build.compile_c(task.c_src)), hidden_inputs(task, 120, "test")
+    made, _ = copies(disguise, (ROOT / "scripts/short/siphash.rs").read_text(), task.c_src, tests)
+    works = dict(enumerate(made))
+    assert paid(works, [1] * 6, task.c_src, None) > before
+    assert paid(works, [1] * 6, task.c_src, tests) < 1.25
+    rust = task.render(FAMILIES["siphash"].rust_reference)
+    assert rnd.parts(works | {9: (rust, build.compile_rust(rust))}, c, tests)[9] > .42      # half is ideal, and an equal split leaves one seventh
+
+
+def test_strangers_keep_their_shares_when_only_needed_code_counts(work):
+    for (a, b), c in zip(work[0][:3], work[2]):
+        tests = job.hidden_tests(c[0], [(b"", 4096), (b"\x05abcde", 4096), (bytes(range(40)), 64)], "strangers")
+        assert rnd.parts({1: a, 2: b}, c, tests) == {1: .5, 2: .5}
+
+
+@pytest.mark.parametrize("family", ["calc", "inflate", "siphash", "tar_list", "utf8_conv", "vm"])
+def test_the_reader_ends_every_test_like_the_sandbox(family):
+    task = make_task(family, 5)
+    c, tests = build.compile_c(task.c_src), hidden_inputs(task, 60, "reader")
+    for level in alike.LEVELS:
+        read = prove.needed(c, build.compile_rust(task.render(FAMILIES[family].rust_reference), level), alike._library(), tests)
+        assert read["tests"] == sum(not sandbox.Runner(c).run(*t).trapped for t in tests)
+        assert sum(map(len, read["needed"])) > 30
+
+
+@pytest.mark.parametrize("family, digest", [("siphash", "25250ac627176073"), ("tar_list", "9eb86f763af1f94f")])
+def test_every_machine_finds_the_same_code_needed(family, digest):
+    """Validators and replays have to agree to the last operation. These were written down on a Mac, and the CI runs Linux."""
+    task = make_task(family, 5)
+    runs = alike.needed(task.render(FAMILIES[family].rust_reference), build.compile_c(task.c_src), hidden_inputs(task, 60, "every machine"))
+    assert hashlib.sha256(repr([sorted(r.items()) for r in runs]).encode()).hexdigest()[:16] == digest
+
+
+def test_the_reader_knows_floating_point():
+    c = """#include <stdint.h>
+int32_t target(const uint8_t *in, uint32_t n, uint8_t *out, uint32_t cap) {
+    if (n < 4 || cap < 5) return -1;
+    double a = (in[0] - 100) * 1.5 + in[1], b = in[2] / 7.0 - in[3]; float f = (float)(a * b); if (f < 0) f = -f;
+    uint32_t v = (uint32_t)(f * 3.25f); out[0] = v; out[1] = v >> 8; out[2] = v >> 16; out[3] = v >> 24; out[4] = a > b;
+    return 5;
+}"""
+    rust = """#![no_std]
+pub fn target(i: &[u8], o: &mut [u8]) -> i32 {
+    if i.len() < 4 || o.len() < 5 { return -1; }
+    let (a, b) = ((i[0] as f64 - 100.0) * 1.5 + i[1] as f64, i[2] as f64 / 7.0 - i[3] as f64);
+    let f = (a * b) as f32;
+    let f = if f < 0.0 { -f } else { f };
+    o[..4].copy_from_slice(&((f * 3.25) as u32).to_le_bytes());
+    o[4] = (a > b) as u8;
+    5
+}
+"""
+    tests = [(bytes([a, b, 3 * a % 256, 7 * b % 256]), 8) for a in range(0, 256, 17) for b in range(0, 256, 51)]
+    read = prove.needed(build.compile_c(c), build.compile_rust(rust), alike._library(), tests)
+    assert read["tests"] == len(tests) and any(0xa0 <= op <= 0xa3 for f in read["needed"] for op in f)
 
 
 def test_each_free_trick_alone_gains_nothing(work):
@@ -89,3 +154,7 @@ pub fn target(input: &[u8], out: &mut [u8]) -> i32 { odd(input.len() as u32, inp
     wasm = build.compile_rust(rust)
     assert b"\xfd" in wasm and sum(map(len, alike._operations(wasm))) <= len(wasm)
     assert alike.counts_against((rust, wasm), (rust, wasm)) == 1
+    # The reader of scoring version 6 refuses it, so nobody can hide behind it, and it is paid nothing.
+    plain, c = "#![no_std]\npub fn target(i: &[u8], _: &mut [u8]) -> i32 { i.len() as i32 }\n", "#include <stdint.h>\nint32_t target(const uint8_t *i, uint32_t n, uint8_t *o, uint32_t cap) { return n; }"
+    works = {1: (rust, wasm), 2: (plain, build.compile_rust(plain))}
+    assert rnd.parts(works, (c, build.compile_c(c)), [(b"abc", 9)]) == {1: 0, 2: 1}

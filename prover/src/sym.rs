@@ -8,7 +8,7 @@
 
 use crate::aig::{Aig, Lit, FALSE, TRUE};
 use crate::sums::Found;
-use crate::wasm::{Module, Op, Res};
+use crate::wasm::{self, Module, Op, Res};
 use std::collections::BTreeMap;
 use std::rc::Rc;
 
@@ -531,10 +531,12 @@ impl<'a> Run<'a> {
                         }
                     }
                 }
+                Op::Num(code) if !matches!(code, 0x45..=0x5a | 0x67..=0x8a | 0xa7 | 0xac | 0xad | 0xc0..=0xc4) => {
+                    return Err(format!("floating point ({code:#x}) is not supported"));
+                }
                 Op::Num(code) => {
                     let b = pop!();
-                    let one = matches!(code, 0x45 | 0x50 | 0x67..=0x69 | 0x79..=0x7b | 0xa7 | 0xac | 0xad | 0xc0..=0xc4);
-                    let v = if one {
+                    let v = if wasm::unary(*code) {
                         unary(self.g, *code, &b)
                     } else {
                         let a = pop!();

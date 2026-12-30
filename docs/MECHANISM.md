@@ -7,8 +7,8 @@ counts, so any validator re-running the same round gets the same scores.
 
 **Every fact has one price and is paid once. What nobody earns is burned.** Most of the design follows from that line.
 
-These are the rules of scoring version 5, live since December 30, 2026. A round's record names its version, here `"scoring": 5`, and a replay judges
-every round by the rules it was played under. [What changed, and why](#what-changed-in-scoring-version-5). Rounds without that field are the oldest and used version 1.
+These are the rules of scoring version 6. A round's record names its version, here `"scoring": 6`, and a replay judges
+every round by the rules it was played under. [What changed, and why](#what-changed-in-scoring-version-6). Rounds without that field are the oldest and used version 1.
 
 ## One round
 
@@ -51,8 +51,9 @@ A round is worth 1. Its translations are worth 0.6 and what breakers can establi
   key, where the chain burns it. Only if a single round owes more than 1, because several rounds' worth falls due at once, is
   everyone scaled down together.
 * **What translations have in common is paid once.** The same compiled module under several uids is cut down to one representative by a
-  salt lottery. Near copies stay in and are searched, and they split one share. In eleven kinds of attack, one person with six to ten faces of one
-  translation was paid like 1.2 honest translations at best, on average. [How, how well, and what gets past it](copying.md#near-copies-in-the-same-round).
+  salt lottery. Near copies stay in and are searched, and they split one share. Only code that the hidden tests
+  need is compared. With the best of twelve disguises for each program, six wallets with one translation were paid like 1.0 to 1.2 honest ones on average,
+  depending on the programs, and 1.11 on those that the rule had never seen. [How, how well, and what gets past it](copying.md#near-copies-in-the-same-round).
 * **Bad claims.** Committed but never revealed, bad hex, over 4096 bytes, a cap outside 0 to 4096, an input on which the C is
   undefined, a target the round doesn't have, or a proof that is missing, damaged, about other programs or shorter than claimed.
   After one false proof the validator ignores that breaker's other proofs for the round, so it can waste one check at most.
@@ -75,6 +76,12 @@ clearest proof), as is the longest proof, and ties go by a salt-derived lottery,
 **Why a kill pays exactly the translator's price.** A coalition of a translator and a breaker can plant a bug and report it, or hide it and hope.
 If a kill paid less than the price, hiding a bug that nobody else finds would pay more than reporting it. If it paid more, planting one would beat
 translating correctly. Only the same amount leaves neither. What a coalition does gain is time: its pay comes up to 20 rounds sooner, once.
+
+### What changed in scoring version 6
+
+| Version 5 | What was wrong | Now |
+|---|---|---|
+| Padding was measured against the size of the C | Good Rust can be much shorter than its C, and then padding still hid copies. [Loophole](#checked-from-outside) saw this by reading the rule and measured it by hand. With Rust as short as we could write it, six wallets were paid like up to 5.87 honest ones | Only compiled code that the hidden tests need is compared. The validator switches operations off, and what can stay off without changing a test does not count ([how](copying.md#near-copies-in-the-same-round)) |
 
 ### What changed in scoring version 5
 
@@ -123,6 +130,11 @@ developer tools, and offered it for free. [Their report](https://github.com/fexx
 
 G is pay for cost next to an ordinary miner. The 1.05 is for proving your own work before anybody else can see it, which [version 5](#what-changed-in-scoring-version-5) ended. They [checked that change too](https://github.com/fexx301/quench/issues/1#issuecomment-8203823754), before it went live. They used our simulation, which runs the validator's real `run_round` with invented programs and
 miners, and they read the moving average, which is not in it. Neither shows how the rule does against miners we have not thought of.
+
+On December 30, 2026, [Loophole](https://github.com/mryavascann/loophole), which looks for holes in the reward rules of other subnets, rebuilt how version 5 splits a slot between translators. It worked from
+the public text, in its own words, and ran none of our code. In 6,000 tries the search found nothing over its bar of 1.2: the best plan earned 1.04 times an honest miner on average. On version 3, the same search reached the hole that
+we had told them about, at 1.6. The weakness with short Rust, which led to version 6, did not come from the search. It came from reading the rule and measuring by hand. All of this is their own small model, with four C programs and three
+honest rivals, and without breakers, canaries or proofs.
 
 ## Why the obvious attacks don't pay
 

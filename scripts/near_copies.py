@@ -1,8 +1,9 @@
-"""What do several faces of one translation earn? Attacks quench/alike.py with cheap disguises, padding and giants. Takes about a minute.
+"""What do several faces of one translation earn? Attacks quench/alike.py with cheap disguises, padding and giants. Takes about two minutes.
 
   python scripts/near_copies.py
 
 The programs are the unseen benchmark's (docs/unseen-v1): real C functions that a language model translated, and our rules as well.
+scripts/copy_lab.py has the disguises that are harder to see through.
 """
 from __future__ import annotations
 
@@ -16,7 +17,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from quench import alike, build, quality, rules  # noqa: E402
+from quench import alike, build, job, quality, rules  # noqa: E402
 
 HEADER = re.compile(r"#!\[[^\]]*\]")
 TARGET = re.compile(r"pub fn target\s*\(\s*(?:mut\s+)?(\w+)\s*:[^,]*,\s*(?:mut\s+)?(\w+)")
@@ -29,6 +30,12 @@ def programs() -> tuple[list[str], list[str], list[str], dict[str, str]]:
     model, ruled = ({r["c_sha256"]: r.get("rust") for r in map(json.loads, (docs / f"results-{n}.jsonl").open()) if r["outcome"] == "solved"} for n in ("haiku", "rules"))
     both = sorted(model.keys() & ruled.keys())
     return [model[k] for k in both], [rules.translate(c[k]) for k in both], sorted(model.values(), key=len), {rust: c[k] for k, rust in model.items()}
+
+
+def hidden(c: str) -> list[tuple[bytes, int]]:
+    """Tests for one of these functions, made as for a customer's job."""
+    examples = next(r["examples"] for r in map(json.loads, (ROOT / "docs/unseen-v1/pool.jsonl").open()) if r["c"] == c)
+    return job.hidden_tests(c, [(bytes.fromhex(h), cap) for h, cap in examples if len(h) <= 8192], "near copies", 120)
 
 
 def compiled(rust: str):
@@ -150,18 +157,25 @@ def main():
     with ThreadPoolExecutor() as pool:
         mine, theirs = list(pool.map(compiled, model)), list(pool.map(compiled, ruled))
         need = dict(zip(model, pool.map(lambda r: alike.needs((c[r], build.compile_c(c[r]))), model)))
-        for name, n in (("version 3", lambda r: (None, None)), ("version 4", need.get)):
-            hit = [together([a, b], n(r)) for r, a, b in zip(model, mine, theirs)]
+        tests = dict(zip(model, pool.map(lambda r: hidden(c[r]), model)))
+
+        def read(r, works):
+            """What the tests need of each, as scoring version 6 compares them."""
+            return [(*w, alike.needed(w[0], build.compile_c(c[r]), tests[r])) for w in works]
+        pairs = list(zip(model, mine, theirs))
+        for name, hit in (("version 3", [together([a, b]) for _, a, b in pairs]), ("versions 4 and 5", [together([a, b], need[r]) for r, a, b in pairs]),
+                          ("version 6", [together(w, need[r]) for (r, _, _), w in zip(pairs, pool.map(lambda x: read(x[0], x[1:]), pairs))])):
             print(f"{sum(h < 1.999 for h in hit)} of {len(hit)} pairs of strangers earn less than two shares in {name}")
-        print("\n| One person hands in one translation, each time with | Uids | Version 3, in shares | Version 4 | At most |\n|---|---:|---:|---:|---:|")
+        print("\n| One person hands in one translation, each time with | Uids | Version 3, in shares | Versions 4 and 5 | At most | Version 6 | At most |\n|---|---:|---:|---:|---:|---:|---:|")
         for cheat in CHEATS | PADDED | LADDERS:
             n = 10 if cheat in CHEATS else len(LADDERS.get(cheat, "123456"))
             made = [(r, f) for r, f in zip(model[:9], pool.map(lambda r: faces(r, cheat, others, n), model[:9])) if len(f) >= .7 * n]
             old, new = [together(f) for _, f in made], [together(f, need[r]) for r, f in made]
-            print(f"| {cheat} | {n} | {statistics.mean(old):.2f} | {statistics.mean(new):.2f} | {max(new):.2f} |", flush=True)
+            six = [together(w, need[r]) for (r, _), w in zip(made, pool.map(lambda x: read(*x), made))]
+            print(f"| {cheat} | {n} | {statistics.mean(old):.2f} | {statistics.mean(new):.2f} | {max(new):.2f} | {statistics.mean(six):.2f} | {max(six):.2f} |", flush=True)
         for count in (4, 20):
             giants = pool.map(lambda r: compiled(stuffed(1.0, count)(r, random.Random(count), others, 0)), ruled[:12])
-            hit = [alike.counts_against(a, g, need[r]) for r, a, g in zip(model, mine, giants) if g]
+            hit = [alike.counts_against(*read(r, [a, g]), need[r]) for r, a, g in zip(model, mine, giants) if g]
             print(f"\na giant with {count} other programs inside counts against {sum(h > 0 for h in hit)} of {len(hit)} strangers", end="")
     print()
 

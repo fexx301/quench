@@ -24,7 +24,7 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from quench import anchor, build, chain, protocol, prove, round as rnd  # noqa: E402
-from quench.tasks import FAMILIES, make_task, pick_task, seed_commit  # noqa: E402
+from quench.tasks import FAMILIES, hidden_inputs, make_task, pick_task, seed_commit  # noqa: E402
 
 ROOT = Path(__file__).resolve().parent.parent
 ROUNDS = ROOT / "rounds"
@@ -184,7 +184,8 @@ def run_round(sub, w, netuid, timeout_s, break_budget_s, log, pending: list[dict
     owners = rnd.representatives({u: t.wasm_sha256 for u, t in results.items() if t.survived_hidden}, salt)
     # survivors join the break window; every pending target (this round's and older) goes to breakers
     fresh = [u for u in results if owners.get(u) == u]
-    part = rnd.parts({u: (subs[u], results[u].wasm) for u in fresh}, (task.c_src, build.compile_c(task.c_src)))
+    part = rnd.parts({u: (subs[u], results[u].wasm) for u in fresh}, (task.c_src, build.compile_c(task.c_src)),
+                     hidden_inputs(task, rnd.HIDDEN_TESTS, salt=salt))
     # The canary is one of them with a small change. Shown together, one line's difference would give it away, so its
     # original waits a round, unless it is the only one: then a breaker can tell which new target is the canary anyway.
     twin = min(fresh, key=lambda u: hashlib.sha256(f"{salt}|twin|{u}".encode()).digest(), default=None)

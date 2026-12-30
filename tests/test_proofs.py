@@ -1,5 +1,6 @@
 """Proofs: the prover never claims what is false, the checker accepts nothing else, and each fact is paid once."""
 import hashlib
+import json
 import os
 import random
 import threading
@@ -9,7 +10,7 @@ from types import SimpleNamespace
 
 import pytest
 
-from quench import build, judge, protocol, prove, round as rnd, rules
+from quench import build, judge, protocol, prove, replay, round as rnd, rules
 from quench.tasks import FAMILIES, hidden_inputs, make_task
 
 
@@ -289,7 +290,7 @@ def test_a_whole_round_offline(tmp_path, monkeypatch):
     logs, pending, w = [], [], SimpleNamespace(hotkey=key["Owner"])
     try:
         # the canary's original is held back in the first round and served in the second
-        first, second, record = (validator.run_round(SimpleNamespace(block=0), w, 692, 60, 6, logs.append, pending, "s", "n", 40)[1] for _ in range(3))
+        first, second, record = (validator.run_round(SimpleNamespace(block=0), w, 692, 60, 6, logs.append, pending, "s", "s", 40)[1] for _ in range(3))
     finally:
         for srv in servers:
             srv.shutdown()
@@ -307,3 +308,17 @@ def test_a_whole_round_offline(tmp_path, monkeypatch):
     for r in (first, second, record):
         assert sum(r["scores"].values()) == pytest.approx(1) and r["burned"] == pytest.approx(r["scores"][0]) and r["burned"] > 0
         assert r["scores"][4] > 0 and r["scoring"] == rnd.SCORING
+    # Anybody can work the last round out again from the records alone, shares of the translations included.
+    monkeypatch.setattr(replay, "pick_task", lambda *_: task)
+    for r in (first, second, record):
+        validator.append_record(r)
+    bodies = [(tmp_path / f"{n}.json").read_text() for n in (500, 510, 520)]
+
+    def again(*bodies):
+        return replay.check({"records": bodies, "tx": "0x" + "0" * 64, "block": 520}, 520, lambda *_, **__: hashlib.sha256(bodies[-1].encode()).hexdigest(),
+                            lambda sha: zlib.decompress((tmp_path / "proofs" / f"{sha}.qp.z").read_bytes()))
+    assert any("verdicts match" in line for line in again(*bodies))
+    forged = json.loads(bodies[2])
+    forged["parts"] = {u: p / 2 for u, p in forged["parts"].items()}
+    with pytest.raises(ValueError, match="shares mismatch"):
+        again(*bodies[:2], json.dumps(forged))

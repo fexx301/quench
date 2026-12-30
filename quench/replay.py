@@ -9,7 +9,7 @@ import urllib.request
 import zlib
 
 from . import anchor, build, judge, prove, round as rnd
-from .tasks import FAMILIES_V1, make_task, pick_task, seed_commit
+from .tasks import FAMILIES_V1, hidden_inputs, make_task, pick_task, seed_commit
 
 DASHBOARD = "https://quenchai.duckdns.org"
 # Validator A's testnet anchor sender, pinned independently of the HTTP server.
@@ -100,7 +100,8 @@ def check(data, requested=None, read_anchor=anchor.anchored_digest, read_proof=f
         _require({str(u): v for u, v in owners.items()} == rec["representatives"], "duplicate selection mismatch")
         if "parts" in rec:
             shares = rnd.parts({u: (submissions[u], results[u].wasm) for u, v in owners.items() if u == v},
-                               (task.c_src, build.compile_c(task.c_src)) if rec["scoring"] >= 4 else None)
+                               (task.c_src, build.compile_c(task.c_src)) if rec["scoring"] >= 4 else None,
+                               hidden_inputs(task, rnd.HIDDEN_TESTS, salt=rec["hidden_salt"]) if rec["scoring"] >= 6 else None)
             _require({str(u): round(p, 9) for u, p in shares.items()} == {u: round(p, 9) for u, p in rec["parts"].items()}, "shares mismatch")
     for uid, result in results.items():
         t = rec["translations"][str(uid)]

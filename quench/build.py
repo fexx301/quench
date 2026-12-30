@@ -327,8 +327,8 @@ def compile_c(src: str) -> bytes:
     return _cached(f"c-zig{ZIG}-strip-stk{WASM_STACK_BYTES}-{' '.join(UBSAN)}", full, make)
 
 
-def compile_rust(src: str) -> bytes:
-    """Miner Rust. `src` must be `#![no_std]` and define `pub fn target(&[u8], &mut [u8]) -> i32`.
+def compile_rust(src: str, level: str = "2") -> bytes:
+    """Miner Rust. `src` must be `#![no_std]` and define `pub fn target(&[u8], &mut [u8]) -> i32`. Rounds run it at `level` 2.
     Raises CompileError(unsafe=True) when rustc refuses `unsafe`, CompileError(forbidden=True) when the
     source could read host files or the environment (screen())."""
     screen(src, "rust")
@@ -339,7 +339,7 @@ def compile_rust(src: str) -> bytes:
             d = Path(t)
             (d / "submission.rs").write_text(src)
             (d / "shim.rs").write_text(RUST_SHIM)
-            common = [_rustc(), "--edition=2021", "--target=wasm32-unknown-unknown", "-C", "opt-level=2",
+            common = [_rustc(), "--edition=2021", "--target=wasm32-unknown-unknown", "-C", f"opt-level={level}",
                       "-C", "embed-bitcode=no", "-C", "panic=abort", "-C", "debuginfo=0",
                       "--remap-path-prefix", f"{d}=/quench"]
             r = _run(common + ["--crate-type=rlib", "--crate-name=miner_crate", "-F", "unsafe_code",
@@ -354,7 +354,7 @@ def compile_rust(src: str) -> bytes:
                 raise CompileError(False, r.stderr[-2000:])
             return (d / "out.wasm").read_bytes()
 
-    return _cached(f"rust-{_rustc_version()}-{shim_hash}-stk{WASM_STACK_BYTES}", src, make)
+    return _cached(f"rust-{_rustc_version()}-{shim_hash}-stk{WASM_STACK_BYTES}" + (f"-O{level}" if level != "2" else ""), src, make)
 
 
 def clear_cache() -> None:
