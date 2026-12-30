@@ -20,7 +20,7 @@ every round by the rules it was played under. [What changed, and why](#what-chan
 | 4. Hidden tests | 120 inputs seeded by a block hash that didn't exist when translators committed. One mismatch: `SEMANTIC_DIVERGENCE_CAUGHT`. | `round.evaluate_translations` |
 | 5. Break window | One representative per compiled WASM digest joins the pending pool for **W = 20 rounds**, at a price fixed on entry. Breakers receive blinded targets in budgeted slices, how far each is proven, and a common canary. UIDs with pending submissions cannot participate as breakers. | `round.blind`, `round.canary` |
 | 6. Witnesses | A witness is an input. It counts only if the C side runs it without undefined behaviour (UBSan trap: `C_UB_OUT_OF_DOMAIN`, counted against the breaker) and the outputs differ. | `round.judge_witnesses` |
-| 7. Proofs | A breaker claims "no input of up to N bytes tells these apart" and names a proof by its hash. Proofs count from a translation's second round on. For each unbroken target the validator fetches the longest claim, checks it and accepts it, or charges the breaker and tries the next. | `round.judge_proofs`, [proofs.md](proofs.md) |
+| 7. Proofs | A breaker claims "no input of up to N bytes tells these apart" and names a proof by its hash. Proofs count from a translation's second round on, also in the round that breaks it. For each target the validator fetches the longest claim, checks it and accepts it, or charges the breaker and tries the next. | `round.judge_proofs`, [proofs.md](proofs.md) |
 | 8. Settle | A kill pays the breaker the translation's price. A survivor that reaches W unbroken and passes the validator's own audit pays that price to its translator. New proven lengths pay their breaker. The rest is burned. A round counts toward the window only if some breaker found that round's canary. | `round.settle`, `round.burn` |
 | 9. Weights | Per-round scores feed an EMA. Weights are set with the subnet's commit-reveal (drand timelock). Weight on the subnet owner's key is burned by the chain. | `chain.set_weights` |
 
@@ -56,7 +56,8 @@ A round is worth 1. Its translations are worth 0.6 and what breakers can establi
   depending on the programs, and 1.11 on those that the rule had never seen. [How, how well, and what gets past it](copying.md#near-copies-in-the-same-round).
 * **Bad claims.** Committed but never revealed, bad hex, over 4096 bytes, a cap outside 0 to 4096, an input on which the C is
   undefined, a target the round doesn't have, or a proof that is missing, damaged, about other programs or shorter than claimed.
-  After one false proof the validator ignores that breaker's other proofs for the round, so it can waste one check at most.
+  After one false proof the validator ignores that breaker's other proofs for the round, so it can waste one check at most. Keys without a proof that ever
+  held share half of the time for checking until everybody else has had a turn, because a new key has no score to lose.
 
 **Why pay for proofs.** Honest models are rarely wrong, so a breaker who searches properly usually finds nothing. If only breaks
 paid, checking good work would never be worth it. A proof is evidence that the work was looked at, it cannot be faked, and climbing
@@ -82,6 +83,10 @@ translating correctly. Only the same amount leaves neither. What a coalition doe
 | Version 5 | What was wrong | Now |
 |---|---|---|
 | Padding was measured against the size of the C | Good Rust can be much shorter than its C, and then padding still hid copies. [Loophole](#checked-from-outside) saw this by reading the rule and measured it by hand. With Rust as short as we could write it, six wallets were paid like up to 5.87 honest ones | Only compiled code that the hidden tests need is compared. The validator switches operations off, and what can stay off without changing a test does not count ([how](copying.md#near-copies-in-the-same-round)) |
+| A translation that broke paid no proofs in that round | Whoever found a bug could first collect the proofs for shorter inputs, worth up to 0.36, and report the bug an hour later | Both count in the same round. The total is the same, so from the second round on waiting gains nothing. In the first, proofs don't count yet, and it can still gain up to 0.36 |
+| A false proof costs 0.02, but no score goes below zero | It cost a new key nothing, and a crowd of them with the longest claims could keep the validator busy while honest proofs waited | Keys without a proof that ever held share half of the time for checking until everybody else has had a turn |
+
+The last two were pointed out by another team in this hackathon, which went through our rules on December 30, 2026.
 
 ### What changed in scoring version 5
 

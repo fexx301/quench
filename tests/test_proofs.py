@@ -173,6 +173,27 @@ def test_claims_are_checked_longest_first_and_false_ones_cost(leb, proof):
     assert winners == {7, 8}  # equal proofs: a lottery, not the lower uid
 
 
+def test_a_crowd_of_new_keys_cannot_use_up_the_time_for_checking(leb, proof, monkeypatch):
+    """A false proof costs a key without a score nothing. An outside review pointed this out on December 30, 2026."""
+    digest, now, asked = hashlib.sha256(proof).hexdigest(), [0.0], []
+
+    def fetch(uid, d):
+        asked.append(uid)
+        now[0] += 60
+        return proof if uid in (7, 8) else b"junk"
+    monkeypatch.setattr(rnd.time, "monotonic", lambda: now[0])
+    crowd = [(u, "t", 64, "f" * 64) for u in range(20, 40)]
+    at = dict(c_wasm={"t": leb.c}, targets={"t": leb.rust}, proven={}, fetch=fetch, salt="s", seconds=300)
+    ok, _ = rnd.judge_proofs(claims=crowd + [(7, "t", 4, digest)], **at)
+    assert not ok and len(asked) == 6                                             # without a record of who has proven something before
+    asked.clear()
+    ok, bad = rnd.judge_proofs(claims=crowd + [(7, "t", 4, digest)], known={7}, **at)
+    assert ok["t"]["uid"] == 7 and asked[-1] == 7 and len(asked) == 4 and 7 not in bad
+    asked.clear()
+    ok, _ = rnd.judge_proofs(claims=crowd[:2] + [(8, "t", 4, digest)], known={7}, **at)
+    assert ok["t"]["uid"] == 8                                                    # new keys still get their turn
+
+
 def test_every_fact_is_paid_once():
     """Whoever ends up with a translation gets the same amount, so planting a bug or hiding one never adds anything."""
     W, e = rnd.BREAK_WINDOW, {"id": "t:1", "uid": 1, "age": 0, "part": .5, "quality": .8, "proven": 0}
@@ -196,6 +217,8 @@ def test_every_fact_is_paid_once():
     assert sum(run(kill_at=5, killer=3).values()) == pytest.approx(price)  # or an outsider does
     assert sum(run(audit=True).values()) == 0                              # or the validator does
     rung = rnd.BREAKER_SHARE * (1 - rnd.CANARY_PART) / len(rnd.RUNGS) * .5
+    at_once, later = run(kill_at=1, rungs=[(1, 2, 64)]), run(kill_at=2, rungs=[(1, 2, 64)])
+    assert at_once == pytest.approx(later) and at_once[2] == pytest.approx(price + 10 * rung)  # who finds a bug gains nothing by waiting for the proofs
     once = run(rungs=[(1, 2, 8)])
     assert once[2] == pytest.approx(4 * rung) and once[1] == pytest.approx(price)
     many = run(rungs=[(1, 2, 4), (2, 3, 8), (3, 2, 8), (4, 3, 6), (5, 2, 64), (6, 3, 4096)])
@@ -258,7 +281,7 @@ def test_a_breaker_without_the_prover_still_breaks(leb, monkeypatch, capsys):
 def test_a_proof_counts_once_everybody_has_had_a_round():
     """The author's own breaker could begin before the translation was shown to anybody else."""
     pending = [dict(id="held back", age=-1), dict(id="new", age=0), dict(id="shown before", age=1), dict(id="old", age=19), dict(id="broken", age=3)]
-    assert rnd.provable(pending, {"broken": (4, "00")}) == {"shown before", "old"}
+    assert rnd.provable(pending) == {"shown before", "old", "broken"}
 
 
 def test_a_whole_round_offline(tmp_path, monkeypatch):

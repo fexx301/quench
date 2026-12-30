@@ -134,9 +134,10 @@ def update_ema(state: dict, scores: dict[int, float], nodes: list[dict]) -> None
 
 
 def run_round(sub, w, netuid, timeout_s, break_budget_s, log, pending: list[dict], secret: str, next_secret: str,
-              break_round_s: float = 240, doubted: list[str] | None = None):
-    """`doubted` are hotkeys whose latest proof claim was false. Their next one is judged after everybody else's."""
-    doubted = [] if doubted is None else doubted
+              break_round_s: float = 240, doubted: list[str] | None = None, proved: list[str] | None = None):
+    """`doubted` are hotkeys whose latest proof claim was false. Their next one is judged after everybody else's. `proved` are those with a
+    proof that held. Everybody else shares half of the time for checking until they have had a turn."""
+    doubted, proved = [] if doubted is None else doubted, [] if proved is None else proved
     nodes = chain.neurons(sub, netuid)
     # Pending scores belong to the submitting hotkey, even across UID churn.
     current = {n["uid"]: n["hotkey"] for n in nodes}
@@ -247,8 +248,8 @@ def run_round(sub, w, netuid, timeout_s, break_budget_s, log, pending: list[dict
         log(f"  breaker uid {b} broke {target} with {hx}")
         if target in proven and len(hx) // 2 <= proven[target]:  # impossible unless the prover is wrong: stop trusting it
             log(f"  ALARM: {target} was proven for every input of up to {proven[target]} bytes, yet this one breaks it")
-    # proofs: only for real translations that nobody broke, from their second round on. A breaker cannot tell that its proof about the canary was ignored
-    ready = rnd.provable(pending, kills)
+    # proofs: only for real translations, from their second round on. A breaker cannot tell that its proof about the canary was ignored
+    ready = rnd.provable(pending)
     open_claims = [c for c in claims if c[1] in ready]
     named = {c[1] for c in open_claims}
     at = {n["uid"]: n for n in breakers}
@@ -257,9 +258,10 @@ def run_round(sub, w, netuid, timeout_s, break_budget_s, log, pending: list[dict
         {t: rnd.judge.admit_translation(sources[t])[1] for t in named}, proven, open_claims,
         lambda uid, digest: prove.unpack(protocol.call(url(at[uid]), "/proof", {"sha256": digest}, kp, at[uid]["hotkey"], timeout=30,
                                                        max_body=2 * prove.MAX_PROOF_BYTES)["proof"]), salt,
-        last={u for u, n in at.items() if n["hotkey"] in doubted})
+        last={u for u, n in at.items() if n["hotkey"] in doubted}, known={u for u, n in at.items() if n["hotkey"] in proved})
     trusted = {at[p["uid"]]["hotkey"] for p in proofs.values()}
     doubted[:] = [hk for hk in dict.fromkeys(doubted + [at[b]["hotkey"] for b in bad_proofs]) if hk not in trusted][-256:]
+    proved[:] = [*(hk for hk in proved if hk not in trusted), *sorted(trusted)][-256:]
     for b, c in bad_proofs.items():
         log(f"  breaker uid {b}: a proof it claimed does not hold")
         invalid[b] = invalid.get(b, 0) + c
@@ -353,7 +355,7 @@ def main():
             entry.setdefault("hotkey", state.get("hotkeys", {}).get(str(entry["uid"])))
         try:
             block, record, nodes = run_round(sub, w, a.netuid, a.timeout, a.break_budget, log, pending,
-                                             secret, next_secret, a.break_round, state.setdefault("doubted", []))
+                                             secret, next_secret, a.break_round, state.setdefault("doubted", []), state.setdefault("proved", []))
         except Exception as e:  # network blip: skip the round; the secret was never revealed, so it is reused
             log(f"round failed: {type(e).__name__} {e}; retrying in 60 s")
             time.sleep(60)

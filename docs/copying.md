@@ -138,6 +138,8 @@ one is the copy. None of 12 strangers lost anything to such giants.
 
 - **Some noise.** On programs that the rule had never seen, the best disguise still pays like 1.11 honest translations on average. In two other groups it is 1.21, and 2.27 at worst. Noise
   can make the compiler choose a jump table in one copy and comparisons in the other, and then even the code that matters looks different.
+- **A chain.** Each of 18 copies can be the same work as the one before and the one after it, but not as the others. Then they take 86% of a slot next to one honest miner. Every step has to replace
+  about a fifth of the code, and since version 6 only code that the tests need counts, so that is real work. Another team pointed this out.
 - **A model call for each copy.** Someone who has a model write the function again in another style gets a second translation that looks like one. Each needs a registered uid.
 - **Crowding out a look-alike.** If an honest translation looks partly like the copies, every further copy pushes its share down. Next to one honest rival with another model, six copies
   took 56% of the slot instead of half, on average over the 22 pairs, and 78% at most.

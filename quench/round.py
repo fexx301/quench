@@ -29,7 +29,8 @@ from dataclasses import dataclass, field
 from . import alike, backdoors, build, fuzz, harvest, judge, prove, quality, sandbox
 from .tasks import FAMILIES, Task, hidden_inputs
 
-SCORING = 6                  # 6: useless code does not hide a near copy, because only code that the hidden tests need is compared
+SCORING = 6                  # 6: useless code does not hide a near copy, because only code that the hidden tests need is compared,
+                             #    and a broken translation pays the proofs of its last round, so that nobody gains by reporting a bug later
                              # 5: proofs count from a translation's second round on, so that its author has no head start
                              # 4: padding does not hide a near copy, because the C says how much code the work needs
                              # 3: near copies split one share, and the compiled size counts for quality
@@ -345,30 +346,39 @@ def new_rungs(before: int, now: int) -> int:
     return sum(before < r <= now for r in RUNGS)
 
 
-def provable(pending: list[dict], kills: dict) -> set[str]:
-    """The translations that a proof can be paid for in this round: unbroken, and shown to breakers in an earlier one. Their author could
-    begin before anybody else had seen them. This way everybody has had the time between two rounds."""
-    return {e["id"] for e in pending if e["age"] > 0 and e["id"] not in kills}
+def provable(pending: list[dict]) -> set[str]:
+    """The translations that a proof can be paid for in this round: those shown to breakers in an earlier one. Their author could begin
+    before anybody else had seen them. This way everybody has had the time between two rounds. One that breaks in this round counts as well.
+    Otherwise whoever finds a bug would first collect the proofs for shorter inputs, and report it a round later."""
+    return {e["id"] for e in pending if e["age"] > 0}
 
 
 def judge_proofs(c_wasm: dict[str, bytes], targets: dict[str, bytes], proven: dict[str, int],
                  claims: list[tuple[int, str, int, str]], fetch, salt: str,
-                 seconds: float = 300, last=frozenset()) -> tuple[dict[str, dict], dict[int, int]]:
+                 seconds: float = 300, last=frozenset(), known=None) -> tuple[dict[str, dict], dict[int, int]]:
     """Check breakers' claims that no input of up to N bytes tells a target from its C.
 
     `claims` = [(breaker_uid, target_id, bytes, sha256)]. For each target the longest claim is fetched and checked
     first, and the first that holds takes every rung not yet proven. Ties go by a salt lottery, like witnesses.
     A false or undelivered claim costs its breaker and ends their proofs for the round, so it can waste one check.
     After `seconds` the rest wait for the next round, at no cost to anyone, so a crowd of them cannot stall a validator.
-    Nor can a crowd keep honest proofs waiting round after round: the breakers in `last`, whose latest claim was false, go last.
+    Nor can a crowd keep honest proofs waiting round after round: the breakers in `last`, whose latest claim was false, go last. And a new
+    key loses nothing by a false claim, so those who are not in `known`, because no proof of theirs has held yet, get half of the time until
+    everybody else has had a turn.
     Returns ({target: {"uid", "bytes", "sha256", "proof"}}, {uid: invalid count})."""
     accepted: dict[str, dict] = {}
     invalid: dict[int, int] = {}
-    end = time.monotonic() + seconds
-    for uid, target, n, digest in sorted(claims, key=lambda c: (c[0] in last, -c[2], hashlib.sha256(f"{salt}|proof|{c[0]}".encode()).digest())):
+    end, unknown = time.monotonic() + seconds, seconds / 2
+    queue = sorted(claims, key=lambda c: (c[0] in last, -c[2], hashlib.sha256(f"{salt}|proof|{c[0]}".encode()).digest()))
+    for turn, (uid, target, n, digest) in enumerate(queue):  # grows at its end while it is walked
         if uid in invalid or target in accepted or not targets.get(target) or not new_rungs(proven.get(target, 0), n):
             continue
-        if time.monotonic() > end:
+        new = known is not None and uid not in known
+        if new and unknown <= 0 and turn < len(claims):
+            queue.append((uid, target, n, digest))
+            continue
+        start = time.monotonic()
+        if start > end:
             break
         try:
             proof = fetch(uid, digest)
@@ -377,6 +387,8 @@ def judge_proofs(c_wasm: dict[str, bytes], targets: dict[str, bytes], proven: di
         except Exception:  # whatever an untrusted reply does wrong, the claim did not hold
             invalid[uid] = 1
             continue
+        finally:
+            unknown -= new * (time.monotonic() - start)
         accepted[target] = {"uid": uid, "bytes": n, "sha256": digest, "proof": proof}
     return accepted, invalid
 
@@ -399,8 +411,8 @@ def settle(pending: list[dict], kills: dict[str, tuple[int, str]], breakers: lis
     coalition gains nothing by planting a bug and reporting it, and loses by hiding one it found.
     `audited` holds due survivors the validator's own audit broke: they leave unpaid.
 
-    `proofs` = {id: {"uid", "bytes"}} from judge_proofs. Each new rung pays its breaker once. A target killed
-    in the same round pays no proof. Finding the canary pays CANARY_PART of the breaker share.
+    `proofs` = {id: {"uid", "bytes"}} from judge_proofs. Each new rung pays its breaker once, also for a target
+    killed in the same round. Finding the canary pays CANARY_PART of the breaker share.
     A round is `live` only if some breaker found its canary, which shows that breakers were reachable and
     able; a round that isn't live ages nothing, so knocking breakers offline can't run out a backdoor's window.
     `invalid` counts a breaker's bad witnesses and proofs; each costs INVALID_COST (floored at 0).
@@ -414,15 +426,15 @@ def settle(pending: list[dict], kills: dict[str, tuple[int, str]], breakers: lis
     earned: dict[int, float] = {b: 0.0 for b in breakers}
     still = []
     for e in pending:
-        if e["id"] in kills:
-            b = kills[e["id"]][0]
-            earned[b] = earned.get(b, 0.0) + price(e)
-            continue
         got = proofs.get(e["id"])
         if got:
             rung = BREAKER_SHARE * (1 - CANARY_PART) / len(RUNGS) * e.get("part", 1.0)
             earned[got["uid"]] = earned.get(got["uid"], 0.0) + rung * new_rungs(e.get("proven", 0), got["bytes"])
             e = {**e, "proven": max(e.get("proven", 0), got["bytes"])}
+        if e["id"] in kills:
+            b = kills[e["id"]][0]
+            earned[b] = earned.get(b, 0.0) + price(e)
+            continue
         if e["id"] not in ripe:
             still.append({**e, "age": e["age"] + 1} if live else e)
     if CANARY_ID in kills:
