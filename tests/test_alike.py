@@ -49,16 +49,19 @@ def test_padding_does_not_hide_a_copy(work, cheat):
         assert shares(original, stranger, *made)[0] > .45
 
 
-@pytest.mark.parametrize("disguise, before", [("brackets everywhere, then statements", 2), ("padding that runs every time", 0), ("hidden numbers", 0)])
-def test_useless_code_does_not_hide_a_copy(disguise, before):
-    """Scoring version 5 paid several shares for one short translation under six keys. Since version 6, only code that the hidden tests need counts."""
-    task = make_task("siphash", SHORT["siphash"])
+@pytest.mark.parametrize("family, disguise, before, after", [
+    ("siphash", "brackets everywhere, then statements", 2, 1.25), ("siphash", "padding that runs every time", 0, 1.25), ("siphash", "hidden numbers", 0, 1.25),
+    ("wire_frame", "free tricks, brackets, through memory", 2, 1.4)])
+def test_useless_code_does_not_hide_a_copy(family, disguise, before, after):
+    """Scoring version 5 paid several shares for one short translation under six keys. Since version 6, only code that the hidden tests need counts,
+    and a value that takes a detour through memory is not work either."""
+    task = make_task(family, SHORT[family])
     c, tests = (task.c_src, build.compile_c(task.c_src)), hidden_inputs(task, 120, "test")
-    made, _ = copies(disguise, (ROOT / "scripts/short/siphash.rs").read_text(), task.c_src, tests)
+    made, _ = copies(disguise, (ROOT / f"scripts/short/{family}.rs").read_text(), task.c_src, tests)
     works = dict(enumerate(made))
     assert paid(works, [1] * 6, task.c_src, None) > before
-    assert paid(works, [1] * 6, task.c_src, tests) < 1.25
-    rust = task.render(FAMILIES["siphash"].rust_reference)
+    assert paid(works, [1] * 6, task.c_src, tests) < after
+    rust = task.render(FAMILIES[family].rust_reference)
     assert rnd.parts(works | {9: (rust, build.compile_rust(rust))}, c, tests)[9] > .42      # half is ideal, and an equal split leaves one seventh
 
 
@@ -78,7 +81,7 @@ def test_the_reader_ends_every_test_like_the_sandbox(family):
         assert sum(map(len, read["needed"])) > 30
 
 
-@pytest.mark.parametrize("family, digest", [("siphash", "25250ac627176073"), ("tar_list", "9eb86f763af1f94f")])
+@pytest.mark.parametrize("family, digest", [("siphash", "01e38ad5c699a237"), ("tar_list", "92ab53de627f68b5")])
 def test_every_machine_finds_the_same_code_needed(family, digest):
     """Validators and replays have to agree to the last operation. These were written down on a Mac, and the CI runs Linux."""
     task = make_task(family, 5)

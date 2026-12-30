@@ -37,13 +37,15 @@ two survivors of a round in two ways, and either is enough:
 - **The source**, with every name as `x` and every number as `0`, without comments and attributes, as overlapping runs of six words.
 - **The compiled code that matters**, as runs of five operations without their operands. Since version 6, a small interpreter runs each translation
   on the round's hidden tests and switches its operations off, in groups and one by one. What can stay off while every test still ends the same is
-  useless, and does not count ([`prover/src/needed.rs`](../prover/src/needed.rs)). This happens in three builds, two for size and one lightly optimised,
+  useless, and does not count ([`prover/src/needed.rs`](../prover/src/needed.rs)). Neither does a detour: a value that is stored and read back, or changed and
+  changed back, comes out as it went in. So the interpreter watches all values while the tests run. An operation that always gives what another one was given
+  last does not count, and one that always gives the same is a number. This happens in three builds, two for size and one lightly optimised,
   all without the author's `inline` wishes. At the usual level, a little noise makes the compiler rearrange everything around it.
 
 | Of the smaller program, found in the larger | They count as |
 |---|---|
-| Source up to 60%, compiled up to 65% in every build | independent work, a full share each |
-| Source from 80%, or compiled from 80% in one of them | the same work, one share between them |
+| Source up to 60%, compiled up to 60% in every build | independent work, a full share each |
+| Source from 80%, or compiled from 75% in one of them | the same work, one share between them |
 | In between | partly the same, in proportion |
 
 Three more rules:
@@ -77,6 +79,9 @@ Below 1, padding costs its author pay: the plain translation is the same work as
 
 The free tricks are functions in reverse, `inline(never)`, `inline(always)`, loops and numbers respelled, other names, empty statements, and a branch
 that never runs. Each face takes three at random.
+
+**The numbers for version 6 on this page are being measured again.** They are from before the rule saw through detours, with the lines at 65% and 80%. A value that
+takes a detour through memory still beat that form: on five short programs, six wallets were paid like up to 2.83 honest ones.
 
 `python scripts/copy_lab.py` has the strongest disguises that we could automate. Every wallet gets another kind of calculation, spelled in another way, all copies still work,
 and what a disguise costs in quality is counted. So these tables count pay and not only shares:
@@ -139,7 +144,7 @@ one is the copy. None of 12 strangers lost anything to such giants.
 - **Some noise.** On programs that the rule had never seen, the best disguise still pays like 1.11 honest translations on average. In two other groups it is 1.21, and 2.27 at worst. Noise
   can make the compiler choose a jump table in one copy and comparisons in the other, and then even the code that matters looks different.
 - **A chain.** Each of 18 copies can be the same work as the one before and the one after it, but not as the others. Then they take 86% of a slot next to one honest miner. Every step has to replace
-  about a fifth of the code, and since version 6 only code that the tests need counts, so that is real work. Another team pointed this out.
+  about a fifth of the code, and since version 6 only code that the tests need counts, so that is real work. [SameRows](MECHANISM.md#checked-from-outside) pointed this out.
 - **A model call for each copy.** Someone who has a model write the function again in another style gets a second translation that looks like one. Each needs a registered uid.
 - **Crowding out a look-alike.** If an honest translation looks partly like the copies, every further copy pushes its share down. Next to one honest rival with another model, six copies
   took 56% of the slot instead of half, on average over the 22 pairs, and 78% at most.

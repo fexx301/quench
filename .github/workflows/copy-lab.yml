@@ -1,0 +1,45 @@
+# The strongest copies that we can make by machine, against the rule that splits a slot. About half an hour in 20 parts on GitHub's machines.
+name: copy-lab
+on:
+  workflow_dispatch:
+  push:
+    branches: [copy-lab]
+jobs:
+  part:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix: { part: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18, 19] }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: rustup show
+      - run: cargo build --manifest-path prover/Cargo.toml --release --offline
+      - run: pip install -e .
+      - run: python scripts/copy_lab.py --part ${{ matrix.part }}/20
+      - uses: actions/upload-artifact@v4
+        with: { name: "part-${{ matrix.part }}", path: .cache/copy_lab/, include-hidden-files: true }
+  tables:
+    needs: part
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: rustup show
+      - run: pip install -e .
+      - uses: actions/download-artifact@v4
+        with: { path: parts, merge-multiple: true }
+      - run: python scripts/copy_lab.py parts/*.json
+  near-copies:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: rustup show
+      - run: cargo build --manifest-path prover/Cargo.toml --release --offline
+      - run: pip install -e .
+      - run: python scripts/near_copies.py

@@ -7,6 +7,7 @@ without the author's inlining wishes, which also sees through macros.
 What works against a plain comparison, all in scripts/near_copies.py and scripts/copy_lab.py:
 - Useless code around every copy, of another kind each time, or noise inside every line. So the compiled code counts only as far as it
   matters: operations are switched off, and stay off if all hidden tests still end the same (prover/src/needed.rs). What is compared is what is left.
+- Detours that the tests do need: a value stored and read back, or changed and changed back. Whatever only gives an earlier value again does not count.
 - Useless words in the source. No program counts as larger there than the C needs: two that share as many words as the whole C has share the
   work, however much is wrapped around it.
 - Padding only one copy. So this asks how much of the SMALLER program is inside the larger one.
@@ -23,7 +24,7 @@ from functools import lru_cache
 from . import quality
 
 SOURCE, COMPILED = (0.60, 0.80), (0.70, 0.85)   # of the smaller program found in the larger: independent up to the first, the same work from the second
-NEEDED = 0.65, 0.80                             # the same, for the compiled code that the tests need
+NEEDED = 0.60, 0.75                             # the same, for the compiled code that the tests need
 LEVELS = "s", "z", "1"                          # how it is optimised for that, and the most alike counts. At the usual level, noise changes how everything around it is laid out
 LARGER = 2                                      # how much larger a program may be and still count against this one
 NEED = 1.2, 1.0                                 # what a translation needs at most, in tokens and compiled operations of the C (docs/copying.md)

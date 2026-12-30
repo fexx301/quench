@@ -82,11 +82,11 @@ translating correctly. Only the same amount leaves neither. What a coalition doe
 
 | Version 5 | What was wrong | Now |
 |---|---|---|
-| Padding was measured against the size of the C | Good Rust can be much shorter than its C, and then padding still hid copies. [Loophole](#checked-from-outside) saw this by reading the rule and measured it by hand. With Rust as short as we could write it, six wallets were paid like up to 5.87 honest ones | Only compiled code that the hidden tests need is compared. The validator switches operations off, and what can stay off without changing a test does not count ([how](copying.md#near-copies-in-the-same-round)) |
+| Padding was measured against the size of the C | Good Rust can be much shorter than its C, and then padding still hid copies. [Loophole](#checked-from-outside) saw this by reading the rule and measured it by hand. With Rust as short as we could write it, six wallets were paid like up to 5.87 honest ones | Only compiled code that the hidden tests need is compared. The validator switches operations off, and what can stay off without changing a test does not count. Neither does a value that only takes a detour, for example through memory ([how](copying.md#near-copies-in-the-same-round)) |
 | A translation that broke paid no proofs in that round | Whoever found a bug could first collect the proofs for shorter inputs, worth up to 0.36, and report the bug an hour later | Both count in the same round. The total is the same, so from the second round on waiting gains nothing. In the first, proofs don't count yet, and it can still gain up to 0.36 |
 | A false proof costs 0.02, but no score goes below zero | It cost a new key nothing, and a crowd of them with the longest claims could keep the validator busy while honest proofs waited | Keys without a proof that ever held share half of the time for checking until everybody else has had a turn |
 
-The last two were pointed out by another team in this hackathon, which went through our rules on December 30, 2026.
+The last two were found by [SameRows](#checked-from-outside).
 
 ### What changed in scoring version 5
 
@@ -140,6 +140,10 @@ On December 30, 2026, [Loophole](https://github.com/mryavascann/loophole), which
 the public text, in its own words, and ran none of our code. In 6,000 tries the search found nothing over its bar of 1.2: the best plan earned 1.04 times an honest miner on average. On version 3, the same search reached the hole that
 we had told them about, at 1.6. The weakness with short Rust, which led to version 6, did not come from the search. It came from reading the rule and measuring by hand. All of this is their own small model, with four C programs and three
 honest rivals, and without breakers, canaries or proofs.
+
+On the same day, Alex of [SameRows](https://github.com/alexowoade/samerows), another entry in this hackathon, went through version 5 and sent us three weaknesses with a number for each. All three came out the
+same with our code. A breaker who waits with a bug and first collects its proofs could earn 0.96 instead of 0.6. A crowd of new keys could hold up honest proofs with false ones, at no cost. A chain of 18 copies takes 86% of a slot.
+Version 6 [ends the first two](#what-changed-in-scoring-version-6), except in a translation's first round. The chain is still [possible](copying.md#what-this-does-not-stop). This was a swap: we went through their pay rule too.
 
 ## Why the obvious attacks don't pay
 

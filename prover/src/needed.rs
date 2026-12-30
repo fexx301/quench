@@ -3,6 +3,10 @@
 //! Useless code can hide that two translations are the same work, whether it runs or not. So quench/alike.py compares only operations
 //! that matter: each is switched off, first together with its neighbours and then alone, and stays off if every test still ends the
 //! same. Steps are counted and no clock is read, so validators agree.
+//!
+//! A detour is code that the tests do need and that does nothing: a value is stored and read back, or changed and changed back. So all
+//! values are watched while the tests run. An operation that always gives what another one was given last only passes it on, and one that
+//! always gives the same is a number.
 
 use crate::prove::Input;
 use crate::wasm::{unary, Module, Op, Res};
@@ -23,6 +27,11 @@ const ON: u8 = 0;
 const FIRST: u8 = 1; // gives its first operand
 const SECOND: u8 = 2;
 const ZERO: u8 = 3;
+/// These two change nothing that a test sees. The operation gives what `echo` names, or the number that it gave every time.
+const PASS: u8 = 4;
+const SAME: u8 = 5;
+/// An operation with fewer different values than this may agree with another by chance.
+const VALUES: usize = 4;
 
 struct Trap;
 
@@ -55,6 +64,28 @@ struct Machine<'a> {
     ran: Vec<bool>,  // what the current run has reached
     known: Vec<bool>, // what may be reached. Anything else counts as a trap
     left: u64,
+    given: Vec<[u64; 2]>, // the first and last operand that each step had last. For a store, the place and the value
+    asked: Vec<usize>,    // the steps that `echo` names, whose operands are kept
+    keep: Vec<bool>,
+    echo: Vec<(usize, usize)>, // for PASS: which operand of which step
+    number: Vec<u64>,          // for SAME
+    seen: Vec<Seen>,           // while watching
+}
+
+/// What a step gave while it was watched.
+#[derive(Clone, Default)]
+struct Seen {
+    values: Vec<u64>, // different ones, up to VALUES
+    /// The operands that agreed every time, and the stores that wrote this place last.
+    like: Option<(Vec<(usize, usize)>, Vec<usize>)>,
+}
+
+/// What a load makes of eight bytes.
+fn read(op: &Op, raw: u64) -> u64 {
+    let Op::Load { bytes, width, signed, .. } = op else { return raw };
+    let shift = 64 - 8 * bytes;
+    let v = if *signed { ((raw << shift) as i64 >> shift) as u64 } else { raw << shift >> shift };
+    if *width == 32 { v as u32 as u64 } else { v }
 }
 
 type End = Option<(i32, Vec<u8>)>;
@@ -99,6 +130,7 @@ impl<'a> Machine<'a> {
         let mut v = Machine {
             m, steps, start, buffers: (0, 0), memory: m.memory.clone(), dirty: vec![false; m.memory.len() / PAGE + 1], touched: vec![],
             globals: m.globals.iter().map(|g| g.0).collect(), off: vec![ON; n], ran: vec![false; n], known: vec![true; n], left: 0,
+            given: vec![[0; 2]; n], asked: vec![], keep: vec![false; n], echo: vec![(0, 0); n], number: vec![0; n], seen: vec![],
         };
         let mut address = |name| v.export(name, &[], 1000).map(|a| a as u32 as usize).ok_or("no buffers");
         v.buffers = (address("in_ptr")?, address("out_ptr")?);
@@ -109,7 +141,7 @@ impl<'a> Machine<'a> {
         let mut stack = args.to_vec();
         self.left = steps;
         let f = *self.m.exports.get(name)? as usize;
-        self.call(f, &mut stack, 0).ok()?;
+        if self.seen.is_empty() { self.call::<false>(f, &mut stack, 0) } else { self.call::<true>(f, &mut stack, 0) }.ok()?;
         stack.pop()
     }
 
@@ -123,6 +155,11 @@ impl<'a> Machine<'a> {
         }
         for (g, first) in self.globals.iter_mut().zip(&self.m.globals) {
             *g = first.0;
+        }
+        if self.seen.is_empty() {
+            self.asked.iter().for_each(|&i| self.given[i] = [0; 2]);
+        } else {
+            self.keep.fill(false); // while watching: what this run has reached with its operands
         }
         let (from, to) = self.buffers;
         let end = match self.write(from, &t.bytes) {
@@ -158,7 +195,29 @@ impl<'a> Machine<'a> {
         Ok(())
     }
 
-    fn call(&mut self, func: usize, stack: &mut Vec<u64>, depth: u32) -> Result<(), Trap> {
+    /// The step at `pc` gave `v`. A load says from where.
+    fn watch(&mut self, pc: usize, v: u64, place: Option<usize>) {
+        let (given, keep, steps, op) = (&self.given, &self.keep, &self.steps, self.steps[pc].op.unwrap());
+        let s = &mut self.seen[pc];
+        if s.values.len() < VALUES && !s.values.contains(&v) {
+            s.values.push(v);
+        }
+        let wrote = |i: usize| place.is_some_and(|p| given[i][0] == p as u64 && read(op, given[i][1]) == v);
+        match &mut s.like {
+            Some((like, stores)) => {
+                like.retain(|&(i, k)| keep[i] && given[i][k] == v);
+                stores.retain(|&i| keep[i] && wrote(i));
+            }
+            None => {
+                let there = || (0..steps.len()).filter(|&i| keep[i] && i != pc);
+                let like = there().flat_map(|i| [(i, 0), (i, 1)]).filter(|&(i, k)| given[i][k] == v).collect();
+                let stores = there().filter(|&i| matches!(steps[i].op, Some(Op::Store { .. })) && wrote(i)).collect();
+                s.like = Some((like, stores));
+            }
+        }
+    }
+
+    fn call<const WATCH: bool>(&mut self, func: usize, stack: &mut Vec<u64>, depth: u32) -> Result<(), Trap> {
         let m = self.m;
         let (params, results) = &m.types[m.funcs[func] as usize];
         if depth > DEPTH {
@@ -201,6 +260,35 @@ impl<'a> Machine<'a> {
                     labels.pop();
                 }
                 continue;
+            }};
+        }
+        // Remember what this step was given.
+        macro_rules! given {
+            ($a:expr, $b:expr) => {
+                if WATCH || self.keep[pc] {
+                    self.given[pc] = [$a, $b];
+                    if WATCH {
+                        self.keep[pc] = true;
+                    }
+                }
+            };
+        }
+        // What this step gives: what it should, one of its operands if it is off, or what it is known to give.
+        macro_rules! give {
+            ($on:expr, $first:expr, $second:expr) => {{
+                let v = match self.off[pc] {
+                    ON => $on,
+                    FIRST => $first,
+                    SECOND => $second,
+                    PASS => {
+                        let (i, k) = self.echo[pc];
+                        read(self.steps[pc].op.unwrap(), self.given[i][k])
+                    }
+                    SAME => self.number[pc],
+                    _ => 0,
+                };
+                stack.push(v);
+                v
             }};
         }
         macro_rules! skip_call {
@@ -252,7 +340,7 @@ impl<'a> Machine<'a> {
                 Op::Unreachable => return Err(Trap),
                 Op::Call(f) => {
                     if off == ON {
-                        self.call(*f as usize, stack, depth + 1)?
+                        self.call::<WATCH>(*f as usize, stack, depth + 1)?
                     } else {
                         skip_call!(m.funcs[*f as usize], off)
                     }
@@ -264,7 +352,7 @@ impl<'a> Machine<'a> {
                         if m.types[m.funcs[f] as usize] != m.types[*t as usize] {
                             return Err(Trap);
                         }
-                        self.call(f, stack, depth + 1)?
+                        self.call::<WATCH>(f, stack, depth + 1)?
                     } else {
                         skip_call!(*t, off)
                     }
@@ -274,7 +362,11 @@ impl<'a> Machine<'a> {
                 }
                 Op::Select => {
                     let (c, b, a) = (pop!() as u32 != 0, pop!(), pop!());
-                    stack.push(if off == SECOND || off == ON && !c { b } else { a });
+                    given!(a, b);
+                    let v = give!(if c { a } else { b }, a, b);
+                    if WATCH {
+                        self.watch(pc, v, None);
+                    }
                 }
                 Op::LocalGet(k) => stack.push(locals[*k as usize]),
                 Op::LocalSet(k) => locals[*k as usize] = pop!(),
@@ -286,25 +378,27 @@ impl<'a> Machine<'a> {
                         self.globals[*k as usize] = v;
                     }
                 }
-                Op::Load { bytes, width, signed, offset } => {
+                Op::Load { bytes, offset, .. } => {
                     let at = address!() + *offset as usize;
-                    stack.push(if off != ON {
+                    given!(at as u64, 0);
+                    let v = give!(
+                        {
+                            let place = self.room(at, *bytes as usize, false)?;
+                            let mut b = [0; 8];
+                            b[..*bytes as usize].copy_from_slice(&self.memory[place]);
+                            read(op, u64::from_le_bytes(b))
+                        },
+                        0,
                         0
-                    } else {
-                        let n = *bytes as usize;
-                        let place = self.room(at, n, false)?;
-                        let mut b = [0; 8];
-                        b[..n].copy_from_slice(&self.memory[place]);
-                        let mut v = u64::from_le_bytes(b);
-                        if *signed {
-                            v = ((v << (64 - 8 * n)) as i64 >> (64 - 8 * n)) as u64;
-                        }
-                        if *width == 32 { v as u32 as u64 } else { v }
-                    });
+                    );
+                    if WATCH {
+                        self.watch(pc, v, Some(at));
+                    }
                 }
                 Op::Store { bytes, offset } => {
                     let v = pop!();
                     let at = address!() + *offset as usize;
+                    given!(at as u64, v);
                     if off == ON {
                         self.write(at, &v.to_le_bytes()[..*bytes as usize])?;
                     }
@@ -329,21 +423,20 @@ impl<'a> Machine<'a> {
                 Op::Const(v, _) => stack.push(if off == ON { *v } else { 0 }),
                 Op::Num(code) if unary(*code) => {
                     let a = pop!();
-                    stack.push(match off {
-                        ON => number(*code, a, 0)?,
-                        ZERO => 0,
-                        _ if *code == 0xa7 => a as u32 as u64,
-                        _ => a,
-                    });
+                    given!(a, a);
+                    let same = if *code == 0xa7 { a as u32 as u64 } else { a };
+                    let v = give!(number(*code, a, 0)?, same, same);
+                    if WATCH {
+                        self.watch(pc, v, None);
+                    }
                 }
                 Op::Num(code) => {
                     let (b, a) = (pop!(), pop!());
-                    stack.push(match off {
-                        ON => number(*code, a, b)?,
-                        FIRST => a,
-                        SECOND => b,
-                        _ => 0,
-                    });
+                    given!(a, b);
+                    let v = give!(number(*code, a, b)?, a, b);
+                    if WATCH {
+                        self.watch(pc, v, None);
+                    }
                 }
             }
             pc += 1;
@@ -510,11 +603,13 @@ fn float(op: u8, a: u64, b: u64) -> Result<u64, Trap> {
     })
 }
 
+const NUMBER: u32 = 0x100;
+
 /// A number for each kind of operation that can be switched off. The rest only moves values about.
 fn kind(op: &Op) -> Option<u32> {
     Some(match op {
         Op::Num(code) => *code as u32,
-        Op::Const(..) => 0x100,
+        Op::Const(..) => NUMBER,
         Op::GlobalGet(_) => 0x101,
         Op::GlobalSet(_) => 0x102,
         Op::MemoryCopy => 0x103,
@@ -579,6 +674,36 @@ pub fn needed(c: &Module, rust: &Module, library: &Module, tests: &[Input]) -> R
     }
     suite.sort_by_key(|t| (t.steps, t.index));
 
+    // Watch every value once. What only passes one on is no work, and what never changes is a number.
+    let own: Vec<bool> = rust.code.iter().map(|f| !library.code.contains(f)).collect();
+    v.seen = vec![Seen::default(); v.steps.len()];
+    for t in &suite {
+        v.run(&tests[t.index], t.steps + 200);
+    }
+    let mut plain = vec![ON; v.steps.len()];
+    for (i, seen) in std::mem::take(&mut v.seen).into_iter().enumerate() {
+        let Some((like, stores)) = seen.like else { continue };
+        if !own[v.steps[i].func] {
+            continue;
+        }
+        if seen.values.len() == 1 {
+            (plain[i], v.number[i]) = (SAME, seen.values[0]);
+        } else if let Some(&s) = stores.first() {
+            (plain[i], v.echo[i]) = (PASS, (s, 1));
+        } else if let (true, Some(&from)) = (seen.values.len() == VALUES, like.iter().rfind(|&&(k, _)| k < i).or(like.first())) {
+            (plain[i], v.echo[i]) = (PASS, from);
+        }
+    }
+    v.asked = (0..plain.len()).filter(|&i| plain[i] == PASS).map(|i| v.echo[i].0).collect();
+    v.asked.sort_unstable();
+    v.asked.dedup();
+    v.keep.fill(false);
+    for k in 0..v.asked.len() {
+        let i = v.asked[k];
+        v.keep[i] = true;
+    }
+    v.off.copy_from_slice(&plain);
+
     let mut spent = 0;
     // Whether the tests that reach any of these operations still end the same.
     let mut passes = |v: &mut Machine, group: &[usize]| {
@@ -601,18 +726,18 @@ pub fn needed(c: &Module, rust: &Module, library: &Module, tests: &[Input]) -> R
         }
         (true, spent)
     };
-    let own: Vec<bool> = rust.code.iter().map(|f| !library.code.contains(f)).collect();
-    let candidates: Vec<usize> = (0..v.steps.len()).filter(|&i| v.known[i] && own[v.steps[i].func] && v.steps[i].op.and_then(kind).is_some()).collect();
+    let counts = |i: usize| v.known[i] && own[v.steps[i].func] && plain[i] != PASS && v.steps[i].op.and_then(kind).is_some();
+    let candidates: Vec<usize> = (0..v.steps.len()).filter(|&i| counts(i)).collect();
     let mut matters = vec![false; v.steps.len()];
     let mut read = candidates.is_empty();
     'budget: for size in [256, 128, 64, 32, 16, 8, 4, 2, 1, 1] {
         if size > candidates.len() {
             continue;
         }
-        let live: Vec<usize> = candidates.iter().copied().filter(|&i| v.off[i] == ON).collect();
+        let live: Vec<usize> = candidates.iter().copied().filter(|&i| v.off[i] == plain[i]).collect();
         for from in (0..live.len()).step_by((size / 2).max(1)) {
             let group = &live[from..(from + size).min(live.len())];
-            if group.iter().any(|&i| v.off[i] != ON) {
+            if group.iter().any(|&i| v.off[i] != plain[i]) {
                 continue;
             }
             let mut gone = false;
@@ -628,7 +753,7 @@ pub fn needed(c: &Module, rust: &Module, library: &Module, tests: &[Input]) -> R
                 }
             }
             if !gone {
-                group.iter().for_each(|&i| v.off[i] = ON);
+                group.iter().for_each(|&i| v.off[i] = plain[i]);
             }
             if size == 1 {
                 matters[group[0]] = !gone;
@@ -641,7 +766,7 @@ pub fn needed(c: &Module, rust: &Module, library: &Module, tests: &[Input]) -> R
     }
     let mut ops = vec![vec![]; rust.code.len()];
     for &i in candidates.iter().filter(|&&i| matters[i]) {
-        ops[v.steps[i].func].push(v.steps[i].op.and_then(kind).unwrap());
+        ops[v.steps[i].func].push(if plain[i] == SAME { NUMBER } else { v.steps[i].op.and_then(kind).unwrap() });
     }
     Ok(Needed { ops, tests: agreed, steps: spent })
 }
@@ -703,6 +828,28 @@ mod tests {
         }
         assert_eq!(read(&plus_three(wait(1_000_000), vec![])), Err("no test that it passes is short enough".into()));
         assert_eq!(read(&module(vec![word(2)])), Err("no test that it passes is short enough".into()));
+    }
+
+    #[test]
+    fn a_detour_is_no_work_and_a_hidden_number_is_a_number() {
+        const PUT: Op = Op::Store { bytes: 4, offset: 0 };
+        const GET: Op = Op::Load { bytes: 4, width: 32, signed: false, offset: 0 };
+        let (add, sub, xor) = (|| Op::Num(0x6a), || Op::Num(0x6b), || Op::Num(0x73));
+        let plain = plus_three(vec![], vec![]);
+        let read = |m: &Module| needed(&plain, m, &module(vec![Op::Unreachable]), &tests()).unwrap().ops[0].clone();
+        let want = read(&plain);
+        // The value waits at 2000 while something else happens, as it is or upside down.
+        let through = |change: Vec<Op>| {
+            let undo = change.clone();
+            [vec![Op::LocalSet(2), word(2000), Op::LocalGet(2)], change, vec![PUT, word(2000), GET], undo].concat()
+        };
+        for between in [through(vec![]), through(vec![word(0xffff_ffff), xor()]), vec![word(77), add(), word(5), xor(), word(5), xor(), word(77), sub()]] {
+            assert_eq!(read(&plus_three(vec![], between)), want);
+        }
+        // 3 is 1 + 2, and the 1 comes from memory
+        let mut hidden = vec![word(2000), word(1), PUT];
+        hidden.extend([word(8192), word(1024), LOAD, word(2000), GET, word(2), add(), add(), Op::Store { bytes: 1, offset: 0 }, word(1)]);
+        assert_eq!(read(&module(hidden)), want);
     }
 
     #[test]
