@@ -97,7 +97,8 @@ def search(c_wasm: bytes, rust_wasm: bytes, length: int, seconds: float = 30, ex
 
 
 def needed(c_wasm: bytes, rust_wasm: bytes, library: bytes, tests) -> dict:
-    """{"needed": the operations of a translation that its tests need, for each function that `library` does not have too, "tests": how many it passes, "steps"}
+    """{"needed": the operations of a translation that its tests need, for each function that `library` does not have too, "origins": a label for each, by what it
+    was computed from, "tests": how many it passes, "steps"}
     (prover/src/needed.rs). ValueError if the module holds something that the engine does not read, like SIMD, or is too slow to read."""
     rows, _ = _run("needed", c_wasm, rust_wasm, "--library", "library", "--examples", "examples",
                    files={"library": library, "examples": _lines(tests)}, timeout=600)  # it stops by itself after counted steps, long before

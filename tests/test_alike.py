@@ -65,6 +65,44 @@ def test_useless_code_does_not_hide_a_copy(family, disguise, before, after):
     assert rnd.parts(works | {9: (rust, build.compile_rust(rust))}, c, tests)[9] > .42      # half is ideal, and an equal split leaves one seventh
 
 
+def test_what_was_computed_from_what_survives_another_order():
+    """The same sums with the sides swapped, a value kept in memory meanwhile, and another order of lines: other operations in a row, the same origins."""
+    one = "let a = (x ^ 77).wrapping_mul(31); let b = (y | 9).wrapping_add(x); let c = a ^ (b >> 3); let d = b.wrapping_mul(c | 1);"
+    two = "let b = x.wrapping_add(9 | y); KEEP.store(b, Relaxed); let a = 31u32.wrapping_mul(77 ^ x); let b = KEEP.load(Relaxed); let c = (b >> 3) ^ a; let d = (1 | c).wrapping_mul(b);"
+    three = "let a = (x & 77).wrapping_sub(y); let b = (a << 9) | y; let c = b.wrapping_add(x >> 3); let d = (c ^ y) & a.wrapping_mul(c);"
+    frame = """#![no_std]
+use core::sync::atomic::{AtomicU32, Ordering::Relaxed};
+#[allow(dead_code)] static KEEP: AtomicU32 = AtomicU32::new(0);
+pub fn target(i: &[u8], o: &mut [u8]) -> i32 {
+    if i.len() < 8 || o.len() < 4 { return -1; }
+    let (x, y) = (u32::from_le_bytes([i[0], i[1], i[2], i[3]]), u32::from_le_bytes([i[4], i[5], i[6], i[7]]));
+    BODY
+    let e = (c ^ d).wrapping_mul(d | 1) ^ (a >> 5);
+    let f = (e ^ a).wrapping_add(b & c) ^ (d >> 7);
+    o[..4].copy_from_slice(&(e ^ f.wrapping_mul(77)).to_le_bytes());
+    4
+}
+"""
+    tests = [(random.Random(k).randbytes(8), 8) for k in range(60)]
+    read = []
+    for body in (one, two, three):
+        rust = frame.replace("BODY", body)
+        run = sandbox.Runner(build.compile_rust(rust))
+        # each is judged by what it does itself: the C only has to agree with it
+        table = ",".join("{" + ",".join(map(str, d + run.run(d, 8).output[:4])) + "}" for d, _ in tests)
+        c = f"""#include <stdint.h>
+static const uint8_t t[{len(tests)}][12] = {{{table}}};
+int32_t target(const uint8_t *in, uint32_t n, uint8_t *out, uint32_t cap) {{
+    if (n < 8 || cap < 4) return -1;
+    for (int k = 0; k < {len(tests)}; k++) {{ int same = 1; for (int j = 0; j < 8; j++) same &= t[k][j] == in[j]; if (same) {{ for (int j = 0; j < 4; j++) out[j] = t[k][8 + j]; return 4; }} }}
+    return -2;
+}}"""
+        read.append(alike.needed(rust, build.compile_c(c), tests)[1])
+    part = lambda a, b: (a & b).total() / min(a.total(), b.total())  # noqa: E731
+    assert part(read[0], read[1]) > .9
+    assert part(read[0], read[2]) < .7
+
+
 def test_strangers_keep_their_shares_when_only_needed_code_counts(work):
     for (a, b), c in zip(work[0][:3], work[2]):
         tests = job.hidden_tests(c[0], [(b"", 4096), (b"\x05abcde", 4096), (bytes(range(40)), 64)], "strangers")
@@ -75,17 +113,18 @@ def test_strangers_keep_their_shares_when_only_needed_code_counts(work):
 def test_the_reader_ends_every_test_like_the_sandbox(family):
     task = make_task(family, 5)
     c, tests = build.compile_c(task.c_src), hidden_inputs(task, 60, "reader")
-    read = prove.needed(c, build.compile_rust(task.render(FAMILIES[family].rust_reference), "plain"), alike._library(), tests)
-    assert read["tests"] == sum(not sandbox.Runner(c).run(*t).trapped for t in tests)
-    assert sum(map(len, read["needed"])) > 30
+    for level in ("z", "plain"):
+        read = prove.needed(c, build.compile_rust(task.render(FAMILIES[family].rust_reference), level), alike._library(level), tests)
+        assert read["tests"] == sum(not sandbox.Runner(c).run(*t).trapped for t in tests)
+        assert sum(map(len, read["needed"])) > 30 and len(read["origins"]) > 25
 
 
-@pytest.mark.parametrize("family, digest", [("siphash", "17f786eedeea9f47"), ("tar_list", "e512b37442c68b9b")])
+@pytest.mark.parametrize("family, digest", [("siphash", "0f5d05e3fa236db2"), ("tar_list", "0ddef9d8a7c8778d")])
 def test_every_machine_finds_the_same_code_needed(family, digest):
     """Validators and replays have to agree to the last operation. These were written down on a Mac, and the CI runs Linux."""
     task = make_task(family, 5)
     runs = alike.needed(task.render(FAMILIES[family].rust_reference), build.compile_c(task.c_src), hidden_inputs(task, 60, "every machine"))
-    assert hashlib.sha256(repr(sorted(runs.items())).encode()).hexdigest()[:16] == digest
+    assert hashlib.sha256(repr([sorted(r.items()) for r in runs]).encode()).hexdigest()[:16] == digest
 
 
 def test_the_reader_knows_floating_point():
@@ -108,7 +147,7 @@ pub fn target(i: &[u8], o: &mut [u8]) -> i32 {
 }
 """
     tests = [(bytes([a, b, 3 * a % 256, 7 * b % 256]), 8) for a in range(0, 256, 17) for b in range(0, 256, 51)]
-    read = prove.needed(build.compile_c(c), build.compile_rust(rust), alike._library(), tests)
+    read = prove.needed(build.compile_c(c), build.compile_rust(rust), alike._library("2"), tests)
     assert read["tests"] == len(tests) and any(0xa0 <= op <= 0xa3 for f in read["needed"] for op in f)
 
 

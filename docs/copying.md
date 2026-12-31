@@ -35,17 +35,18 @@ version 3, what translations have in common is paid once, however many uids hand
 two survivors of a round in two ways, and either is enough:
 
 - **The source**, with every name as `x` and every number as `0`, without comments and attributes, as overlapping runs of six words.
-- **The compiled code that matters**, as runs of five operations without their operands. Since version 6, a small interpreter runs each translation
-  on the round's hidden tests and switches its operations off, in groups and one by one. What can stay off while every test still ends the same is
-  useless, and does not count ([`prover/src/needed.rs`](../prover/src/needed.rs)). Neither does a detour: a value that is stored and read back, or changed and
-  changed back, comes out as it went in. So the interpreter watches all values while the tests run. An operation that always gives what another one was given
-  last does not count, and one that always gives the same is a number. This happens in a build of
-  its own, which is not optimised and leaves out the author's `inline` wishes. An optimiser rearranges everything around a little noise, and then copies look different.
+- **The compiled code that matters.** Since version 6, a small interpreter runs each translation on the round's hidden tests and switches its operations off, in
+  groups and one by one. What can stay off while every test still ends the same is useless, and does not count ([`prover/src/needed.rs`](../prover/src/needed.rs)).
+  Neither does a detour: a value that is stored and read back, or changed and changed back, comes out as it went in. So the interpreter watches all values, and an
+  operation that only gives an earlier value again does not count. What is left is compared in two views:
+  - **In order**, as runs of five operations, in a build for small size. The optimiser cleans up most noise.
+  - **By origin**, in a build that is not optimised: what each operation was computed from, three steps back. Around a detour, an optimiser rearranges the code, so copies
+    look different to the first view. The order can change freely, but not which result goes into which calculation.
 
 | Of the smaller program, found in the larger | They count as |
 |---|---|
-| Source up to 60%, compiled up to 50% | independent work, a full share each |
-| Source from 80%, or compiled from 65% | the same work, one share between them |
+| Up to 60%, in the source and in both views | independent work, a full share each |
+| From 80% of the source, or 75% in one of the views | the same work, one share between them |
 | In between | partly the same, in proportion |
 
 Three more rules:
@@ -80,7 +81,7 @@ Below 1, padding costs its author pay: the plain translation is the same work as
 The free tricks are functions in reverse, `inline(never)`, `inline(always)`, loops and numbers respelled, other names, empty statements, and a branch
 that never runs. Each face takes three at random.
 
-**The numbers for version 6 on this page are being measured again.** They are from before the rule saw through detours, with three optimised builds and lines at 65% and 80%. A value that
+**The numbers for version 6 on this page are being measured again.** They are from before the rule saw through detours, with three optimised builds that were only compared in order. A value that
 takes a detour through memory still beat that form: on five short programs, six wallets were paid like up to 2.83 honest ones.
 
 `python scripts/copy_lab.py` has the strongest disguises that we could automate. Every wallet gets another kind of calculation, spelled in another way, all copies still work,

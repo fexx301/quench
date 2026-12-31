@@ -85,7 +85,7 @@ def parts(works: dict[int, tuple[str, bytes]], c: tuple[str, bytes] | None = Non
     if tests is not None:
         with ThreadPoolExecutor(os.cpu_count() or 4) as pool:
             left = pool.map(lambda w: alike.needed(w[0], c[1], tests), works.values())
-            read = {u: (*w, ops) for (u, w), ops in zip(works.items(), left) if ops}
+            read = {u: (*w, ops) for (u, w), ops in zip(works.items(), left) if ops is not None}
     crowd = {u: sum(1.0 if u == v else alike.counts_against(read[u], read[v], need) for v in read) for u in read}
     whole = sum(1 / c for c in crowd.values())
     return {u: 1 / crowd[u] / whole if u in crowd else 0.0 for u in works}

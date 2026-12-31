@@ -13,10 +13,9 @@ Six wallets hand in one translation. Every copy gets a disguise of another kind,
 The last three are aimed at scoring version 6, which switches off what the tests don't need: this is code that they do need. What no longer compiles
 or gives other results is taken back, as an attacker would do.
 
-We set the lines of the rule on five live tasks that we translated by hand, as short as we could (scripts/short), because a short program is the
-easiest to hide, and on twelve real functions as a model translated them (docs/unseen-v1). Twelve more functions and the references of the other
-18 live families were kept aside until then. What we saw there made us add a third build. The last twelve functions ran once, after that. Then we found
-the way through memory, changed the rule once more, and ran everything again. Seven fresh functions ran for the first time after that.
+The programs: five live tasks that we translated by hand, as short as we could (scripts/short), because a short program is the easiest to hide; 43 real
+functions as a model translated them (docs/unseen-v1); and our own references for the other 18 live families. We chose the rule on these, after versions that
+looked good on the first 17 had failed on the rest. The 13 functions of our jobs and examples were kept aside until the rule was final.
 scripts/near_copies.py has the simple disguises.
 """
 from __future__ import annotations
@@ -34,7 +33,7 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT))
-from quench import alike, build, quality, sandbox  # noqa: E402
+from quench import alike, build, job, quality, sandbox  # noqa: E402
 from quench.tasks import FAMILIES, hidden_inputs, make_task  # noqa: E402
 from scripts.near_copies import begin, compiled, hidden, programs, three_tricks, useless  # noqa: E402
 
@@ -234,8 +233,8 @@ DISGUISES = {
 
 
 GROUPS = {"short": "five live tasks, as short as we could write them", "real": "twelve real functions, as a model wrote them",
-          "more": "twelve more functions, kept aside at first", "live": "the other 18 live families, kept aside at first",
-          "last": "twelve more, run once with an earlier form of this rule", "fresh": "seven fresh functions, run once when the rule was final"}
+          "more": "twelve more", "live": "the other 18 live families", "last": "twelve more", "fresh": "seven that our rules could not translate",
+          "jobs": "13 functions from our jobs and examples, kept aside until the rule was final"}
 
 
 def bases() -> list[tuple[str, str, str, list]]:
@@ -246,7 +245,12 @@ def bases() -> list[tuple[str, str, str, list]]:
         rust = (ROOT / f"scripts/short/{family}.rs").read_text() if family in SHORT else task.render(FAMILIES[family].rust_reference).lstrip()
         out.append((f"{'short' if family in SHORT else 'live'} {family}", rust, task.c_src, hidden_inputs(task, 120, "copy lab")))
     model, _, solved, c = programs()
-    fresh = [rust for rust in solved if rust not in model]  # our rules could not translate these, so no other experiment used them
+    fresh = [rust for rust in solved if rust not in model]
+    for path in sorted((*(ROOT / "docs/proofs").glob("*/job.rs"), *(ROOT / "examples").glob("*/*/job.rs"))):
+        source, name = path.with_suffix(".c").read_text(), re.sub(r"-q2|-v3|_v4_run3", "", path.parent.name).replace("r_c", "r-c")
+        examples = next(f for f in (path.with_name("examples.txt"), ROOT / "examples/jobs" / name / "examples.txt") if f.is_file())
+        tests = job.hidden_tests(source, job.load_examples(examples.read_text()), "copy lab", 120)
+        out.append((f"jobs {name}", path.read_text(), source, tests))
     return out + [(f"{('real', 'more', 'last', 'fresh')[n // 12]} {n}", rust, c[rust], hidden(c[rust])) for n, rust in enumerate(model[:36] + fresh)]
 
 
@@ -274,7 +278,7 @@ def paid(works: dict, marks: list[float], c: str, tests: list | None) -> float:
     c = (c, build.compile_c(c))
     need, read = alike.needs(c), works
     if tests is not None:
-        read = {k: (*w, ops) for k, w in works.items() if (ops := alike.needed(w[0], c[1], tests))}
+        read = {k: (*w, ops) for k, w in works.items() if (ops := alike.needed(w[0], c[1], tests)) is not None}
     return sum(marks[k] / sum(1.0 if k == j else alike.counts_against(read[k], read[j], need) for j in read) for k in read)
 
 

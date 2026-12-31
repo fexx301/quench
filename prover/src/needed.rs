@@ -7,9 +7,13 @@
 //! A detour is code that the tests do need and that does nothing: a value is stored and read back, or changed and changed back. So all
 //! values are watched while the tests run. An operation that always gives what another one was given last only passes it on, and one that
 //! always gives the same is a number.
+//!
+//! What is left is told in two ways. One is the operations in order. The other is what each of them was computed from, some steps back:
+//! a compiler, or a copy in disguise, can shuffle the order, but not that.
 
 use crate::prove::Input;
 use crate::wasm::{unary, Module, Op, Res};
+use std::collections::{BTreeSet, HashMap};
 
 /// Longer tests are left out.
 const LONGEST: u64 = 2_000_000;
@@ -32,6 +36,8 @@ const PASS: u8 = 4;
 const SAME: u8 = 5;
 /// An operation with fewer different values than this may agree with another by chance.
 const VALUES: usize = 4;
+/// How many steps back an operation is told apart by what it was computed from.
+const BACK: usize = 3;
 
 struct Trap;
 
@@ -51,7 +57,13 @@ struct Label {
     keep: usize,
 }
 
+/// A value, and the step that made it plus one. 0 if no step did, as for the input.
+type V = (u64, u32);
+
 struct Machine<'a> {
+    made: Vec<[u32; 2]>, // who made what each step was given last
+    cells: HashMap<usize, u32>, // who made what is stored at each place, while watching or tracing
+    trace: Option<BTreeSet<(u32, u32)>>, // (user, maker): what each step computes with, while tracing
     m: &'a Module,
     steps: Vec<Step<'a>>,
     start: Vec<usize>,
@@ -78,6 +90,8 @@ struct Seen {
     values: Vec<u64>, // different ones, up to VALUES
     /// The operands that agreed every time, and the stores that wrote this place last.
     like: Option<(Vec<(usize, usize)>, Vec<usize>)>,
+    /// Those of them that this value was made from, every time.
+    back: Option<Vec<(usize, usize)>>,
 }
 
 /// What a load makes of eight bytes.
@@ -128,6 +142,7 @@ impl<'a> Machine<'a> {
         }
         let n = steps.len();
         let mut v = Machine {
+            made: vec![[0; 2]; n], cells: Default::default(), trace: None,
             m, steps, start, buffers: (0, 0), memory: m.memory.clone(), dirty: vec![false; m.memory.len() / PAGE + 1], touched: vec![],
             globals: m.globals.iter().map(|g| g.0).collect(), off: vec![ON; n], ran: vec![false; n], known: vec![true; n], left: 0,
             given: vec![[0; 2]; n], asked: vec![], keep: vec![false; n], echo: vec![(0, 0); n], number: vec![0; n], seen: vec![],
@@ -138,16 +153,17 @@ impl<'a> Machine<'a> {
     }
 
     fn export(&mut self, name: &str, args: &[u64], steps: u64) -> Option<u64> {
-        let mut stack = args.to_vec();
+        let mut stack: Vec<V> = args.iter().map(|&a| (a, 0)).collect();
         self.left = steps;
         let f = *self.m.exports.get(name)? as usize;
         if self.seen.is_empty() { self.call::<false>(f, &mut stack, 0) } else { self.call::<true>(f, &mut stack, 0) }.ok()?;
-        stack.pop()
+        stack.pop().map(|v| v.0)
     }
 
     /// What a test shows, None for a trap, and the steps it took. Every run starts from fresh memory.
     fn run(&mut self, t: &Input, most: u64) -> (End, u64) {
         self.ran.fill(false);
+        self.cells.clear();
         for p in self.touched.drain(..) {
             let part = p * PAGE..((p + 1) * PAGE).min(self.memory.len());
             self.memory[part.clone()].copy_from_slice(&self.m.memory[part]);
@@ -202,6 +218,21 @@ impl<'a> Machine<'a> {
         if s.values.len() < VALUES && !s.values.contains(&v) {
             s.values.push(v);
         }
+        // What it was made from, some steps back.
+        let (mut from, mut at) = (vec![pc], 0);
+        while at < from.len() && from.len() < 48 {
+            for m in self.made[from[at]] {
+                if m > 0 && !from.contains(&(m as usize - 1)) {
+                    from.push(m as usize - 1);
+                }
+            }
+            at += 1;
+        }
+        let holds = |&(i, k): &(usize, usize)| keep[i] && given[i][k] == v;
+        match &mut s.back {
+            Some(back) => back.retain(|x| from.contains(&x.0) && holds(x)),
+            None => s.back = Some(from[1..].iter().flat_map(|&i| [(i, 0), (i, 1)]).filter(|x| holds(x)).collect()),
+        }
         let wrote = |i: usize| place.is_some_and(|p| given[i][0] == p as u64 && read(op, given[i][1]) == v);
         match &mut s.like {
             Some((like, stores)) => {
@@ -217,14 +248,14 @@ impl<'a> Machine<'a> {
         }
     }
 
-    fn call<const WATCH: bool>(&mut self, func: usize, stack: &mut Vec<u64>, depth: u32) -> Result<(), Trap> {
+    fn call<const WATCH: bool>(&mut self, func: usize, stack: &mut Vec<V>, depth: u32) -> Result<(), Trap> {
         let m = self.m;
         let (params, results) = &m.types[m.funcs[func] as usize];
         if depth > DEPTH {
             return Err(Trap);
         }
         let mut locals = stack.split_off(stack.len() - params.len());
-        locals.resize(params.len() + m.code[func].0.len(), 0);
+        locals.resize(params.len() + m.code[func].0.len(), (0, 0));
         let base = stack.len();
         let mut labels: Vec<Label> = vec![];
         let mut pc = self.start[func];
@@ -233,9 +264,12 @@ impl<'a> Machine<'a> {
                 stack.pop().ok_or(Trap)?
             };
         }
-        macro_rules! address {
-            () => {
-                pop!() as u32 as usize
+        // While tracing: this step used what those made.
+        macro_rules! uses {
+            ($($maker:expr),*) => {
+                if let Some(t) = &mut self.trace {
+                    $( t.insert((pc as u32 + 1, $maker)); )*
+                }
             };
         }
         // Keep the top `$n` values, and nothing else above `$height`.
@@ -266,7 +300,8 @@ impl<'a> Machine<'a> {
         macro_rules! given {
             ($a:expr, $b:expr) => {
                 if WATCH || self.keep[pc] {
-                    self.given[pc] = [$a, $b];
+                    self.given[pc] = [$a.0, $b.0];
+                    self.made[pc] = [$a.1, $b.1];
                     if WATCH {
                         self.keep[pc] = true;
                     }
@@ -275,20 +310,24 @@ impl<'a> Machine<'a> {
         }
         // What this step gives: what it should, one of its operands if it is off, or what it is known to give.
         macro_rules! give {
-            ($on:expr, $first:expr, $second:expr) => {{
-                let v = match self.off[pc] {
-                    ON => $on,
+            ($on:expr, $first:expr, $second:expr, $moves:expr) => {{
+                let me = pc as u32 + 1;
+                let v: V = match self.off[pc] {
+                    ON => {
+                        uses!($first.1, $second.1);
+                        ($on, if $moves { $first.1 } else { me })
+                    }
                     FIRST => $first,
                     SECOND => $second,
                     PASS => {
                         let (i, k) = self.echo[pc];
-                        read(self.steps[pc].op.unwrap(), self.given[i][k])
+                        (read(self.steps[pc].op.unwrap(), self.given[i][k]), self.made[i][k])
                     }
-                    SAME => self.number[pc],
-                    _ => 0,
+                    SAME => (self.number[pc], me),
+                    _ => (0, 0),
                 };
                 stack.push(v);
-                v
+                v.0
             }};
         }
         macro_rules! skip_call {
@@ -296,7 +335,7 @@ impl<'a> Machine<'a> {
                 let (p, r) = &m.types[$type as usize];
                 let given = stack.split_off(stack.len() - p.len());
                 let v = if $off == FIRST { given.first() } else if $off == SECOND { given.last() } else { None };
-                stack.extend(std::iter::repeat_n(v.copied().unwrap_or(0), r.len()));
+                stack.extend(std::iter::repeat_n(v.copied().unwrap_or((0, 0)), r.len()));
             }};
         }
         loop {
@@ -315,7 +354,11 @@ impl<'a> Machine<'a> {
                     let s = &self.steps[pc];
                     let mut next = pc + 1;
                     if let Op::If { .. } = op {
-                        let c = pop!() as u32 != 0;
+                        let c = pop!();
+                        if off == ON {
+                            uses!(c.1);
+                        }
+                        let c = c.0 as u32 != 0;
                         if !(off == SECOND || off == ON && c) {
                             next = s.other;
                         }
@@ -327,13 +370,21 @@ impl<'a> Machine<'a> {
                 }
                 Op::Br(n) => branch!(*n),
                 Op::BrIf(n) => {
-                    let c = pop!() as u32 != 0;
+                    let c = pop!();
+                    if off == ON {
+                        uses!(c.1);
+                    }
+                    let c = c.0 as u32 != 0;
                     if off == SECOND || off == ON && c {
                         branch!(*n)
                     }
                 }
                 Op::BrTable(to) => {
-                    let k = pop!() as u32 as usize;
+                    let k = pop!();
+                    if off == ON {
+                        uses!(k.1);
+                    }
+                    let k = k.0 as u32 as usize;
                     branch!(to[if off == ON { k.min(to.len() - 1) } else { to.len() - 1 }])
                 }
                 Op::Return => branch!(labels.len()),
@@ -346,7 +397,7 @@ impl<'a> Machine<'a> {
                     }
                 }
                 Op::CallIndirect(t) => {
-                    let k = pop!() as u32;
+                    let k = pop!().0 as u32;
                     if off == ON {
                         let f = *m.table.get(&k).ok_or(Trap)? as usize;
                         if m.types[m.funcs[f] as usize] != m.types[*t as usize] {
@@ -361,9 +412,13 @@ impl<'a> Machine<'a> {
                     pop!();
                 }
                 Op::Select => {
-                    let (c, b, a) = (pop!() as u32 != 0, pop!(), pop!());
+                    let (c, b, a) = (pop!(), pop!(), pop!());
                     given!(a, b);
-                    let v = give!(if c { a } else { b }, a, b);
+                    if off == ON {
+                        uses!(c.1);
+                    }
+                    let c = c.0 as u32 != 0;
+                    let v = give!(if c { a.0 } else { b.0 }, a, b, false);
                     if WATCH {
                         self.watch(pc, v, None);
                     }
@@ -371,16 +426,19 @@ impl<'a> Machine<'a> {
                 Op::LocalGet(k) => stack.push(locals[*k as usize]),
                 Op::LocalSet(k) => locals[*k as usize] = pop!(),
                 Op::LocalTee(k) => locals[*k as usize] = *stack.last().ok_or(Trap)?,
-                Op::GlobalGet(k) => stack.push(if off == ON { self.globals[*k as usize] } else { 0 }),
+                Op::GlobalGet(k) => stack.push(if off == ON { (self.globals[*k as usize], pc as u32 + 1) } else { (0, 0) }),
                 Op::GlobalSet(k) => {
                     let v = pop!();
                     if off == ON {
-                        self.globals[*k as usize] = v;
+                        uses!(v.1);
+                        self.globals[*k as usize] = v.0;
                     }
                 }
                 Op::Load { bytes, offset, .. } => {
-                    let at = address!() + *offset as usize;
-                    given!(at as u64, 0);
+                    let place = pop!();
+                    let at = place.0 as u32 as usize + *offset as usize;
+                    let inside = if WATCH || self.trace.is_some() { self.cells.get(&at).copied().unwrap_or(0) } else { 0 };
+                    given!((at as u64, place.1), (at as u64, inside));
                     let v = give!(
                         {
                             let place = self.room(at, *bytes as usize, false)?;
@@ -388,8 +446,9 @@ impl<'a> Machine<'a> {
                             b[..*bytes as usize].copy_from_slice(&self.memory[place]);
                             read(op, u64::from_le_bytes(b))
                         },
-                        0,
-                        0
+                        (0, place.1),
+                        (0, inside),
+                        false
                     );
                     if WATCH {
                         self.watch(pc, v, Some(at));
@@ -397,35 +456,59 @@ impl<'a> Machine<'a> {
                 }
                 Op::Store { bytes, offset } => {
                     let v = pop!();
-                    let at = address!() + *offset as usize;
-                    given!(at as u64, v);
+                    let place = pop!();
+                    let at = place.0 as u32 as usize + *offset as usize;
+                    given!((at as u64, place.1), v);
                     if off == ON {
-                        self.write(at, &v.to_le_bytes()[..*bytes as usize])?;
+                        uses!(place.1, v.1);
+                        if WATCH || self.trace.is_some() {
+                            self.cells.insert(at, v.1);
+                        }
+                        self.write(at, &v.0.to_le_bytes()[..*bytes as usize])?;
                     }
                 }
-                Op::MemorySize => stack.push((self.memory.len() / 65536) as u64),
+                Op::MemorySize => stack.push(((self.memory.len() / 65536) as u64, 0)),
                 Op::MemoryCopy => {
-                    let (n, from, to) = (address!(), address!(), address!());
+                    let (n, from, to) = (pop!(), pop!(), pop!());
                     if off == ON {
+                        uses!(n.1, from.1, to.1);
+                    }
+                    let (n, from, to) = (n.0 as u32 as usize, from.0 as u32 as usize, to.0 as u32 as usize);
+                    if off == ON {
+                        if self.trace.is_some() {
+                            for k in 0..n {
+                                match self.cells.get(&(from + k)).copied() { Some(v) => self.cells.insert(to + k, v), None => self.cells.remove(&(to + k)) };
+                            }
+                        }
                         let (from, to) = (self.room(from, n, false)?, self.room(to, n, true)?);
                         self.memory.copy_within(from, to.start);
                         self.left = self.left.saturating_sub(n as u64 / 8);
                     }
                 }
                 Op::MemoryFill => {
-                    let (n, v, to) = (address!(), pop!(), address!());
+                    let (n, v, to) = (pop!(), pop!(), pop!());
+                    if off == ON {
+                        uses!(n.1, v.1, to.1);
+                        if self.trace.is_some() {
+                            for k in 0..n.0 as u32 as usize {
+                                self.cells.insert(to.0 as u32 as usize + k, v.1);
+                            }
+                        }
+                    }
+                    let (n, v, to) = (n.0 as u32 as usize, v.0, to.0 as u32 as usize);
                     if off == ON {
                         let to = self.room(to, n, true)?;
                         self.memory[to].fill(v as u8);
                         self.left = self.left.saturating_sub(n as u64 / 8);
                     }
                 }
-                Op::Const(v, _) => stack.push(if off == ON { *v } else { 0 }),
+                Op::Const(v, _) => stack.push(if off == ON { (*v, pc as u32 + 1) } else { (0, 0) }),
                 Op::Num(code) if unary(*code) => {
                     let a = pop!();
                     given!(a, a);
-                    let same = if *code == 0xa7 { a as u32 as u64 } else { a };
-                    let v = give!(number(*code, a, 0)?, same, same);
+                    let same = if *code == 0xa7 { (a.0 as u32 as u64, a.1) } else { a };
+                    // A change of width only passes the value on.
+                    let v = give!(number(*code, a.0, 0)?, same, same, matches!(*code, 0xa7 | 0xac | 0xad | 0xbc..=0xbf | 0xc0..=0xc4));
                     if WATCH {
                         self.watch(pc, v, None);
                     }
@@ -433,7 +516,7 @@ impl<'a> Machine<'a> {
                 Op::Num(code) => {
                     let (b, a) = (pop!(), pop!());
                     given!(a, b);
-                    let v = give!(number(*code, a, b)?, a, b);
+                    let v = give!(number(*code, a.0, b.0)?, a, b, false);
                     if WATCH {
                         self.watch(pc, v, None);
                     }
@@ -626,9 +709,28 @@ fn kind(op: &Op) -> Option<u32> {
     })
 }
 
+/// What a kind of operation does, however wide it is and whichever way round it asks. None for those that only pass values on.
+fn class(kind: u32) -> Option<u64> {
+    let kind = match kind {
+        0x50..=0x5a => kind - 0x0b, // 64 bits as 32
+        0x79..=0x8a => kind - 0x12,
+        _ => kind,
+    };
+    Some(match kind {
+        0xa7 | 0xac | 0xad | 0xbc..=0xc4 | 0x109 | 0x10a => return None,
+        0x45..=0x47 => 0x46,
+        0x48..=0x4f => 0x48,
+        0x106 | 0x107 => 0x107,
+        0x120.. => 0x120 + (kind - 0x120) / 4,
+        _ => kind,
+    } as u64)
+}
+
 pub struct Needed {
     /// In order, for each function.
     pub ops: Vec<Vec<u32>>,
+    /// One label for each that computes something: equal if it does the same with results of steps that did the same, BACK steps back.
+    pub origins: Vec<u64>,
     /// Tests that both programs end the same way, and the steps that all of this took.
     pub tests: usize,
     pub steps: u64,
@@ -690,6 +792,8 @@ pub fn needed(c: &Module, rust: &Module, library: &Module, tests: &[Input]) -> R
             (plain[i], v.number[i]) = (SAME, seen.values[0]);
         } else if let Some(&s) = stores.first() {
             (plain[i], v.echo[i]) = (PASS, (s, 1));
+        } else if let Some(&from) = seen.back.as_ref().and_then(|b| b.first()) {
+            (plain[i], v.echo[i]) = (PASS, from);
         } else if let (true, Some(&from)) = (seen.values.len() == VALUES, like.iter().rfind(|&&(k, _)| k < i).or(like.first())) {
             (plain[i], v.echo[i]) = (PASS, from);
         }
@@ -768,7 +872,30 @@ pub fn needed(c: &Module, rust: &Module, library: &Module, tests: &[Input]) -> R
     for &i in candidates.iter().filter(|&&i| matters[i]) {
         ops[v.steps[i].func].push(if plain[i] == SAME { NUMBER } else { v.steps[i].op.and_then(kind).unwrap() });
     }
-    Ok(Needed { ops, tests: agreed, steps: spent })
+    // Run once more to see what is computed from what.
+    v.trace = Some(BTreeSet::new());
+    for t in &suite {
+        v.run(&tests[t.index], t.steps + 200);
+    }
+    let mut from: Vec<Vec<usize>> = vec![vec![]; v.steps.len() + 1];
+    v.trace.take().unwrap().into_iter().for_each(|(user, maker)| from[user as usize].push(maker as usize));
+    let sort = |i: usize| match i.checked_sub(1) {
+        None => 1, // the input
+        Some(i) if !own[v.steps[i].func] => 2,
+        Some(i) => if plain[i] == SAME { NUMBER as u64 } else { v.steps[i].op.and_then(kind).and_then(class).unwrap_or(0) },
+    };
+    let mut label: Vec<u64> = (0..from.len()).map(sort).collect();
+    for _ in 0..BACK {
+        label = (0..from.len())
+            .map(|i| {
+                let mut makers: Vec<u64> = from[i].iter().map(|&m| label[m]).collect();
+                makers.sort_unstable();
+                makers.into_iter().fold(sort(i), |h, m| (h.rotate_left(5) ^ m).wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ h >> 29)
+            })
+            .collect();
+    }
+    let origins = candidates.iter().filter(|&&i| matters[i] && sort(i + 1) != 0).map(|&i| label[i + 1]).collect();
+    Ok(Needed { ops, origins, tests: agreed, steps: spent })
 }
 
 #[cfg(test)]
