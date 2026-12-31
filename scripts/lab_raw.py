@@ -63,4 +63,4 @@ if __name__ == "__main__":
     out = ROOT / ".cache" / "copy_lab" / f"raw-{k}.bin"
     out.parent.mkdir(parents=True, exist_ok=True)
     out.write_bytes(zlib.compress(pickle.dumps(rows), 6))
-    print(len(rows), "attacks", f"{time.time() - began:.0f} s", out.stat().st_size, "bytes", "marks", statistics.mean(m for r in rows for m in r[2]))
+    print(len(rows), "attacks", f"{time.time() - began:.0f} s", out.stat().st_size, "bytes", "marks", statistics.mean(m for r in rows for m in r[3]))
