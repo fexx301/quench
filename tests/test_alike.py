@@ -119,7 +119,7 @@ def test_the_reader_ends_every_test_like_the_sandbox(family):
         assert sum(map(len, read["needed"])) > 30 and len(read["origins"]) > 25
 
 
-@pytest.mark.parametrize("family, digest", [("siphash", "0f5d05e3fa236db2"), ("tar_list", "0ddef9d8a7c8778d")])
+@pytest.mark.parametrize("family, digest", [("siphash", "c20edae5c2145e7d"), ("tar_list", "4f68d3325d355a8d")])
 def test_every_machine_finds_the_same_code_needed(family, digest):
     """Validators and replays have to agree to the last operation. These were written down on a Mac, and the CI runs Linux."""
     task = make_task(family, 5)

@@ -17,9 +17,9 @@ use std::collections::{BTreeSet, HashMap};
 
 /// Longer tests are left out.
 const LONGEST: u64 = 2_000_000;
-/// Judge by the tests that reach nearly everything soonest, and by more of them up to this many, or this many steps in all.
+/// Judge by the tests that reach nearly everything soonest, and by more of them up to this many, or this many steps of the C in all.
 const TESTS: usize = 40;
-const SUITE: u64 = 150_000;
+const SUITE: u64 = 40_000;
 /// For the whole module. One that is still not read by then is refused, so that nobody can hide by being slow.
 const BUDGET: u64 = 8_000_000_000;
 const DEPTH: u32 = 10_000;
@@ -109,6 +109,8 @@ struct Test {
     steps: u64,
     end: End,
     reach: Vec<bool>,
+    in_c: Vec<bool>, // what it reaches in the C, and how long that takes
+    cost: u64,
 }
 
 fn lay<'a>(ops: &'a [Op], func: usize, out: &mut Vec<Step<'a>>) {
@@ -741,39 +743,40 @@ pub fn needed(c: &Module, rust: &Module, library: &Module, tests: &[Input]) -> R
     let (mut c, mut v) = (Machine::new(c)?, Machine::new(rust)?);
     let mut all = vec![];
     for (index, t) in tests.iter().enumerate() {
-        let ((want, _), (end, steps)) = (c.run(t, LONGEST), v.run(t, LONGEST));
+        let ((want, cost), (end, steps)) = (c.run(t, LONGEST), v.run(t, LONGEST));
         if end.is_some() && end == want {
-            all.push(Test { index, steps, end, reach: v.ran.clone() });
+            all.push(Test { index, steps, end, reach: v.ran.clone(), in_c: c.ran.clone(), cost });
         }
     }
     let agreed = all.len();
     if agreed == 0 {
         return Err("no test that it passes is short enough".into());
     }
-    // First the tests that reach the most new steps for their length, until they reach nearly everything or nothing is new.
-    all.sort_by_key(|t| (t.steps, t.index));
-    let new = |t: &Test, known: &[bool]| t.reach.iter().zip(known).filter(|&(now, old)| now & !old).count() as u64;
-    let anywhere: Vec<bool> = (0..v.steps.len()).map(|i| all.iter().any(|t| t.reach[i])).collect();
-    v.known.fill(false);
+    // The C chooses the tests, so that every translation is read by the same ones: first those that reach the most new steps in it for their
+    // length, until they reach nearly everything or nothing is new.
+    all.sort_by_key(|t| (t.cost, t.index));
+    let new = |t: &Test, known: &[bool]| t.in_c.iter().zip(known).filter(|&(now, old)| now & !old).count() as u64;
+    let mut known = vec![false; c.steps.len()];
     let (mut suite, mut cost): (Vec<Test>, u64) = (vec![], 0);
-    let mut missing = anywhere.iter().filter(|&&a| a).count() as u64;
+    let mut missing = (0..known.len()).filter(|&i| all.iter().any(|t| t.in_c[i])).count() as u64;
     let enough = missing / 20;
     while missing > 0 && (cost < SUITE || missing > enough) {
-        let best = (0..all.len()).max_by_key(|&k| (new(&all[k], &v.known) * 1_000_000 / all[k].steps, std::cmp::Reverse(k))).unwrap();
+        let best = (0..all.len()).max_by_key(|&k| (new(&all[k], &known) * 1_000_000 / all[k].cost, std::cmp::Reverse(k))).unwrap();
         let t = all.remove(best);
-        missing -= new(&t, &v.known);
-        v.known.iter_mut().zip(&t.reach).for_each(|(old, now)| *old |= now);
-        cost += t.steps;
+        missing -= new(&t, &known);
+        known.iter_mut().zip(&t.in_c).for_each(|(old, now)| *old |= now);
+        cost += t.cost;
         suite.push(t);
     }
     // Then more of the cheap ones, which may show other values.
     for t in all {
-        cost += t.steps;
+        cost += t.cost;
         if suite.len() >= TESTS || cost > SUITE {
             break;
         }
         suite.push(t);
     }
+    v.known = (0..v.steps.len()).map(|i| suite.iter().any(|t| t.reach[i])).collect();
     suite.sort_by_key(|t| (t.steps, t.index));
 
     // Watch every value once. What only passes one on is no work, and what never changes is a number.
