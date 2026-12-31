@@ -150,7 +150,7 @@ fn run(args: &[String]) -> Result<bool, String> {
         "needed" => {
             let library = decode(&read(option("--library").ok_or("--library is required")?)?)?;
             let n = needed(&decode(&c)?, &decode(&rust)?, &library, &seeds)?;
-            println!("{{\"needed\":{:?},\"origins\":{:?},\"tests\":{},\"steps\":{}}}", n.ops, n.origins, n.tests, n.steps);
+            println!("{{\"needed\":{:?},\"origins\":{:?},\"flow\":{:?},\"own\":{:?},\"tests\":{},\"steps\":{}}}", n.ops, n.origins, n.flow, n.own_view, n.tests, n.steps);
             Ok(true)
         }
         _ => Err(usage.into()),

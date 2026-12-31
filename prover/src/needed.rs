@@ -63,6 +63,9 @@ type V = (u64, u32);
 struct Machine<'a> {
     made: Vec<[u32; 2]>, // who made what each step was given last
     cells: HashMap<usize, u32>, // who made what is stored at each place, while watching or tracing
+    through: bool,    // while tracing: memory only passes values on
+    idle: Vec<u8>,    // and so does a step that always gives its first or second operand
+    fresh: Vec<bool>, // loads that read what no step stored, and stores to the output
     trace: Option<BTreeSet<(u32, u32)>>, // (user, maker): what each step computes with, while tracing
     m: &'a Module,
     steps: Vec<Step<'a>>,
@@ -87,6 +90,7 @@ struct Machine<'a> {
 /// What a step gave while it was watched.
 #[derive(Clone, Default)]
 struct Seen {
+    differs: [bool; 2], // from its first and from its second operand, at least once
     values: Vec<u64>, // different ones, up to VALUES
     /// The operands that agreed every time, and the stores that wrote this place last.
     like: Option<(Vec<(usize, usize)>, Vec<usize>)>,
@@ -144,7 +148,7 @@ impl<'a> Machine<'a> {
         }
         let n = steps.len();
         let mut v = Machine {
-            made: vec![[0; 2]; n], cells: Default::default(), trace: None,
+            through: false, idle: vec![0; n], fresh: vec![false; n], made: vec![[0; 2]; n], cells: Default::default(), trace: None,
             m, steps, start, buffers: (0, 0), memory: m.memory.clone(), dirty: vec![false; m.memory.len() / PAGE + 1], touched: vec![],
             globals: m.globals.iter().map(|g| g.0).collect(), off: vec![ON; n], ran: vec![false; n], known: vec![true; n], left: 0,
             given: vec![[0; 2]; n], asked: vec![], keep: vec![false; n], echo: vec![(0, 0); n], number: vec![0; n], seen: vec![],
@@ -217,6 +221,9 @@ impl<'a> Machine<'a> {
     fn watch(&mut self, pc: usize, v: u64, place: Option<usize>) {
         let (given, keep, steps, op) = (&self.given, &self.keep, &self.steps, self.steps[pc].op.unwrap());
         let s = &mut self.seen[pc];
+        for k in 0..2 {
+            s.differs[k] |= place.is_some() || given[pc][k] != v;
+        }
         if s.values.len() < VALUES && !s.values.contains(&v) {
             s.values.push(v);
         }
@@ -315,6 +322,7 @@ impl<'a> Machine<'a> {
             ($on:expr, $first:expr, $second:expr, $moves:expr) => {{
                 let me = pc as u32 + 1;
                 let v: V = match self.off[pc] {
+                    ON if self.through && self.idle[pc] > 0 => ($on, if self.idle[pc] == 1 { $first.1 } else { $second.1 }),
                     ON => {
                         uses!($first.1, $second.1);
                         ($on, if $moves { $first.1 } else { me })
@@ -441,6 +449,15 @@ impl<'a> Machine<'a> {
                     let at = place.0 as u32 as usize + *offset as usize;
                     let inside = if WATCH || self.trace.is_some() { self.cells.get(&at).copied().unwrap_or(0) } else { 0 };
                     given!((at as u64, place.1), (at as u64, inside));
+                    if self.through && inside > 0 && off == ON {
+                        let place = self.room(at, *bytes as usize, false)?;
+                        let mut b = [0; 8];
+                        b[..*bytes as usize].copy_from_slice(&self.memory[place]);
+                        stack.push((read(op, u64::from_le_bytes(b)), inside));
+                        pc += 1;
+                        continue;
+                    }
+                    self.fresh[pc] |= self.through;
                     let v = give!(
                         {
                             let place = self.room(at, *bytes as usize, false)?;
@@ -466,6 +483,7 @@ impl<'a> Machine<'a> {
                         if WATCH || self.trace.is_some() {
                             self.cells.insert(at, v.1);
                         }
+                        self.fresh[pc] |= self.through && at >= self.buffers.1 && at < self.buffers.1 + 65536;
                         self.write(at, &v.0.to_le_bytes()[..*bytes as usize])?;
                     }
                 }
@@ -733,6 +751,8 @@ pub struct Needed {
     pub ops: Vec<Vec<u32>>,
     /// One label for each that computes something: equal if it does the same with results of steps that did the same, BACK steps back.
     pub origins: Vec<u64>,
+    pub flow: Vec<u64>,
+    pub own_view: Vec<u64>,
     /// Tests that both programs end the same way, and the steps that all of this took.
     pub tests: usize,
     pub steps: u64,
@@ -787,6 +807,7 @@ pub fn needed(c: &Module, rust: &Module, library: &Module, tests: &[Input]) -> R
     }
     let mut plain = vec![ON; v.steps.len()];
     for (i, seen) in std::mem::take(&mut v.seen).into_iter().enumerate() {
+        v.idle[i] = if seen.like.is_none() { 0 } else if !seen.differs[0] { 1 } else if !seen.differs[1] { 2 } else { 0 };
         let Some((like, stores)) = seen.like else { continue };
         if !own[v.steps[i].func] {
             continue;
@@ -876,29 +897,41 @@ pub fn needed(c: &Module, rust: &Module, library: &Module, tests: &[Input]) -> R
         ops[v.steps[i].func].push(if plain[i] == SAME { NUMBER } else { v.steps[i].op.and_then(kind).unwrap() });
     }
     // Run once more to see what is computed from what.
-    v.trace = Some(BTreeSet::new());
-    for t in &suite {
-        v.run(&tests[t.index], t.steps + 200);
+    let idle = v.idle.clone();
+    let mut told = vec![];
+    for view in 0..3 {
+        v.through = view > 0;
+        if view > 0 {
+            v.off.copy_from_slice(&plain);
+        }
+        v.idle = if view == 2 { idle.clone() } else { vec![0; idle.len()] };
+        v.trace = Some(BTreeSet::new());
+        for t in &suite {
+            v.run(&tests[t.index], t.steps + 200);
+        }
+        let mut from: Vec<Vec<usize>> = vec![vec![]; v.steps.len() + 1];
+        v.trace.take().unwrap().into_iter().for_each(|(user, maker)| from[user as usize].push(maker as usize));
+        let sort = |i: usize| match i.checked_sub(1) {
+            None => 1, // the input
+            Some(i) if v.idle[i] > 0 && plain[i] != SAME => 0,
+            Some(i) if !own[v.steps[i].func] => 2,
+            Some(i) if v.through && matches!(v.steps[i].op, Some(Op::Load { .. } | Op::Store { .. })) && plain[i] != SAME && !v.fresh[i] => 0,
+            Some(i) => if plain[i] == SAME { NUMBER as u64 } else { v.steps[i].op.and_then(kind).and_then(class).unwrap_or(0) },
+        };
+        let mut label: Vec<u64> = (0..from.len()).map(sort).collect();
+        for _ in 0..BACK {
+            label = (0..from.len())
+                .map(|i| {
+                    let mut makers: Vec<u64> = from[i].iter().map(|&m| label[m]).collect();
+                    makers.sort_unstable();
+                    makers.into_iter().fold(sort(i), |h, m| (h.rotate_left(5) ^ m).wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ h >> 29)
+                })
+                .collect();
+        }
+        told.push(candidates.iter().filter(|&&i| matters[i] && sort(i + 1) != 0).map(|&i| label[i + 1]).collect::<Vec<u64>>());
     }
-    let mut from: Vec<Vec<usize>> = vec![vec![]; v.steps.len() + 1];
-    v.trace.take().unwrap().into_iter().for_each(|(user, maker)| from[user as usize].push(maker as usize));
-    let sort = |i: usize| match i.checked_sub(1) {
-        None => 1, // the input
-        Some(i) if !own[v.steps[i].func] => 2,
-        Some(i) => if plain[i] == SAME { NUMBER as u64 } else { v.steps[i].op.and_then(kind).and_then(class).unwrap_or(0) },
-    };
-    let mut label: Vec<u64> = (0..from.len()).map(sort).collect();
-    for _ in 0..BACK {
-        label = (0..from.len())
-            .map(|i| {
-                let mut makers: Vec<u64> = from[i].iter().map(|&m| label[m]).collect();
-                makers.sort_unstable();
-                makers.into_iter().fold(sort(i), |h, m| (h.rotate_left(5) ^ m).wrapping_mul(0x9e37_79b9_7f4a_7c15) ^ h >> 29)
-            })
-            .collect();
-    }
-    let origins = candidates.iter().filter(|&&i| matters[i] && sort(i + 1) != 0).map(|&i| label[i + 1]).collect();
-    Ok(Needed { ops, origins, tests: agreed, steps: spent })
+    let (own_view, flow, origins) = (told.pop().unwrap(), told.pop().unwrap(), told.pop().unwrap());
+    Ok(Needed { ops, origins, flow, own_view, tests: agreed, steps: spent })
 }
 
 #[cfg(test)]
