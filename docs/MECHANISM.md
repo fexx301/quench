@@ -141,6 +141,10 @@ the public text, in its own words, and ran none of our code. In 6,000 tries the 
 we had told them about, at 1.6. The weakness with short Rust, which led to version 6, did not come from the search. It came from reading the rule and measuring by hand. All of this is their own small model, with four C programs and three
 honest rivals, and without breakers, canaries or proofs.
 
+They repeated all of it on an early version 6 ([`e5487e4a8b`](https://github.com/fexx301/quench/commit/e5487e4a8b17a31d926c08ee7b9ff1c98cdf30f4)), before the last five changes to the rule. All 7 runs of the search ended at a single key,
+paid like an honest miner. The two short translations that had been paid like two honest ones were paid like 0.88 and 0.92. Noise by hand was still paid like 1.30 honest translations on average, and like 2.24 for an RPN calculator,
+before the cost of the keys. They sent us that program and one of its noisy copies. In the version that they tested, the copy counted as 12% the same work. In the released one, it counts as all of it.
+
 On the same day, Alex of [SameRows](https://github.com/alexowoade/samerows), another entry in this hackathon, went through version 5 and sent us three weaknesses with a number for each. All three came out the
 same with our code. A breaker who waits with a bug and first collects its proofs could earn 0.96 instead of 0.6. A crowd of new keys could hold up honest proofs with false ones, at no cost. A chain of 18 copies takes 86% of a slot.
 Version 6 [ends the first two](#what-changed-in-scoring-version-6), except in a translation's first round. The chain is still [possible](copying.md#what-this-does-not-stop). This was a swap: we went through their pay rule too.
