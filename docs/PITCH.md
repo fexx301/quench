@@ -27,6 +27,8 @@ Automated translation paths today leave a gap between safety and evidence:
 
 - **Transpilers** (c2rust) preserve the C's behaviour by keeping its `unsafe`: on four of our tasks, c2rust's output matched the C on 120/120 hidden tests, and our safe-Rust gate refused all four ([c2rust.md](c2rust.md)).
 - **One-shot LLMs** produce safe-looking Rust with no evidence attached ([one-shot.md](one-shot.md)); someone still has to review or test every line, and review is the bottleneck.
+- **Published Rust** is no safer bet. We checked 19 packages from crates.io against C code for the same job, and [eight go wrong on some input](ports.md), one of them with 689 million
+  downloads.
 
 ## The product
 
