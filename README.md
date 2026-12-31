@@ -48,6 +48,10 @@ python -m quench replay --block 8759280
 AI models are usually right about code like this. Of the 1,044 answers by this miner that had passed the tests by December 29, these four are known to be wrong, and
 nothing about them said so. All four mistakes are in the step that Quench adds to every task so that nobody can look the answer up.
 
+**Published Rust has the same problem.** On December 30, 2026 we gave our attacker and prover 19 packages from crates.io that other people wrote, each with public C code for
+the same job. [Eight of them](docs/ports.md) crash, give a wrong answer or break a rule of their format on some input, one with 689 million downloads. Two of these bugs
+were already known. Seven functions are proven right for every input. `python scripts/ports.py` does it all again.
+
 ## How it works
 
 ```mermaid
