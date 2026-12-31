@@ -73,7 +73,7 @@ flowchart LR
 - **Every fact has one price.** Whoever breaks a translation gets exactly what its author loses, so planting a bug to report it yourself
   gains nothing.
 - **What translations have in common is paid once.** The validator switches off all code that the tests don't need, and compares the rest. Six wallets with one translation in
-  [the best disguise that we could automate](docs/copying.md#attacked) were paid like 1.0 to 1.2 honest ones on average, not six.
+  [the best disguise that we could automate](docs/copying.md#attacked) were paid like 1.12 honest ones on average, not six.
 
 The full rules, the attacks we tried on them and what is still open: [how miners are paid](docs/MECHANISM.md) · [how proofs work](docs/proofs.md).
 

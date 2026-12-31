@@ -24,7 +24,7 @@ from functools import lru_cache
 from . import quality
 
 SOURCE, COMPILED = (0.60, 0.80), (0.70, 0.85)   # of the smaller program found in the larger: independent up to the first, the same work from the second
-NEEDED = 0.60, 0.75                             # the same, for what the tests need of the compiled code, in either of two views
+NEEDED = 0.63, 0.78                             # the same, for what the tests need of the compiled code, in either of two views
 LARGER = 2                                      # how much larger a program may be and still count against this one
 NEED = 1.2, 1.0                                 # what a translation needs at most, in tokens and compiled operations of the C (docs/copying.md)
 WORDS, WIDTH = 6, 5                             # words, and operations, in a row that are compared

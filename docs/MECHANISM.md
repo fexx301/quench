@@ -52,8 +52,8 @@ A round is worth 1. Its translations are worth 0.6 and what breakers can establi
   everyone scaled down together.
 * **What translations have in common is paid once.** The same compiled module under several uids is cut down to one representative by a
   salt lottery. Near copies stay in and are searched, and they split one share. Only code that the hidden tests
-  need is compared. With the best of twelve disguises for each program, six wallets with one translation were paid like 1.0 to 1.2 honest ones on average,
-  depending on the programs, and 1.11 on those that the rule had never seen. [How, how well, and what gets past it](copying.md#near-copies-in-the-same-round).
+  need is compared. With the best of sixteen disguises for each of 79 programs, six wallets with one translation were paid like 1.12 honest ones on average,
+  and like 3.63 in the worst case. [How, how well, and what gets past it](copying.md#near-copies-in-the-same-round).
 * **Bad claims.** Committed but never revealed, bad hex, over 4096 bytes, a cap outside 0 to 4096, an input on which the C is
   undefined, a target the round doesn't have, or a proof that is missing, damaged, about other programs or shorter than claimed.
   After one false proof the validator ignores that breaker's other proofs for the round, so it can waste one check at most. Keys without a proof that ever
@@ -82,7 +82,7 @@ translating correctly. Only the same amount leaves neither. What a coalition doe
 
 | Version 5 | What was wrong | Now |
 |---|---|---|
-| Padding was measured against the size of the C | Good Rust can be much shorter than its C, and then padding still hid copies. [Loophole](#checked-from-outside) saw this by reading the rule and measured it by hand. With Rust as short as we could write it, six wallets were paid like up to 5.87 honest ones | Only compiled code that the hidden tests need is compared. The validator switches operations off, and what can stay off without changing a test does not count. Neither does a value that only takes a detour, for example through memory ([how](copying.md#near-copies-in-the-same-round)) |
+| Padding was measured against the size of the C | Good Rust can be much shorter than its C, and then padding still hid copies. [Loophole](#checked-from-outside) saw this by reading the rule and measured it by hand. With Rust as short as we could write it, six wallets were paid like up to 5.91 honest ones | Only compiled code that the hidden tests need is compared. The validator switches operations off, and what can stay off without changing a test does not count. Neither does a value that only takes a detour, for example through memory ([how](copying.md#near-copies-in-the-same-round)) |
 | A translation that broke paid no proofs in that round | Whoever found a bug could first collect the proofs for shorter inputs, worth up to 0.36, and report the bug an hour later | Both count in the same round. The total is the same, so from the second round on waiting gains nothing. In the first, proofs don't count yet, and it can still gain up to 0.36 |
 | A false proof costs 0.02, but no score goes below zero | It cost a new key nothing, and a crowd of them with the longest claims could keep the validator busy while honest proofs waited | Keys without a proof that ever held share half of the time for checking until everybody else has had a turn |
 
