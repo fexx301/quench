@@ -3,6 +3,7 @@ there are none up to some length).
 
   python neurons/miner.py --role translator --wallet quench-ops --hotkey translator1 --port 8101
   python neurons/miner.py --role breaker    --wallet quench-ops --hotkey breaker1    --port 8102
+  python neurons/miner.py --role breaker    --wallet quench-test --hotkey miner1     --relay      (no open port needed)
 
 An unknown caller's hotkey triggers at most one rate-limited metagraph refresh, so strangers can't
 make the miner hammer the chain. A translator holds a bounded number of unrevealed commitments. A
@@ -21,6 +22,7 @@ import argparse
 import hashlib
 import multiprocessing
 import os
+import socket
 import sys
 import threading
 import time
@@ -30,7 +32,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
-from quench import build, chain, fuzz, harvest, judge, protocol, prove, round as rnd, rules, translate  # noqa: E402
+from quench import build, chain, fuzz, harvest, judge, protocol, prove, relay, round as rnd, rules, translate  # noqa: E402
 from quench.tasks import FAMILIES, hidden_inputs, make_task  # noqa: E402
 
 MAX_PENDING_COMMITS = 64
@@ -38,8 +40,8 @@ MAX_CORPUS_TARGETS = 128
 
 
 class ValidatorGate:
-    def __init__(self, sub, netuid: int, refresh_s: int = 300, unknown_cooldown_s: float = 30.0):
-        self.sub, self.netuid = sub, netuid
+    def __init__(self, sub, netuid: int, refresh_s: int = 300, unknown_cooldown_s: float = 30.0, admits=lambda n: n["permit"]):
+        self.sub, self.netuid, self.admits = sub, netuid, admits
         self.refresh_s, self.unknown_cooldown_s = refresh_s, unknown_cooldown_s
         self.allowed: set[str] = set()
         self.at = 0.0
@@ -50,7 +52,7 @@ class ValidatorGate:
             age = time.time() - self.at
             need = age > self.refresh_s or (hotkey not in self.allowed and age > self.unknown_cooldown_s)
             if need:
-                self.allowed = {n["hotkey"] for n in chain.neurons(self.sub, self.netuid) if n["permit"]}
+                self.allowed = {n["hotkey"] for n in chain.neurons(self.sub, self.netuid) if self.admits(n)}
                 self.at = time.time()
             return hotkey in self.allowed
 
@@ -296,7 +298,9 @@ def main():
     ap.add_argument("--hotkey", required=True)
     ap.add_argument("--network", default="test")
     ap.add_argument("--netuid", type=int, default=692)
-    ap.add_argument("--port", type=int, required=True)
+    ap.add_argument("--port", type=int, help="the open port to listen on")
+    ap.add_argument("--relay", nargs="?", const="quenchai.duckdns.org:8110", metavar="HOST:PORT",
+                    help="instead of --port and --ip: ask this relay for work, with no public address or open port (default: %(const)s)")
     ap.add_argument("--strategy", choices=sorted(STRATEGIES), default="either",
                     help="translator only: a model, fixed rules, or the model with the rules as a fallback")
     ap.add_argument("--workers", type=int, default=None, help="parallel breaker worker processes (default: min(8, cores))")
@@ -305,6 +309,11 @@ def main():
     ap.add_argument("--ip", default=None, help="address published on chain (default: LAN address)")
     ap.add_argument("--no-serve", action="store_true", help="never publish the endpoint on chain")
     a = ap.parse_args()
+    if not a.relay and not a.port:
+        ap.error("give --port, or --relay if this machine has no open port")
+    if a.relay:
+        host, port = a.relay.rsplit(":", 1)
+        a.ip, a.port = socket.gethostbyname(host), int(port)
 
     sub = chain.connect(a.network)
     w = chain.wallet(a.wallet, a.hotkey)
@@ -312,6 +321,8 @@ def main():
     if not a.no_serve:  # publishes only when the chain's copy is stale (first run, or the address changed)
         chain.keep_published(a.network, w, a.netuid, a.port, role, ip=a.ip, log=lambda m: print(m, flush=True))
     routes = translator_routes(w.hotkey.ss58_address, STRATEGIES[a.strategy]) if a.role == "translator" else breaker_routes(a.workers, w.hotkey.ss58_address, idle=not a.no_idle, payee=a.payee)
+    if a.relay:
+        relay.attach(f"http://{a.relay}", w.hotkey, routes, ValidatorGate(sub, a.netuid), log=lambda m: print(m, flush=True))
     srv = protocol.serve(a.port, w.hotkey, routes, ValidatorGate(sub, a.netuid))
     print(f"{a.role} {w.hotkey.ss58_address} listening on :{a.port}", flush=True)
     srv.serve_forever()

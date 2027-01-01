@@ -23,7 +23,7 @@ const ROLES = {
       does: 'Turns one bounded C function into safe Rust, commits to its hash, then discloses it.',
       earns: 'Surviving modules split 70% of the job fee and get their bond back.',
       risks: 'A 0.01 test TAO bond per job. A kill in the window pays it to the breaker. A kill in the audit burns it.',
-      needs: 'A registered UID on SN692, a linked test EVM address and a public endpoint. A model provider is optional.'
+      needs: 'A registered UID on SN692. With --relay no server and no open port. A model provider is optional. Escrow jobs need a linked test EVM address.'
     },
     intro: 'A customer posts a C function and a fee. You translate it, commit to the hash, bond and disclose. Two validators must accept the compiled module. Breakers then get a window to find an input where your Rust and the C disagree. If your module survives the window and the audit, you share 70% of the fee. If it is killed, you lose the bond.',
     req: [...BASE,
@@ -32,8 +32,8 @@ const ROLES = {
     configure: INSTALL + '\nexport QUENCH_LLM_BASE=https://openrouter.ai/api/v1   # the default\nexport QUENCH_LLM_MODEL=YOUR_MODEL\nexport QUENCH_LLM_KEY=...   # keep it in your shell, never in the repo',
     rehearse: ['Run the gate and a one-second break locally. This uses a supplied candidate, so there is no model call and no wallet. Expect “gate: ACCEPTED”.',
       'quench translate examples/add.c --fn add --candidate examples/add.rs --break-seconds 1'],
-    join: ['Register a hotkey on testnet SN692 and link a test EVM address to it (associate-evm-key) so the escrow can resolve your UID. Then serve. Live v4 jobs use an agreed roster, so ask for a translator slot before you publish. Publishing your axon writes to the chain.',
-      'python neurons/miner.py --role translator --wallet MY_WALLET --hotkey MY_MINER \\\n  --network test --netuid 692 --port 8091 --ip YOUR_PUBLIC_IP'],
+    join: ['Register a hotkey on testnet SN692 and start. With --relay the miner asks our relay for work, so it needs no public address and no open port. On a server with an open port, use --port and --ip instead. Starting writes an address to the chain. Escrow jobs use an agreed roster and need a linked test EVM address (associate-evm-key), so ask for a slot first.',
+      'python neurons/miner.py --role translator --wallet MY_WALLET --hotkey MY_MINER --relay'],
     verify: ['Find your UID and address in the job record’s plan, then check the record against the chain. Your bond, disclosure and withdrawal transactions should be listed. A passing local rehearsal is not a live submission.',
       'python -m quench check-cert docs/jobs/redis_multi_v4.json --anchor'],
     guide: ['operators.md#translate-a-function', 'Translator guide']
@@ -43,7 +43,7 @@ const ROLES = {
       does: 'Searches for one input where the Rust candidate and the original C disagree.',
       earns: 'A kill inside the window pays you the translator’s bond. On a surviving job, breakers who caught the planted control split 20% of the fee. In emission rounds a break pays exactly what its translator loses, and each input length you prove first pays once.',
       risks: 'No bond. Gas only: about 0.0006 test TAO reserved per job.',
-      needs: 'A registered UID, a linked test EVM address and spare CPU. No model.'
+      needs: 'A registered UID on SN692 and spare CPU. No model, and with --relay no server and no open port. Escrow jobs need a linked test EVM address.'
     },
     intro: 'Breakers are the adversaries. Each job opens a window in which you run differential fuzzing against the translator’s module. One disagreeing input is a kill, and the escrow pays you the bond. A job can also hide a deliberately wrong control module. Catching it proves you actually searched and earns your share of the coverage pool.',
     req: [...BASE,
@@ -52,8 +52,8 @@ const ROLES = {
     configure: INSTALL,
     rehearse: ['Replay a settled v4 job offline. It recompiles both sides, reruns the hidden tests and checks the settlement maths. Studio replays archived jobs in the browser too.',
       'python -m quench check-cert docs/jobs/redis_multi_v4.json'],
-    join: ['Register a hotkey on SN692 and link a test EVM address. Start without publishing and restrict ingress, because the server listens on all interfaces even with --no-serve. To join a coordinated job, drop --no-serve and set --ip.',
-      'python neurons/miner.py --role breaker --wallet MY_WALLET --hotkey MY_MINER \\\n  --network test --netuid 692 --port 8091 --workers 2 --no-serve'],
+    join: ['Register a hotkey on testnet SN692 and start. With --relay the miner asks our relay for work, so it needs no public address and no open port. On a server with an open port, use --port and --ip instead. Starting writes an address to the chain. Escrow jobs need a linked test EVM address too.',
+      'python neurons/miner.py --role breaker --wallet MY_WALLET --hotkey MY_MINER --relay'],
     verify: ['Look for your UID among the coverage recipients or in the kill, then check the record against the chain. Compare the payout with your withdrawal receipt.',
       'python -m quench check-cert docs/jobs/redis_multi_v4.json --anchor'],
     guide: ['operators.md#join-as-a-miner', 'Miner guide']

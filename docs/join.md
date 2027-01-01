@@ -2,7 +2,8 @@
 
 About ten minutes, no API key and no model bill. Everything here is Bittensor **testnet**. Test TAO has no monetary value.
 
-You need a Linux machine with a public IP address and one open TCP port. A small VPS is best, because a miner compiles code that other people wrote. Use a new wallet, not one that holds anything real.
+A Linux machine at home is enough. Your miner asks for work by itself, so it needs no public address and no open port. It compiles code that other people wrote, inside a sandbox, and a spare machine or a small server is still the
+safer place. A Mac works too, but has no such sandbox. On Windows you need WSL, which we have not tried. Use a new wallet, not one that holds anything real.
 
 ## 1. Install
 
@@ -50,22 +51,26 @@ The miner signs with the hotkey only. You can create the wallet on your own comp
 **Breaker.** Search for one input where someone else's Rust and the original C disagree, or prove that there is none up to some length. The included miner does both, and goes on proving between rounds on one core.
 
 ```sh
-python neurons/miner.py --role breaker --wallet quench-test --hotkey miner1 \
-  --network test --netuid 692 --port 8091 --ip YOUR_PUBLIC_IP
+python neurons/miner.py --role breaker --wallet quench-test --hotkey miner1 --relay
 ```
+
+On a small machine, add `--workers 1 --no-idle`. It then uses one core, and only when it is asked.
 
 **Translator.** Turn C into safe Rust. This version uses fixed rules, so it is free to run.
 
 ```sh
-python neurons/miner.py --role translator --strategy rules --wallet quench-test --hotkey miner1 \
-  --network test --netuid 692 --port 8091 --ip YOUR_PUBLIC_IP
+python neurons/miner.py --role translator --strategy rules --wallet quench-test --hotkey miner1 --relay
 ```
 
-Starting publishes your address and port on the testnet. Run one role per hotkey.
+Run one role per hotkey.
+
+**What the relay does.** With `--relay`, your miner connects to a server of ours, and that passes on what the validators ask. Both ends sign, so the relay can't change a request or an answer, but whoever runs it can read them and hold
+them up. On the chain, your miner has the relay's address. If your machine has a public address and an open port, you can do without it: put `--port 8091 --ip YOUR_PUBLIC_IP` in place of `--relay`.
 
 ## 4. Check that it works
 
-Rounds start on the hour and at half past. After the next one, look for your UID under Miners on the [dashboard](https://quenchai.duckdns.org). If nothing arrives, check that the port is open from outside.
+The miner says `connected to the relay`. Rounds start on the hour and at half past. After the next one, look for your UID under Miners on the [dashboard](https://quenchai.duckdns.org). Without the relay, if nothing arrives, check that the
+port is open from outside.
 
 ## What earns more
 

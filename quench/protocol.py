@@ -11,6 +11,7 @@ import hashlib
 import http.client
 import json
 import secrets
+import select
 import socket
 import threading
 import time
@@ -40,7 +41,7 @@ def verify(headers, body: bytes, path: str, keypair_cls) -> str:
     if not (hk and ts and sig):
         raise ValueError("unsigned")
     if abs(time.time() - int(ts)) > MAX_SKEW_S:
-        raise ValueError("stale")
+        raise ValueError("stale, is the clock right?")
     try:
         kp = keypair_cls(ss58_address=hk)
         sig_bytes = bytes.fromhex(sig)
@@ -83,7 +84,7 @@ def _post(url: str, body: bytes, headers: dict, seconds: float, limit: int):
     if late.is_set():
         raise TimeoutError(f"no whole answer in {seconds:g} s")
     if answer.status != 200:
-        raise ValueError(f"HTTP {answer.status}")
+        raise ValueError(f"HTTP {answer.status} {answer.reason}")
     if len(data) > limit:
         raise ValueError("response too large")
     return answer.headers, data
@@ -94,7 +95,8 @@ def call(url: str, path: str, payload: dict, keypair, expect_hotkey: str | None,
     """POST a signed request; verify the signed response came from `expect_hotkey`."""
     body = json.dumps({"nonce": secrets.token_hex(32), "payload": payload}).encode()
     signed = sign_headers(keypair, body, path)
-    answered, data = _post(url + path, body, {"Content-Type": "application/json", **signed}, timeout, max_body)
+    to = {"X-For": expect_hotkey} if expect_hotkey else {}  # if `url` is a relay, it passes the request on to this miner
+    answered, data = _post(url + path, body, {"Content-Type": "application/json", **to, **signed}, timeout, max_body)
     signer = verify(answered, data, response_context(path, keypair.ss58_address, body), type(keypair))
     if expect_hotkey and signer != expect_hotkey:
         raise ValueError(f"response signed by {signer}, expected {expect_hotkey}")
@@ -110,13 +112,16 @@ def call(url: str, path: str, payload: dict, keypair, expect_hotkey: str | None,
 class _HardenedHTTPServer(ThreadingHTTPServer):
     daemon_threads = True
     allow_reuse_address = True
+    request_queue_size = 128  # connections not yet accepted. Five, the default, makes a crowd wait a second
 
 
 def serve(port: int, keypair, routes: dict[str, Callable[[str, dict], dict]],
-          allowed: Callable[[str], bool], host: str = "0.0.0.0") -> ThreadingHTTPServer:
-    """Serve signed routes with socket timeouts, strict Content-Length bounds, and concurrency capping."""
+          allowed: Callable[[str], bool], host: str = "0.0.0.0", *, forward: Callable | None = None,
+          slots: int = MAX_CONCURRENT_REQUESTS, largest: int = MAX_BODY) -> ThreadingHTTPServer:
+    """Serve signed routes with socket timeouts, strict Content-Length bounds, and concurrency capping.
+    `forward` gets every other path, if the request names the hotkey that it is for (quench/relay.py)."""
     kp_cls = type(keypair)
-    sem = threading.BoundedSemaphore(MAX_CONCURRENT_REQUESTS)
+    sem = threading.BoundedSemaphore(slots)
 
     class H(BaseHTTPRequestHandler):
         def setup(self):
@@ -126,12 +131,20 @@ def serve(port: int, keypair, routes: dict[str, Callable[[str, dict], dict]],
         def log_message(self, *a):
             pass
 
+        def gone(self) -> bool:
+            """Whether the caller has hung up."""
+            try:
+                return bool(select.select([self.connection], [], [], 0)[0]) and self.connection.recv(1, socket.MSG_PEEK) == b""
+            except (OSError, ValueError):
+                return True
+
         def do_POST(self):
             if not sem.acquire(blocking=False):
                 self.send_error(503, "server busy")
                 return
             try:
-                if self.path not in routes:
+                to = self.headers.get("X-For")
+                if self.path not in routes and not (forward and to):
                     self.send_error(404)
                     return
                 try:
@@ -142,12 +155,20 @@ def serve(port: int, keypair, routes: dict[str, Callable[[str, dict], dict]],
                 if n < 0:
                     self.send_error(400, "negative Content-Length")
                     return
-                if n > MAX_BODY:
+                if n > largest:
                     self.send_error(413, "body too large")
                     return
                 body = self.rfile.read(n)
                 if len(body) != n:
                     self.send_error(400, "truncated body")
+                    return
+                if self.path not in routes:
+                    status, headers, out = forward(to, self.path, self.headers, body, self.gone)
+                    self.send_response(status)
+                    for k, v in {**headers, "Content-Length": str(len(out))}.items():
+                        self.send_header(k, v)
+                    self.end_headers()
+                    self.wfile.write(out)
                     return
                 try:
                     caller = verify(self.headers, body, self.path, kp_cls)

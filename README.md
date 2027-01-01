@@ -86,7 +86,7 @@ The full rules, the attacks we tried on them and what is still open: [how miners
 | **10 seconds** | [Start a live contest](https://quenchai.duckdns.org/studio) between two translations. We sabotaged one of them | A browser |
 | **1 minute** | `python -m quench check yours.c yours.rs --function name` tells you if your own Rust does what your C does. No wallet, key or network | [Quick start](#quick-start) |
 | **1 minute** | `python -m quench replay` judges the newest anchored round again on your machine | [Quick start](#quick-start) |
-| **10 minutes** | [Run a miner](docs/join.md). It needs no AI key, and a round starts every half hour | A Linux server |
+| **10 minutes** | [Run a miner](docs/join.md). It needs no AI key, no server and no open port, and a round starts every half hour | A Linux machine |
 
 ## Bring your own C
 
