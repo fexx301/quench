@@ -50,7 +50,8 @@ nothing about them said so. All four mistakes are in the step that Quench adds t
 
 **Published Rust has the same problem.** On December 30, 2026 we gave our attacker and prover 19 packages from crates.io that other people wrote, each with public C code for
 the same job. [Eight of them](docs/ports.md) crash, give a wrong answer or break a rule of their format on some input, one with 689 million downloads. Two of these bugs
-were already known. Seven functions are proven right for every input. `python scripts/ports.py` does it all again.
+were already known. One maintainer [released a fix](https://github.com/snakehand/heatshrink/issues/7) two days after our report. Seven functions are proven right for every input.
+`python scripts/ports.py` does it all again.
 
 ## How it works
 

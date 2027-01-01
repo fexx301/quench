@@ -1,13 +1,14 @@
 """Published Rust packages against C code for the same job: do they give the same answers?
 
-  python scripts/ports.py [package ...] [--write]
+  python scripts/ports.py [package ...] [--write | --fixed]
 
 Downloads 19 packages from crates.io and the C code, each in one fixed version with its checksum. The Rust is compiled as it was published,
 with its default features. The C gets the few changes that it needs to compile without a C library. Both run as WebAssembly in Quench's
 sandbox: ordinary examples first, then 20 seconds of attack, then the prover, from short inputs to longer ones.
 
 No code of a package runs outside the sandbox. What a package depends on is replaced by a stand-in of ours (scripts/stand_ins), and its
-build scripts are not used. --write saves the results in docs/ports.json. docs/ports.md explains them.
+build scripts are not used. --write saves the results in docs/ports.json. docs/ports.md explains them. --fixed tests the versions that were
+released after our reports instead.
 """
 from __future__ import annotations
 
@@ -59,6 +60,9 @@ PACKAGES = {  # version, and the checksum that crates.io gives for it
     "jumphash": ("0.1.10", "7966ce5dbb21020167cf2793be2e94e4e8ce32651648fd34ac5d2cc6fc1684e6"),
     "metrohash": ("1.0.7", "a84011bfadc339f60fbcc38181da8a0a91cd16375394dd52edf9da80deacd8c5"),
     "audio-codec-algorithms": ("0.8.1", "1254ebf6529f3763c491acfb5ab6e960809e3c75a38584cc664f8c5667fb7107"),
+}
+FIXED = {  # released after a report of ours
+    "heatshrink": ("0.3.0", "7b5d4343294ecc51b33be1a724ca6fbf2152bb548ade87982f044f7e2d737ce0"),
 }
 NEEDS = {"smaz": ["lazy_static"], "hashers": ["fxhash"], "porter-stemmer": ["unicode_segmentation"], "half": ["cfg_if", "zerocopy"],
          "qoi": ["bytemuck"], "cobs": ["heapless", "thiserror"], "jumphash": ["rand", "siphasher"], "zerocopy": ["zerocopy_derive"]}
@@ -698,6 +702,9 @@ def tests() -> list[Test]:
 
 def main() -> None:
     names = [a for a in sys.argv[1:] if not a.startswith("-")]
+    if "--fixed" in sys.argv:
+        PACKAGES.update(FIXED)
+        names = names or list(FIXED)
     if unknown := set(names) - PACKAGES.keys():
         sys.exit(f"no test for {', '.join(sorted(unknown))}. There are: {', '.join(PACKAGES)}")
     chosen = [t for t in tests() if not names or t.package in names]
@@ -708,7 +715,7 @@ def main() -> None:
         rows = list(pool.map(run, chosen))
     differ = {r["package"] for r in rows if r["result"] == "differs"}
     print(f"\n{len(rows)} tests of {len({r['package'] for r in rows})} packages, {len(differ)} with a difference: {', '.join(sorted(differ)) or 'none'}")
-    if "--write" in sys.argv:
+    if "--write" in sys.argv and "--fixed" not in sys.argv:
         kept = [r for r in json.loads(RESULTS.read_text()) if r["package"] not in names] if names and RESULTS.is_file() else []
         order = {(t.package, t.what): k for k, t in enumerate(tests())}
         rows = sorted(kept + rows, key=lambda r: order.get((r["package"], r["test"]), len(order)))

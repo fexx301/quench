@@ -125,6 +125,7 @@ Then we raised the lines by three points, so that honest models keep more than u
 - **Statements** with a lasting effect after each of the program's own were an idea of [Swift Bot Labs](https://github.com/swiftbotlabs/incentive-ci) (Incentive CI).
 - **Brackets** change the words of the source, and the compiler drops them.
 - **Hidden numbers, masks and memory** are aimed at version 6 itself: they change code that the tests do need. Through memory, values are stored and read back all over the program.
+  A hint from Swift Bot Labs led us to that one.
 
 **What version 5 missed.** It took the size of the C as the size that the work needs, and padding beyond that did not count. Good Rust can be much shorter than its C.
 [Loophole](https://github.com/mryavascann/loophole) saw that by reading the rule, and measured by hand that six padded keys were paid like two honest miners for 2 of its 16

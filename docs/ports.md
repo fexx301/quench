@@ -6,6 +6,9 @@ public C code: the program that it was ported from, or the reference for the sam
 **Eight of the 19 don't, on some input.** They crash, give a wrong answer, or break a rule of their format. In 46 tests, nine found a difference. For the other
 37 we found none, and **7 functions are proven** right for every possible input.
 
+**One is fixed already.** Two days after our report, the maintainer of `heatshrink` [fixed both faults](https://github.com/snakehand/heatshrink/issues/7) and released 0.3.0, with a test for each.
+Our own tests find no difference in it any more.
+
 This ran on one laptop, with the tools that our miners use. It did not go through the subnet.
 
 ## What went wrong
@@ -19,7 +22,7 @@ This ran on one laptop, with the tools that our miners use. It did not go throug
 | `smaz` 0.1.0, 35,000 | Damaged data crashes the program, although `decompress` can return an error | The single byte `fe` | Somebody else, in October 2026. [Still open](https://github.com/silentsokolov/rust-smaz/pull/1) |
 | `porter-stemmer` 0.1.2, 22,000 | 80 of the 23,531 words in [Porter's own list](https://tartarus.org/martin/PorterStemmer/voc.txt) get another stem than in his algorithm. The author had left a note about some of them | "fly" gives "fli", "agreement" gives "agreem" | [Us](https://github.com/samgiles/porter-stemmer/issues/3) |
 | `xxtea` 0.2.0, 14,000 | `decrypt` crashes the program when the key is wrong or the data is damaged. The C returns nothing in that case | Any text, with one bit changed | Nobody can: the project is archived |
-| `heatshrink` 0.2.0, 9,000 | 1. With a lookahead of more than 8 bits, unpacking loses data. 2. An output buffer of exactly the right size is refused | 300 equal letters come back as one | [Us](https://github.com/snakehand/heatshrink/issues/7) |
+| `heatshrink` 0.2.0, 9,000 | 1. With a lookahead of more than 8 bits, unpacking loses data. 2. An output buffer of exactly the right size is refused | 300 equal letters come back as one | [Us](https://github.com/snakehand/heatshrink/issues/7). Fixed in 0.3.0, on January 1, 2027 |
 
 The attacker found four of these by itself, without an example that shows them, within 10 seconds each: `half`, `qoi`, `punycode` and `smaz`. The others already
 showed up on ordinary examples, such as Porter's word list. All numbers of downloads are from December 30, 2026.
@@ -49,13 +52,14 @@ Every test, its result and the input that shows a difference are in [ports.json]
 - **Not that every difference hurts somebody.** For `qoi` and `hashers` it only matters to those who need the exact format or the original hash.
 - **Nothing about special instructions.** Everything ran as WebAssembly, a 32-bit machine without them. `half` can use an instruction of the processor instead, and
   that [has a rounding problem of its own](https://github.com/VoidStarKat/half-rs/issues/116).
-- **Not a word from the authors.** Two of the eight were reported by others, and five by us on December 30, 2026. No author has answered us yet.
+- **Hardly a word from the authors.** Two of the eight were reported by others, and five by us on December 30, 2026. One author has answered so far, with the fix.
 
 ## Do it yourself
 
 ```bash
 python scripts/ports.py half qoi     # two packages, about a minute
 python scripts/ports.py              # all of them, about eight minutes
+python scripts/ports.py --fixed      # the versions released after our reports
 ```
 
 [The script](../scripts/ports.py) downloads every package and every C file in one fixed version, and stops if a checksum differs. The packages are compiled as they were
