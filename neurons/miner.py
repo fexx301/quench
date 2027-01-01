@@ -37,6 +37,7 @@ from quench.tasks import FAMILIES, hidden_inputs, make_task  # noqa: E402
 
 MAX_PENDING_COMMITS = 64
 MAX_CORPUS_TARGETS = 128
+HAND_IN_S = 40  # a validator waits as if every target were attacked one after another, and a minute more. Stop this long after the former
 
 
 class ValidatorGate:
@@ -188,11 +189,14 @@ class Proofs:
 
 def _break_one_target(args: tuple) -> tuple[str, str, tuple[str, int] | None, tuple[int, bytes] | None] | None:
     """Worker entrypoint (top-level picklable for `ProcessPoolExecutor`): a witness, or how far it could be proven."""
-    task_id, c_wasm, target, rust, corpus, budget, seed, first_look, proven = args
+    task_id, c_wasm, target, rust, corpus, budget, seed, first_look, proven, until = args
+    if time.monotonic() > until - 1:  # on a slow machine: what is found already counts only if it is handed in
+        return None
     v, wasm = judge.admit_translation(rust)
     if wasm is None:
         return None
     t0 = time.monotonic()
+    budget = max(0.5, min(budget, until - t0))
     best = hit = None
     if first_look:  # a third of the time: the prover finds any bug that a short input reaches
         best, hit = prove.climb(c_wasm, wasm, rnd.RUNGS, examples=corpus, seconds=budget / 3, start=proven)
@@ -220,7 +224,7 @@ def breaker_routes(workers: int | None = None, hotkey: str = "", idle: bool = Fa
     cache_lock = threading.Lock()
 
     def brk(caller, req):
-        jobs = req.get("jobs") or [req]
+        began, jobs = time.monotonic(), req.get("jobs") or [req]
         if not isinstance(jobs, list):
             return {"witnesses": []}
         budget = max(0.5, min(float(req.get("budget_s", 20)), 60.0))
@@ -268,6 +272,9 @@ def breaker_routes(workers: int | None = None, hotkey: str = "", idle: bool = Fa
                     work_items.append((str(job.get("task_id", "")), c_wasm, str(target), rust, base_corpus, budget, seed,
                                        can_prove and round_idx == 0, t["done"]))
 
+        # The newest first: most is left to find there, if the time runs out.
+        until = began + budget * len(work_items) + HAND_IN_S
+        work_items = [(*item, until) for item in reversed(work_items)]
         if len(work_items) <= 1 or max_workers == 1:
             results = [_break_one_target(item) for item in work_items]
         else:

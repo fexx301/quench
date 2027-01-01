@@ -222,3 +222,33 @@ def test_the_compiler_sees_no_other_disk(monkeypatch, tmp_path):
     monkeypatch.setattr(Path, "exists", lambda self: True)
     args = build._wrap_sandbox(["rustc"], tmp_path, tmp_path / "zig")
     assert {"/mnt", "/media", str(Path.home())} <= {b for a, b in zip(args, args[1:]) if a == "--tmpfs"}
+
+
+def test_a_slow_breaker_hands_in_what_it_has(monkeypatch):
+    """A machine that needs too long used to lose everything that it had found, because its answer came late."""
+    import time
+
+    import miner
+    seen = []
+
+    def slow(args):
+        seen.append(args[2])
+        return None if time.monotonic() > args[-1] - 1 else time.sleep(.6) or (args[0], args[2], ("00", 64), None)
+    monkeypatch.setattr(miner, "_break_one_target", slow)
+    monkeypatch.setattr(miner, "HAND_IN_S", .6)
+    tasks = [make_task(family, 3) for family in ("rle", "crc32")]
+    for t in tasks:  # so that the compiler does not count here
+        build.compile_c(t.c_src)
+    jobs = [{"task_id": str(n), "c_src": t.c_src, "targets": {f"{n}-{k}": f"// {k}" for k in "ab"}} for n, t in enumerate(tasks)]
+    began = time.monotonic()
+    answer = miner.breaker_routes(1, "hk")["/break"]("validator", {"jobs": jobs, "budget_s": .5})
+    assert time.monotonic() - began < 4 * .5 + 2
+    assert seen == ["1-b", "1-a", "0-b", "0-a"] and {w["target"] for w in answer["witnesses"]} >= {"1-b", "1-a"} and len(answer["witnesses"]) < 4
+
+
+def test_a_target_is_left_out_when_the_time_is_up(monkeypatch):
+    import time
+
+    import miner
+    monkeypatch.setattr(miner.judge, "admit_translation", lambda rust: pytest.fail("no time for this"))
+    assert miner._break_one_target(("1", b"", "t", "", [], 10, 1, False, 0, time.monotonic())) is None
