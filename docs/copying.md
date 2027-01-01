@@ -125,7 +125,8 @@ Then we raised the lines by three points, so that honest models keep more than u
 - **Statements** with a lasting effect after each of the program's own were an idea of [Swift Bot Labs](https://github.com/swiftbotlabs/incentive-ci) (Incentive CI).
 - **Brackets** change the words of the source, and the compiler drops them.
 - **Hidden numbers, masks and memory** are aimed at version 6 itself: they change code that the tests do need. Through memory, values are stored and read back all over the program.
-  A hint from Swift Bot Labs led us to that one.
+  A hint from Swift Bot Labs led us to that one. They then suggested local arrays, at a place that depends on the value itself. We wrote that in six spellings and tried it on 20 of the programs: 0.97 on
+  average and 1.04 at most by itself, 0.90 and 1.77 with brackets, 0.90 and 1.72 with brackets and free tricks. Both highest values are for `fnmatch`.
 
 **What version 5 missed.** It took the size of the C as the size that the work needs, and padding beyond that did not count. Good Rust can be much shorter than its C.
 [Loophole](https://github.com/mryavascann/loophole) saw that by reading the rule, and measured by hand that six padded keys were paid like two honest miners for 2 of its 16
