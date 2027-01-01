@@ -213,3 +213,12 @@ def test_translate_cache_key_respects_model_env(tmp_path, monkeypatch):
     monkeypatch.setenv("QUENCH_LLM_REPLAY", "1")
     with pytest.raises(RuntimeError):
         translate._chat(msgs)
+
+
+def test_the_compiler_sees_no_other_disk(monkeypatch, tmp_path):
+    """Under WSL, all of Windows is in /mnt. Found by Angel of Apodikt, who read this code before running a miner."""
+    monkeypatch.setattr(build, "_bwrap", lambda: "bwrap")
+    monkeypatch.setattr(build, "_toolchains", lambda: ())
+    monkeypatch.setattr(Path, "exists", lambda self: True)
+    args = build._wrap_sandbox(["rustc"], tmp_path, tmp_path / "zig")
+    assert {"/mnt", "/media", str(Path.home())} <= {b for a, b in zip(args, args[1:]) if a == "--tmpfs"}

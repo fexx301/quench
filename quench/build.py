@@ -216,8 +216,9 @@ def _wrap_sandbox(cmd: list[str], d: Path, zig_cache: Path) -> list[str]:
         return cmd
     zig_cache.mkdir(parents=True, exist_ok=True)
     args = [bw, "--ro-bind", "/", "/", "--dev", "/dev", "--unshare-pid", "--proc", "/proc"]
-    # A compiler sees no home folder, no checkout with its round secrets and no other process. Only the compilers are put back.
-    for hidden in (Path.home(), CHECKOUT, Path("/etc/quench")):
+    # A compiler sees no home folder, no checkout with its round secrets, no other disk (under WSL, all of Windows is in /mnt) and no other
+    # process. Only the compilers are put back.
+    for hidden in (Path.home(), CHECKOUT, Path("/etc/quench"), Path("/mnt"), Path("/media")):
         if hidden.exists():
             args += ["--tmpfs", str(hidden)]
     for shown in _toolchains():
