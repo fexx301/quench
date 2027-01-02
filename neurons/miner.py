@@ -37,7 +37,7 @@ from quench.tasks import FAMILIES, hidden_inputs, make_task  # noqa: E402
 
 MAX_PENDING_COMMITS = 64
 MAX_CORPUS_TARGETS = 128
-HAND_IN_S = 40  # a validator waits as if every target were attacked one after another, and a minute more. Stop this long after the former
+HAND_IN_S = 30  # a validator waits as if every target were attacked one after another, and a minute more. Stop this long after the former
 
 
 class ValidatorGate:

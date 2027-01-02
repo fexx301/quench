@@ -103,3 +103,24 @@ def test_a_relay_cannot_send_a_miner_to_another_address(net):
     assert relay._here(here, "/break") == "http://127.0.0.1:8091/break"
     for path in ("@example.org/x", ":1@example.org/x", "//example.org/x", ".example.org/x"):
         assert urlsplit(relay._here(here, path)).netloc == "127.0.0.1:8091"
+
+
+def test_nothing_is_lost_when_the_line_drops(net, monkeypatch):
+    """A request lost on the way to the miner, and an answer lost on the way back, both cost a laptop on a mobile network its pay."""
+    ask, _, _, r, ran = net
+    monkeypatch.setattr(relay, "AGAIN_S", .5)
+    call, dropped = protocol.call, []
+
+    def shaky(url, path, payload, *a, **k):
+        if path == "/relay/answer" and dropped.count(path) < 2:
+            dropped.append(path)
+            raise ValueError("no answer: ConnectionResetError")
+        got = call(url, path, payload, *a, **k)
+        if path == "/relay/next" and got and path not in dropped:
+            dropped.append(path)
+            raise ValueError("no answer: ConnectionResetError")
+        return got
+    monkeypatch.setattr(relay.protocol, "call", shaky)
+    time.sleep(relay.HOLD_S + .5)  # until every question goes over the shaky line
+    assert call(net[2], "/slow", {"k": 5}, net[1]["Validator"], net[1]["Miner"].ss58_address, timeout=15) == {"k": 5}
+    assert sorted(dropped) == ["/relay/answer", "/relay/answer", "/relay/next"] and ran == [5]  # done once, whatever got lost
