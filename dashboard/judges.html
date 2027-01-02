@@ -212,7 +212,7 @@ select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='ht
   <div>
     <div class="tag">Track 1 · Build a Subnet</div>
     <h1>Can you trust a <em>Rust rewrite?</em></h1>
-    <p>AI can rewrite C code in Rust, and it is usually right. Quench pays miners to catch it when it is wrong, and to prove it when it is right. Since December 23 they have caught four answers that had passed all 120 hidden tests.</p>
+    <p>AI can rewrite C code in Rust, and it is usually right. Quench pays miners to catch it when it is wrong, and to prove it when it is right. Since December 23 they have caught six answers that had passed all 120 hidden tests. A miner from outside caught the last one.</p>
     <div class="links"><a class="primary" href="/studio">Run a live contest →</a><a href="https://youtu.be/4alrvOXZxxM">Watch the demo ↗</a></div>
     <small id="health" role="status">Checking the latest validator round…</small>
   </div>
@@ -244,7 +244,7 @@ select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='ht
   <h2>Pay for good work, not only for bugs.</h2>
   <p>Good models are rarely wrong, so an honest checker usually finds nothing. If only bugs paid, nobody would look. So miners can also prove a translation right for every input up to a length, and each length pays once.</p>
   <table id="ladder" hidden aria-label="Proven lengths"><thead><tr><th>Paid testnet function</th><th>Right for every input up to</th><th>Steps in the proof</th><th></th></tr></thead><tbody></tbody></table>
-  <p>Where the input has no fixed size, proofs stop early. The four real mistakes that our honest miner has made needed longer inputs, and breakers caught them.</p>
+  <p>Where the input has no fixed size, proofs stop early. The six real mistakes that our honest miner has made needed longer inputs, and breakers caught them.</p>
   <div class="links"><a href="https://github.com/fexx301/quench/blob/main/docs/proofs.md">How proofs work, and their limits ↗</a></div>
 </section>
 <section id="unseen">
@@ -261,7 +261,7 @@ select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='ht
     <article><h3>Incentive design · 30%</h3><p>Whoever breaks a translation gets exactly what its author loses, so planting a bug gains nothing. Ten disguised copies earn about what one does. What nobody earns is burned. Three other teams attacked the rule. Most of what they found is closed since, and our docs say what is still open.</p><a href="https://github.com/fexx301/quench/blob/main/docs/MECHANISM.md">How miners are paid ↗</a> <a href="https://github.com/fexx301/quench/blob/main/docs/MECHANISM.md#checked-from-outside">What they found ↗</a></article>
     <article><h3>Technical execution · 25%</h3><p>Our own prover, proof checker and fuzzer, with no outside libraries. They proved the hash functions of Bittensor, Bitcoin and Ethereum for every input. And a complete HTTP library in safe Rust passes its original tests.</p><a href="/studio">Get the library →</a></article>
     <article><h3>Commercial potential · 15%</h3><p>First, teams whose C guards keys or money. We can take half of the crypto library in Trezor's wallets today. And the problem is real: we checked 19 Rust packages that others published, and eight go wrong on some input. One maintainer released a fix two days after our report. Nobody outside has paid yet.</p><a href="https://github.com/fexx301/quench/blob/main/docs/PITCH.md#who-buys-first">Who buys first ↗</a> <a href="https://github.com/fexx301/quench/blob/main/docs/ports.md">The eight packages ↗</a></article>
-    <article><h3>Suitability for Bittensor · 10%</h3><p>A company that translates, tests and signs has every reason to stop looking. Here, whoever finds the mistake takes the author's pay. So far every miner is ours.</p><a href="/operators">Try a role →</a></article>
+    <article><h3>Suitability for Bittensor · 10%</h3><p>A company that translates, tests and signs has every reason to stop looking. Here, whoever finds the mistake takes the author's pay. The first two miners from outside joined on January 1 and 2, in swaps. One of them caught a real mistake that three breakers had missed.</p><a href="/operators">Try a role →</a> <a href="https://github.com/fexx301/quench/blob/main/docs/MECHANISM.md#the-first-miners-from-outside">What happened ↗</a></article>
     <article><h3>Scalability and economics · 10%</h3><p>See how workload, miners and hosting costs move the break-even point. The inputs are assumptions.</p><a href="/studio#economics">Change them →</a></article>
     <article><h3>Go-to-market · 10%</h3><p>Anyone can order a signed check of their own Rust today. The price is $0.10, paid in testnet credit, which is not real money yet. So far the only buyer was us.</p><a href="https://github.com/fexx301/quench/blob/main/docs/service.md">Buy a check ↗</a></article>
   </div>

@@ -33,7 +33,7 @@ valid: the Rust matches the C on every input of up to 36 bytes, at every output 
 
 - **Anyone can check it.** Press [Check every step](https://quenchai.duckdns.org/playground), then try to cheat: change one bit of the proof, or use it for the faulty Rust.
 - **Every fact has one price and is paid once.** Planting a bug to report it yourself earns no more than translating correctly, hiding one you found earns less, and what nobody earns is burned.
-- **It does not replace breakers.** Proofs cover short inputs, 5 to 64 bytes on the six paid functions. The one real mistake an honest miner has made needed a longer input, and breakers caught it.
+- **It does not replace breakers.** Proofs cover short inputs, 5 to 64 bytes on the six paid functions. The six real mistakes that an honest miner has made needed longer inputs, and breakers caught them.
 
 How it works, what it does not say and how we try to catch it lying: [docs/proofs.md](proofs.md).
 
@@ -115,7 +115,7 @@ coordinator verifies each signed envelope before relaying it. This is rehearsed 
 
 | Proven on testnet | Not proven yet |
 |---|---|
-| Subnet 692 running since epoch 8616298 with Yuma payouts | An outside operator in any role |
+| Subnet 692 running since epoch 8616298 with Yuma payouts, and since January 1, 2027 with [miners from outside](MECHANISM.md#the-first-miners-from-outside), in swaps | An outside validator, or an outside operator in a paid job |
 | 12 individual jobs and two [DNS batches](jobs/dns_batch_v51.md) settled | A customer-selected function or paid demand |
 | Two validator accounts voting with quorum 2 | Independent ownership of those validators (both are Quench's) |
 | Paid proofs and one price per fact ([scoring version 2](MECHANISM.md#what-changed-in-scoring-version-2)) since round 8739630, December 25, 2026 | |

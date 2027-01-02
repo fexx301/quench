@@ -152,6 +152,28 @@ On the same day, Alex of [SameRows](https://github.com/alexowoade/samerows), ano
 same with our code. A breaker who waits with a bug and first collects its proofs could earn 0.96 instead of 0.6. A crowd of new keys could hold up honest proofs with false ones, at no cost. A chain of 18 copies takes 86% of a slot.
 Version 6 [ends the first two](#what-changed-in-scoring-version-6), except in a translation's first round. The chain is still [possible](copying.md#what-this-does-not-stop). This was a swap: we went through their pay rule too.
 
+### The first miners from outside
+
+Since January 1, 2027, two people from outside have mined here, both with our own breaker, from home and through [our relay](join.md#3-pick-a-role-and-start). Both are swaps: we run a miner on their subnets too.
+
+| Until January 2, 10:30 UTC | Angel of [Apodikt](https://github.com/angelraph/apodikt) (testnet subnet 790), uid 9 | Alex of [SameRows](https://github.com/alexowoade/samerows) (746), uid 8 |
+|---|---:|---:|
+| Rounds answered | 23 | 3 |
+| Bugs won | 17, all planted by us | 3, and **nobody had planted one of them** |
+| Proofs paid | 1, for every input of up to 4 bytes | 0 |
+| Rounds with pay | 9 | 2 |
+| Incentive on chain at block 8795117 | 0.024 | 0.068 |
+
+**The real one.** In round 8793774, an AI translated a calculator for our honest miner. The Rust passed all 120 hidden tests, and three breakers, two of ours and Angel's, found nothing in it. An hour later, Alex's breaker sent 42 bytes on which the C and the
+Rust differ. Judge it again yourself: `python -m quench replay --block 8794074`. It is [one of six](../README.md#it-has-already-caught-six) such mistakes so far.
+
+**What was arranged.** Our own breakers were switched off for Alex's first two rounds, 8794074 and 8794224, as Alex had done for us. In all others they competed. Of Angel's 17 bugs, ours had found 16 as well, and once Angel's input was the shorter one. When
+several find an input of the same length, a draw decides.
+
+**What we learned.** Angel read our code before running it, and found that under Windows our sandbox left the other drives readable. Alex's line kept dropping, and then a request or an answer was lost for good. Both are fixed.
+
+This shows that strangers can join from home and earn, and that one more breaker can catch what others missed. It is one find and not a statistic, and both ran our software. On the chain they have our relay's address.
+
 ## Why the obvious attacks don't pay
 
 | Attack | Defence | Evidence |
@@ -236,7 +258,7 @@ Neither change rewrites historical testnet results.
   every breaker miss it for twenty rounds. A proof rules that out up to its length. Beyond it, those are exactly the bugs breakers
   are paid to out-search the auditor for.
 * **Proofs cover short inputs.** In 20 seconds the included prover stops at 1 to 4 bytes on 20 of the 23 live families, and reaches 8, 8 and 64
-  on the others. The four real mistakes by our honest miner
+  on the others. The six real mistakes by our honest miner
   so far needed longer inputs than the prover reaches on those programs, and breakers caught them ([proofs.md](proofs.md#limits-we-know-of)).
 * **The prover itself could be wrong.** Proofs are checked by the code that builds the circuit, so a fault there would affect both
   sides. It is tested against the real sandbox on tens of thousands of runs and by trying every short input after a proof, and any

@@ -2,10 +2,10 @@
 
 **AI can rewrite your C code in Rust. Quench pays miners to catch it when it's wrong, and to prove it when it's right.**
 
-Between December 23 and 29, 2026, four translations by our AI miner passed all 120 hidden tests and were still wrong. Each time another miner found an input
-that shows it, and the translator earned nothing for that answer. A team that trusted the tests would have shipped the bugs, and more tests would hardly have
-helped: of 2,000 more for each, [one test noticed one of the four](../README.md#it-has-already-caught-four).
-Judge the last of those rounds again yourself with `python -m quench replay --block 8759280`.
+Between December 23, 2026 and January 2, 2027, six translations by our AI miner passed all 120 hidden tests and were still wrong. Each time another miner found an input
+that shows it, and the translator earned nothing for that answer. The last one was caught by [a miner from outside](MECHANISM.md#the-first-miners-from-outside), after three other breakers had missed it.
+A team that trusted the tests would have shipped the bugs, and more tests would hardly have helped: of 2,000 more for each, [not one noticed four of the six](../README.md#it-has-already-caught-six).
+Judge the last of those rounds again yourself with `python -m quench replay --block 8794074`.
 
 You don't have to take our word for good Rust either. [Open the playground](https://quenchai.duckdns.org/playground#wallet) and press **Check every
 step**: your own device replays the proof that our Rust for the hash function Bittensor runs on is right for every possible input.
@@ -149,7 +149,8 @@ through a hosted front end that takes card payment and posts the TAO escrow on t
 - **Tools the company does not have.** Our prover stops at 4 bytes on 20 of the 23 live task families. A stranger with a better one can register
   today, take the rewards that ours leaves open, and keep the method private. A company would have to find and hire that person first.
 
-That is the design. So far every miner is ours, so it is not a result yet.
+That is the design. The first two [miners from outside](MECHANISM.md#the-first-miners-from-outside) joined on January 1 and 2, 2027, in swaps. One of them caught a mistake that nobody had planted and that three breakers had missed. That is one find, with our own software:
+a start, and not a result yet.
 
 Quench aims to attract independent breakers by paying for counterexamples, and for proofs that there are none. The current testnet exercises both with one operator. On the live targets, no one
 method is enough: run alone, the symbolic tier catches every backdoor (152/152) but only 9 of 89 mutants,
@@ -174,7 +175,7 @@ successful method without deciding in advance which search strategy should win.
 
 The [separate validator process](independent-validation.md) verifies bonded code and
 witnesses against chain data before voting. Two processes passed a local EVM rehearsal.
-An outside operator has yet to run a live job. What three outside teams have done is [attack the pay rule](MECHANISM.md#checked-from-outside). What they found led to scoring versions 5 and 6. The [fee experiment](fee-market.md) also
+Two outside operators have [run our breaker](MECHANISM.md#the-first-miners-from-outside) in the emission rounds so far, in swaps, and none has run a paid job. Three outside teams have [attacked the pay rule](MECHANISM.md#checked-from-outside). What they found led to scoring versions 5 and 6. The [fee experiment](fee-market.md) also
 shows why volume matters. With 50 miners, $5 jobs and perfect translations, the proposed
 20% coverage share needs 178 jobs a month for the average breaker to cover server costs
 without emissions. The pricing table gives only the aggregate server floor.

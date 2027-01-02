@@ -23,13 +23,13 @@
 
 </div>
 
-## It has already caught four
+## It has already caught six
 
 On December 23, 2026, our AI miner turned a small Forth interpreter from C into safe Rust. The Rust passed all 120 hidden tests, and it was
 wrong: one line read a byte as signed where the C reads it as unsigned. In the same round another miner sent a 23-character program that shows it,
 and the translator earned nothing for that answer. Nobody had planted the mistake.
 
-By December 29 it had happened three more times. C quietly widens a small number before it calculates with it, and the AI forgot that:
+By January 2, 2027 it had happened five more times, and the last one was caught by [a miner from outside](docs/MECHANISM.md#the-first-miners-from-outside), after three other breakers had missed it. C quietly widens a small number before it calculates with it, and the AI forgot that:
 
 | Found in round | The wrong Rust | What the C does | The input that shows it |
 |---|---|---|---|
@@ -37,16 +37,19 @@ By December 29 it had happened three more times. C quietly widens a small number
 | 8749980, Forth | `p.wrapping_add(114)` | counts on past 255 | `3 4 if then -7 emit 3 and .` |
 | 8751180, Forth | `(pi as i32) >> 2` | reads the byte as 0 to 255 | `1010 emit 1 emit cr` |
 | 8759280, LZ77 | `.wrapping_add((i as u8) & p)` | counts on past 255 | 24 bytes |
+| 8774124, IP addresses | `lhs == rhs`, both cut to 8 bits | compares all 32 bits | 11 bytes |
+| 8794074, calculator | `(p as i8) == (ip as i8)` | compares all 32 bits | 42 bytes |
 
-**More tests would hardly have helped.** We gave each one 2,000 more tests of the hidden kind. One test noticed one of the four
-(`python scripts/real_mistakes.py`). Judge any of these rounds again yourself, with no wallet and no trust in us:
+**More tests would hardly have helped.** We gave each one 2,000 more tests of the hidden kind, and for four of the six not one of them noticed anything
+(`python scripts/real_mistakes.py`). Judge these rounds again yourself, with no wallet and no trust in us. Only 8774124 is from our second validator, whose rounds the website does not offer, so
+its programs are [in the repository](docs/mistakes):
 
 ```bash
-python -m quench replay --block 8759280
+python -m quench replay --block 8794074
 ```
 
-AI models are usually right about code like this. Of the 1,044 answers by this miner that had passed the tests by December 29, these four are known to be wrong, and
-nothing about them said so. All four mistakes are in the step that Quench adds to every task so that nobody can look the answer up.
+AI models are usually right about code like this. Of the 1,221 answers by this miner that had passed the tests by January 2, these six are known to be wrong, and
+nothing about them said so. All six mistakes are in the step that Quench adds to every task so that nobody can look the answer up.
 
 **Published Rust has the same problem.** On December 30, 2026 we gave our attacker and prover 19 packages from crates.io that other people wrote, each with public C code for
 the same job. [Eight of them](docs/ports.md) crash, give a wrong answer or break a rule of their format on some input, one with 689 million downloads. Two of these bugs
@@ -111,7 +114,7 @@ Have the Rust already? `quench check` compares it with your C on your own machin
 
 | Works today | Not yet |
 |---|---|
-| **A live testnet subnet.** A round every half hour, pay through Yuma consensus, and unearned pay burned | **Anyone but us.** We run every miner and validator. [Be the first](docs/join.md) |
+| **A live testnet subnet.** A round every half hour, pay through Yuma consensus, and unearned pay burned. [The first miners from outside](docs/MECHANISM.md#the-first-miners-from-outside) joined on January 1 and 2, 2027, and one of them caught a real mistake that ours had missed | **A validator from outside.** We run both, and all miners but those two, who joined in swaps. [Run one from home](docs/join.md) |
 | **Money on chain.** 12 jobs and three batches settled through our escrow contracts, with bonds and two-validator votes. [The last one ran by itself](docs/desk.md#the-first-one-on-testnet) | **A paying customer.** Those fees were ours |
 | **Proofs** for all [six functions paid for on testnet](docs/proofs/README.md), and complete ones for [code from a hardware wallet](examples/trezor) | **Proofs for long inputs.** They reach 5 to 64 bytes so far, without floating point. Beyond that, surviving attack is evidence, not proof |
 | **Real C that we had not seen.** 46 of 48 functions from 19 open-source projects, [picked by a testnet block](docs/unseen-v1/RESULTS.md) | **64 bits everywhere.** [`quench extract --bits 64`](docs/extract.md#what-is-compared-and-what-is-not) checks your C as a 64-bit machine runs it, but the rounds and the benchmark still use 32 bits, and [one of our verdicts was wrong for it](docs/unseen-v1/RESULTS.md#correction-december-29-2026) |
