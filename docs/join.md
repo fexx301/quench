@@ -79,4 +79,4 @@ port is open from outside.
 - Translators are paid once their Rust survives 20 rounds, and [faster, smaller Rust earns more](quality.md). The free rules score low. A model or a better translator scores higher.
 - Identical compiled answers share one reward, so running a plain copy earns little.
 
-Questions and bugs go to [GitHub issues](https://github.com/fexx301/quench/issues) or the Quench channel. To run a validator, read [this guide](independent-validation.md) and say hello first.
+Questions and bugs go to [GitHub issues](https://github.com/fexx301/quench/issues) or the Quench channel. To run a validator, read [the validator guide](validate.md) and say hello first.
